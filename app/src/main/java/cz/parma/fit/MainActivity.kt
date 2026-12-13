@@ -967,8 +967,8 @@ class MainActivity : ComponentActivity() {
                             ?: throw IllegalStateException("Stažený soubor není platné APK")
                         if(info.packageName!=packageName) throw IllegalStateException("APK patří jiné aplikaci")
                         val installed=packageManager.getPackageInfo(packageName,0)
-                        val newCode=if(Build.VERSION.SDK_INT>=28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-                        val oldCode=if(Build.VERSION.SDK_INT>=28) installed.longVersionCode else @Suppress("DEPRECATION") installed.versionCode.toLong()
+                        val newCode=info.longVersionCode
+                        val oldCode=installed.longVersionCode
                         if(newCode<=oldCode) throw IllegalStateException("Stažená verze není novější")
                         output
                     } catch(e:Exception) {
