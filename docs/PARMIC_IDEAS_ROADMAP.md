@@ -102,3 +102,11 @@ Uživatelský cíl: do konce roku zpřístupnit co nejúplnější Parmic. Term�
 2. Držet oblast aktualizací jako kritickou cestu: bez distribuovatelného APK nejsou další funkce skutečně dostupné.
 3. Neslibovat nepřetržité programování mimo aktivní běh; pravidelný týdenní souhrn poskytuje monitoring, nikoliv automatické vytváření kódu.
 4. Při riziku zpoždění přednost stabilní použitelné aplikaci před polofunkčním balíkem všech nápadů.
+
+
+## Priorita P1 – podrobný spánek z Garminu (issue #16, 2026-12-13)
+- [ ] Získávat skutečně dostupné SleepSessionRecord přes Health Connect, včetně fází spánku, časy usnutí/probuzení a historie 7/30 dní.
+- [ ] Časová osa fází, délka spánku, spánek přes půlnoc a po nočních směnách; nedostupná data označit jako nedostupná, ne jako nula.
+- [ ] Při tréninkových doporučeních brát dostupné údaje o regeneraci, opatrně zacházet s chybějícími či opožděnými daty.
+- [ ] Body Battery, Garmin Sleep Score a další proprietární ukazatele pouze po ověření datového zdroje, nepředstírat dostupnost přes Health Connect.
+- Produktový cíl: uživatel má běžné údaje o zdraví, pohybu, spánku, trénincích a výživě přehledně v Parmic; Garmin Connect zůstává nutný pro synchronizaci hodinek, dokud není ověřeno přímé spojení.
