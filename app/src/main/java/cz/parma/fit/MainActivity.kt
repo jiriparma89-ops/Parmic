@@ -39,6 +39,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
+import java.time.temporal.ChronoUnit
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -49,6 +52,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var stepsGraph: HourlyStepsChart
     private lateinit var stepsHeading: TextView
     private var reading = false
+    private var selectedDate = LocalDate.now()
+    private var period = 0 // 0=day, 1=week, 2=month
+    private lateinit var dateHeading: TextView
+    private lateinit var periodButtons: List<Button>
     private lateinit var history: TextView
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
@@ -85,7 +92,35 @@ class MainActivity : ComponentActivity() {
         scroll.addView(screen)
         setContentView(scroll)
         header("PARMA FIT")
-        label("DENNÍ PŘEHLED   •   Health Connect")
+        label("PŘEHLED   •   Health Connect")
+        val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
+        dateHeading=TextView(this).apply {
+            gravity=android.view.Gravity.CENTER
+            textSize=16f
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                android.app.DatePickerDialog(this@MainActivity,{ _,y,m,d ->
+                    selectedDate=LocalDate.of(y,m+1,d)
+                    refreshPeriod()
+                },selectedDate.year,selectedDate.monthValue-1,selectedDate.dayOfMonth).show()
+            }
+        }
+        val next=Button(this).apply { text="›"; setOnClickListener { shiftPeriod(1) } }
+        dateRow.addView(prev,LinearLayout.LayoutParams(0,dp(52),1f))
+        dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,dp(52),4f))
+        dateRow.addView(next,LinearLayout.LayoutParams(0,dp(52),1f))
+        screen.addView(dateRow)
+        val tabs=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        periodButtons=listOf("Den","Týden","Měsíc").mapIndexed { index,name ->
+            Button(this).apply {
+                text=name
+                setOnClickListener { period=index;refreshPeriod() }
+                tabs.addView(this,LinearLayout.LayoutParams(0,dp(48),1f))
+            }
+        }
+        screen.addView(tabs)
+        updatePeriodHeading()
         stepsHeading=label("KROKY  •  načítám…")
         stepsHeading.textSize=29f
         stepsHeading.setTypeface(null,Typeface.BOLD)
@@ -153,7 +188,38 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun toast(t:String) { Toast.makeText(this,t,Toast.LENGTH_LONG).show() }
-    private fun today()=LocalDate.now().toString()
+    private fun periodStart():LocalDate=when(period) {
+        1 -> selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        2 -> selectedDate.withDayOfMonth(1)
+        else -> selectedDate
+    }
+    private fun periodEnd():LocalDate=when(period) {
+        1 -> periodStart().plusWeeks(1)
+        2 -> periodStart().plusMonths(1)
+        else -> selectedDate.plusDays(1)
+    }
+    private fun updatePeriodHeading() {
+        val fmt=DateTimeFormatter.ofPattern("d. M. yyyy")
+        dateHeading.text=when(period) {
+            1 -> periodStart().format(fmt)+" – "+periodEnd().minusDays(1).format(fmt)
+            2 -> selectedDate.format(DateTimeFormatter.ofPattern("LLLL yyyy",java.util.Locale("cs","CZ")))
+            else -> selectedDate.format(fmt)
+        }
+        periodButtons.forEachIndexed { index,b -> b.alpha=if(index==period) 1f else .55f }
+    }
+    private fun shiftPeriod(direction:Int) {
+        selectedDate=when(period) {
+            1 -> selectedDate.plusWeeks(direction.toLong())
+            2 -> selectedDate.plusMonths(direction.toLong())
+            else -> selectedDate.plusDays(direction.toLong())
+        }
+        refreshPeriod()
+    }
+    private fun refreshPeriod() {
+        updatePeriodHeading()
+        renderHistory()
+        readHealth()
+    }
     private fun saveFood() {
         val name=food.text.toString().trim()
         val kcal=calories.text.toString().toDoubleOrNull()
@@ -163,7 +229,7 @@ class MainActivity : ComponentActivity() {
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) { JSONArray() }
         arr.put(JSONObject().apply {
-            put("day",today());put("time",LocalTime.now().toString().take(5))
+            put("day",LocalDate.now().toString());put("time",LocalTime.now().toString().take(5))
             put("meal",meal.selectedItem.toString());put("name",name)
             put("kcal",kcal);put("protein",protein.text.toString().toDoubleOrNull() ?: 0.0)
             put("photo",photoUri)
@@ -181,13 +247,14 @@ class MainActivity : ComponentActivity() {
         var total=0.0;var prot=0.0
         for(i in 0 until arr.length()) {
             val x=arr.optJSONObject(i) ?: continue
-            if(x.optString("day")!=today()) continue
+            val entryDate=try { LocalDate.parse(x.optString("day")) } catch (_:Exception) { continue }
+            if(entryDate<periodStart() || entryDate>=periodEnd()) continue
             total+=x.optDouble("kcal");prot+=x.optDouble("protein")
             items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
                 x.optString("name")+" • "+x.optDouble("kcal").roundToInt()+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
-        history.text="Celkem: "+total.roundToInt()+" kcal • "+prot.roundToInt()+" g bílkovin\n\n"+
+        history.text="Za zvolené období: "+total.roundToInt()+" kcal • "+prot.roundToInt()+" g bílkovin\n\n"+
             (if(items.isEmpty()) "Zatím žádná jídla" else items.joinToString("\n\n"))
     }
 
@@ -269,29 +336,41 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 val zone=ZoneId.systemDefault()
-                val start=LocalDate.now().atStartOfDay(zone).toInstant()
+                val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
-                val range=TimeRangeFilter.between(start,now)
+                val end=minOf(now,periodEnd().atStartOfDay(zone).toInstant())
+                if (start>=end) {
+                    stepsHeading.text="KROKY  •  bez údajů"
+                    stepsGraph.visibility=View.GONE
+                    summary.text="Vybrané období je v budoucnosti."
+                    return@launch
+                }
+                val range=TimeRangeFilter.between(start,end)
                 val values=IntArray(24)
                 // Hourly aggregates use Health Connect source priority and prevent naive
                 // double-counting of overlapping records from phone and watch.
-                val endHour=LocalTime.now().hour
-                for(h in 0..endHour) {
-                    val hStart=LocalDate.now().atTime(h,0).atZone(zone).toInstant()
-                    val hEnd=minOf(now,LocalDate.now().atTime(h,0).plusHours(1).atZone(zone).toInstant())
+                val endHour=if(selectedDate==LocalDate.now()) LocalTime.now().hour else 23
+                if(period==0) for(h in 0..endHour) {
+                    val hStart=selectedDate.atTime(h,0).atZone(zone).toInstant()
+                    val hEnd=minOf(end,selectedDate.atTime(h,0).plusHours(1).atZone(zone).toInstant())
                     if(hStart<hEnd) {
                         val agg=client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
                             TimeRangeFilter.between(hStart,hEnd)))
                         values[h]=(agg[StepsRecord.COUNT_TOTAL] ?: 0L).toInt()
                     }
                 }
+                stepsGraph.visibility=if(period==0) View.VISIBLE else View.GONE
                 stepsGraph.values=values
                 val all=client.aggregate(AggregateRequest(
                     setOf(StepsRecord.COUNT_TOTAL),range
                 ))
                 val total=all[StepsRecord.COUNT_TOTAL] ?: 0L
-                stepsHeading.text="KROKY DNES   •   "+total.toString()
+                stepsHeading.text="KROKY ZA OBDOBÍ   •   "+total.toString()
                 val parts=mutableListOf<String>()
+                if(period!=0) {
+                    val elapsedDays=ChronoUnit.DAYS.between(periodStart(),minOf(LocalDate.now().plusDays(1),periodEnd())).coerceAtLeast(1)
+                    parts.add("Průměr: "+(total/elapsedDays)+" kroků/den")
+                }
                 if(granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
                     val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
                     parts.add("Aktivní výdej: "+(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt() ?: 0)+" kcal")
@@ -299,10 +378,10 @@ class MainActivity : ComponentActivity() {
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                     val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
                     val minutes=sleep.sumOf {
-                        val s=maxOf(start,it.startTime);val e=minOf(now,it.endTime)
+                        val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
                         if(e>s) Duration.between(s,e).toMinutes() else 0L
                     }
-                    parts.add("Spánek (dnešní část): "+minutes/60+" h "+minutes%60+" min")
+                    parts.add("Spánek v období: "+minutes/60+" h "+minutes%60+" min")
                 }
                 if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
                     val exercises=client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
