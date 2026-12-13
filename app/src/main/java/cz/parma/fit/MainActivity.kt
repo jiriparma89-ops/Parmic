@@ -2,6 +2,10 @@ package cz.parma.fit
 
 import android.app.Activity
 import android.content.Intent
+import android.app.AlertDialog
+import java.net.HttpURLConnection
+import java.net.URL
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.graphics.Color
@@ -94,6 +98,7 @@ class MainActivity : ComponentActivity() {
         summary.setLineSpacing(dp(5).toFloat(),1f)
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
+        button("Zkontrolovat novou verzi") { checkForUpdate(true) }
         header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -111,6 +116,7 @@ class MainActivity : ComponentActivity() {
         history=label("")
         renderHistory()
         readHealth()
+        checkForUpdate(false)
     }
 
     override fun onResume() {
@@ -184,6 +190,57 @@ class MainActivity : ComponentActivity() {
         history.text="Celkem: "+total.roundToInt()+" kcal • "+prot.roundToInt()+" g bílkovin\n\n"+
             (if(items.isEmpty()) "Zatím žádná jídla" else items.joinToString("\n\n"))
     }
+
+    private fun checkForUpdate(showNoUpdates:Boolean) {
+        lifecycleScope.launch {
+            try {
+                val json=withContext(Dispatchers.IO) {
+                    val connection=URL("https://api.github.com/repos/jiriparma89-ops/Parmic/releases/latest")
+                        .openConnection() as HttpURLConnection
+                    connection.connectTimeout=6000
+                    connection.readTimeout=6000
+                    connection.setRequestProperty("Accept","application/vnd.github+json")
+                    connection.setRequestProperty("User-Agent","ParmaFit-Android")
+                    try {
+                        if(connection.responseCode==404) return@withContext null
+                        if(connection.responseCode !in 200..299) throw IllegalStateException("HTTP "+connection.responseCode)
+                        JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    } finally { connection.disconnect() }
+                }
+                if(json==null) {
+                    if(showNoUpdates) toast("Zatím není zveřejněna žádná aktualizace.")
+                    return@launch
+                }
+                val version=json.optString("tag_name","").trimStart('v','V').split(".")
+                    .map { it.toIntOrNull() ?: 0 }
+                val current=listOf(0,4)
+                val remote=(0..maxOf(1,version.size-1)).map { version.getOrElse(it){0} }
+                val available=remote.zip(current+List(maxOf(0,remote.size-current.size)){0})
+                    .firstOrNull { it.first!=it.second }?.let { it.first>it.second } ?: false
+                if(!available) {
+                    if(showNoUpdates) toast("Máš nejnovější dostupnou verzi.")
+                    return@launch
+                }
+                val releasePage=json.optString("html_url")
+                val assets=json.optJSONArray("assets") ?: JSONArray()
+                val hasApk=(0 until assets.length()).any {
+                    assets.optJSONObject(it)?.optString("name")?.endsWith(".apk",true)==true
+                }
+                if(!releasePage.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/")) return@launch
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Nová verze Parma Fit")
+                    .setMessage("Je dostupná verze "+json.optString("tag_name")+
+                        (if(hasApk) ". Otevři instalační balíček a potvrď aktualizaci." else ". Instalační APK zatím není přiloženo."))
+                    .setNegativeButton("Později",null)
+                    .setPositiveButton("Zobrazit aktualizaci") { _,_ ->
+                        startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(releasePage)))
+                    }.show()
+            } catch(e:Exception) {
+                if(showNoUpdates) toast("Kontrola se nezdařila. Zkus to později.")
+            }
+        }
+    }
+
     private fun grant() {
         if (HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
             toast("Health Connect není dostupný");return
