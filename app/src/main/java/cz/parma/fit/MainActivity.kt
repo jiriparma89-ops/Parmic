@@ -486,8 +486,8 @@ class MainActivity : ComponentActivity() {
                         .setPositiveButton("Rozumím",null).show()
                 } else {
                     val detected=parseShiftTable(result)
-                    if(detected.isNotEmpty()) {
-                        confirmShiftImport(detected,"Fotografie rozpisu",uri)
+                    if(detected!=null) {
+                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells)
                     } else {
                         previewShiftImport(result.text,"Fotografie rozpisu",uri)
                     }
@@ -501,105 +501,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Interpret tabular OCR by column position rather than expecting dates
-    // and shifts adjacent in text. Supports a header numbered 1..31 and an
-    // adjacent first shift row containing R2 / N2 / SD. Other spreadsheet rows
-    // (hours, holiday balances) are not treated as work shifts.
-    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text):Map<String,String> {
-        data class Token(val word:String,val x:Float,val y:Float,val h:Float)
+    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text):ShiftTableResult? {
         val tokens=recognized.textBlocks.flatMap { block ->
             block.lines.flatMap { line ->
                 line.elements.mapNotNull { item ->
                     item.boundingBox?.let { box ->
-                        Token(item.text.trim().uppercase(java.util.Locale.ROOT),
+                        ShiftOcrToken(item.text.trim().uppercase(java.util.Locale.ROOT),
                             box.exactCenterX(),box.exactCenterY(),box.height().toFloat())
                     }
                 }
             }
         }
-        if(tokens.isEmpty()) return emptyMap()
-        // Some OCR versions split "R2" into separate elements. Combine only
-        // spatially adjacent pieces on the same row.
-        val normalized=tokens.toMutableList()
-        for(t in tokens) {
-            if(t.word !in listOf("R","N","S")) continue
-            val neighbor=tokens.filter {
-                it!==t && kotlin.math.abs(it.y-t.y)<t.h*.65f &&
-                    it.x>t.x && it.x-t.x<t.h*2.7f
-            }.minByOrNull { it.x-t.x } ?: continue
-            val combined=t.word+neighbor.word
-            if(combined in listOf("R2","N2","SD")) {
-                normalized.add(Token(combined,(t.x+neighbor.x)/2f,t.y,t.h))
-            }
-        }
-        val dates=normalized.mapNotNull { item ->
-            val number=item.word.toIntOrNull()
-            if(number!=null && number in 1..31) number to item else null
-        }
-        if(dates.size<8) return emptyMap()
-        // Search the densest single row of day numbers. Repeated numeric
-        // hour values elsewhere in the image are rejected by sequence order.
-        var best:List<Pair<Int,Token>> = emptyList()
-        for(candidate in dates) {
-            val row=dates.filter {
-                kotlin.math.abs(it.second.y-candidate.second.y)<candidate.second.h*.85f
-            }.sortedBy { it.second.x }
-            val unique=row.distinctBy { it.first }
-            val increasing=unique.zipWithNext().count { (a,b) -> b.first==a.first+1 }
-            if(increasing>=8 && unique.size>best.size) best=unique
-        }
-        if(best.size<10) return emptyMap()
-        val days=best.sortedBy { it.second.x }
-        val headerY=days.map { it.second.y }.sorted()[days.size/2]
-        val medianHeight=days.map { it.second.h }.sorted()[days.size/2].coerceAtLeast(8f)
-        val shiftTokens=normalized.filter {
-            it.word in listOf("R2","N2","SD","R","N","V") &&
-            it.y>headerY+medianHeight*.6f &&
-            it.y<headerY+medianHeight*5.5f
-        }
-        if(shiftTokens.isEmpty()) return emptyMap()
-        // First populated shift row only; later D values may represent
-        // vacations or bookkeeping and must not silently overwrite it.
-        val rowY=shiftTokens.minOf { it.y }
-        val firstRow=shiftTokens.filter { kotlin.math.abs(it.y-rowY)<medianHeight*1.35f }
-        val monthText=recognized.text.uppercase(java.util.Locale.ROOT)
-        val monthIndex=mapOf(
-            "LEDEN" to 1,"ÚNOR" to 2,"BREZEN" to 3,"BŘEZEN" to 3,
-            "DUBEN" to 4,"KVĚTEN" to 5,"CERVEN" to 6,"ČERVEN" to 6,
-            "ČERVENEC" to 7,"SRPEN" to 8,"ZÁŘÍ" to 9,"ZARI" to 9,
-            "ŘÍJEN" to 10,"RIJEN" to 10,"LISTOPAD" to 11,
-            "PROSINEC" to 12
-        ).entries.firstOrNull { monthText.contains(it.key) }?.value ?: selectedDate.monthValue
-        val year=Regex("""20\d{2}""").find(monthText)?.value?.toIntOrNull() ?: selectedDate.year
-        val month=try { LocalDate.of(year,monthIndex,1) } catch (_:Exception) { return emptyMap() }
-        val result=linkedMapOf<String,String>()
-        for(token in firstRow) {
-            val nearest=days.minByOrNull { kotlin.math.abs(it.second.x-token.x) } ?: continue
-            val spacing=days.zipWithNext().map { (a,b) -> b.second.x-a.second.x }
-                .filter { it>0 }.sorted()
-            val typical=spacing.getOrNull(spacing.size/2) ?: medianHeight*3f
-            if(kotlin.math.abs(token.x-nearest.second.x)>typical*.48f) continue
-            val day=nearest.first
-            if(day>month.lengthOfMonth()) continue
-            val code=when(token.word) {
-                "R2","R" -> "R"
-                "N2","N" -> "N"
-                "SD" -> "SD"
-                "V" -> "V"
-                else -> continue
-            }
-            result[month.withDayOfMonth(day).toString()]=code
-        }
-        if(result.size<3) return emptyMap()
-        // User confirmed: blank cells on the main shift row represent free days.
-        // Fill the fully recognized month first. Never import vacation from a
-        // different row of the spreadsheet, since it may belong to a colleague.
-        val complete=linkedMapOf<String,String>()
-        for(day in 1..month.lengthOfMonth()) {
-            val date=month.withDayOfMonth(day).toString()
-            complete[date]=result[date] ?: "V"
-        }
-        return complete
+        return parseShiftOcrTable(tokens,recognized.text,selectedDate)
     }
 
     private fun previewShiftImport(raw:String,name:String,uri:Uri) {
@@ -655,7 +568,7 @@ class MainActivity : ComponentActivity() {
         return parsed
     }
 
-    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri) {
+    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet()) {
         // OCR results are editable before any changes are persisted.
         val rows=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
             "$day $code"
@@ -669,14 +582,27 @@ class MainActivity : ComponentActivity() {
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(20),dp(12),dp(20),dp(12))
         }
-        val dialog=AlertDialog.Builder(this)
+        val builder=AlertDialog.Builder(this)
             .setTitle("Upravit rozpoznané směny")
-            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = krátká směna 06:00–14:00, D = dovolená, V = volno. Prázdné dny z tabulky vyplním jako volno. U tabulek zkontroluj, zda D patří do tvého řádku, ne kolegovi. Nic se neuloží bez potvrzení.")
+            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = krátká směna 06:00–14:00, D = dovolená, V = volno. Dny bez spolehlivě přečtené značky se samy nepřepíšou. Volno doplň po kontrole fotky. Nic se neuloží bez potvrzení.")
             .setView(input)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit a uložit",null)
-            .create()
+        if(emptyLooking.isNotEmpty()) builder.setNeutralButton("Doplnit volna",null)
+        val dialog=builder.create()
         dialog.setOnShowListener {
+            if(emptyLooking.isNotEmpty()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val saved=getStoredShifts().keys().asSequence().toSet()
+                val edited=parseShiftText(input.text.toString()).keys
+                val additions=optionalFreeDates(emptyLooking,saved,edited)
+                if(additions.isEmpty()) toast("Žádná další volna k doplnění.")
+                else {
+                    val previous=input.text.toString().trimEnd()
+                    val newRows=additions.joinToString("\n") { "$it V" }
+                    input.setText(if(previous.isEmpty()) newRows else "$previous\n$newRows")
+                    toast("Zkontroluj doplněná volna podle fotky, teprve potom ulož.")
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val lines=input.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
                 val accepted=linkedMapOf<String,String>()
