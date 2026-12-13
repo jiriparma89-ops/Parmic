@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -70,22 +71,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor=Color.rgb(12,29,39)
-        window.navigationBarColor=Color.rgb(244,248,247)
-        val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(244,248,247)) }
+        window.statusBarColor=Color.rgb(12,19,30)
+        window.navigationBarColor=Color.rgb(12,19,30)
+        val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(12,19,30)) }
         screen=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(28,38,28,40)
         }
         scroll.addView(screen)
         setContentView(scroll)
-        header("Parma Fit")
-        label("TVŮJ DENNÍ PŘEHLED  •  Health Connect")
-        stepsHeading=label("KROKY DNES  ·  načítám…")
-        stepsHeading.setTextColor(Color.rgb(12,107,91))
+        header("PARMA FIT")
+        label("DENNÍ PŘEHLED   •   Health Connect")
+        stepsHeading=label("KROKY  •  načítám…")
+        stepsHeading.textSize=29f
+        stepsHeading.setTypeface(null,Typeface.BOLD)
+        stepsHeading.setTextColor(Color.rgb(64,206,228))
         stepsGraph=HourlyStepsChart(this)
-        screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(195)))
+        screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(215)))
         summary=label("Načítám dostupné údaje…")
+        summary.setPadding(dp(16),dp(16),dp(16),dp(16))
+        summary.background=panel()
+        summary.setLineSpacing(dp(5).toFloat(),1f)
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
         header("Přidat jídlo")
@@ -93,6 +99,7 @@ class MainActivity : ComponentActivity() {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
                 listOf("Snídaně","Svačina","Oběd","Večeře","Ostatní"))
         }
+        meal.setBackgroundColor(Color.rgb(222,235,239))
         screen.addView(meal)
         food=field("Co jsi jedl? (např. kaiserka se sýrem)",false)
         calories=field("Kalorie (kcal)",true)
@@ -113,22 +120,28 @@ class MainActivity : ComponentActivity() {
 
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
+    private fun panel():GradientDrawable = GradientDrawable().apply {
+        setColor(Color.rgb(24,36,51))
+        cornerRadius=dp(18).toFloat()
+        setStroke(dp(1),Color.rgb(40,56,74))
+    }
+
     private fun header(t:String) {
         screen.addView(TextView(this).apply {
-            text=t; textSize=25f; setTextColor(Color.rgb(15,35,45)); setTypeface(null,Typeface.BOLD); setPadding(0,20,0,14)
+            text=t; textSize=25f; setTextColor(Color.WHITE); setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(14))
         })
     }
     private fun label(t:String):TextView {
         return TextView(this).apply {
-            text=t; textSize=16f; setTextColor(Color.rgb(37,63,69)); setPadding(0,8,0,12); screen.addView(this)
+            text=t; textSize=16f; setTextColor(Color.rgb(199,212,222)); setPadding(0,dp(8),0,dp(12)); screen.addView(this)
         }
     }
     private fun button(t:String, action:()->Unit) {
-        screen.addView(Button(this).apply { text=t; setTextColor(Color.WHITE); setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(19,116,100))); setOnClickListener{action()} })
+        screen.addView(Button(this).apply { text=t; setTextColor(Color.WHITE); setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18,115,158))); setOnClickListener{action()} })
     }
     private fun field(hintText:String,numeric:Boolean):EditText {
         return EditText(this).apply {
-            hint=hintText; setSingleLine(true)
+            hint=hintText; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.rgb(160,177,192)); backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(64,206,228))
             if (numeric) inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             screen.addView(this)
         }
@@ -251,10 +264,10 @@ class MainActivity : ComponentActivity() {
 private class HourlyStepsChart(context:Context):View(context) {
     var values=IntArray(24)
        set(v) { field=v; invalidate() }
-    private val grid=Paint(3).apply { color=Color.rgb(220,230,228); strokeWidth=1f }
-    private val bar=Paint(3).apply { color=Color.rgb(22,147,123) }
-    private val txt=Paint(3).apply { color=Color.rgb(80,100,105); textSize=12f*resources.displayMetrics.scaledDensity }
-    private val bg=Paint(3).apply { color=Color.WHITE }
+    private val grid=Paint(3).apply { color=Color.rgb(48,68,85); strokeWidth=1f }
+    private val bar=Paint(3).apply { color=Color.rgb(54,199,230) }
+    private val txt=Paint(3).apply { color=Color.rgb(165,188,200); textSize=11f*resources.displayMetrics.scaledDensity }
+    private val bg=Paint(3).apply { color=Color.rgb(24,36,51) }
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
         val w=width.toFloat(); val h=height.toFloat()
