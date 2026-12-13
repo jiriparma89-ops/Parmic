@@ -46,3 +46,28 @@ Zaškrtnutí zde znamená OVĚŘENO PRO UŽIVATELE, nikoli pouze CI build.
 - 2026-12-13: N01–N16 navrhl asistent jako možnosti; uživatel zatím nevybral jednotlivé novinky.
 - Otevřené PR #6-8 byly úspěšně sestaveny, ale při poslední kontrole nebyly sloučené.
 - Neoznačovat žádnou z novinek jako implementovanou bez důkazu.
+
+
+## Dřívější požadavky obnovené z GitHub Issues
+Při další práci kontrolovat i issue #2, #3, #4, #5 (jde o původní specifikace, nikoli nově navržené funkce).
+- [ ] #2 Potravinová databáze + EAN + lokální recepty/oblíbené + foto jídla a kontrolované AI odhady.
+- [ ] #3 AI receptář: ingredience z fotky/textu, porce, alergeny, makra, návrhy podle kalorického cíle.
+- [ ] #4 Jídelníček 1–7 dní ze zásob, nákupní seznam, kalorický zůstatek, expirace.
+- [ ] #5 Variabilní osobní cíle, rozumný energetický plán, tréninky a směny, režim po noční.
+**Zásada:** všechny tyto body patří do inventáře stejně jako Garmin, tréninky a import směn.
+
+## Stav hlavní větve po integraci (2026-12-13)
+- PR #6 den/týden/měsíc: sloučeno do main.
+- PR #7 plán tréninku a tep Health Connect: sloučeno do main.
+- PR #8 OCR import směn a kontrolní kalendář: sloučeno do main.
+- CI všech tří merge commitů: úspěšný build; stále čeká ověření instalace a funkčnosti na telefonu.
+- GitHub Releases zatím bez vydání, automatický upgrade telefonu nezajištěn.
+- Rozpracované větve už nejsou důvodem k opakovanému implementování těchto funkcí.
+
+## Souběžné vývojové proudy
+- A / aktualizace a release: správa podpisového klíče, postup pro zachování dat, releasový CI, in-app upozornění a stahování.
+- B / synchronizace: Garmin/Health Connect, původ dat, duplicity, tep, spánek a čas poslední aktualizace.
+- C / trénink a regenerace: doporučení pro každý trénink, porovnání s realitou, směnové úpravy.
+- D / výživa a cíle: potraviny, EAN, recepty, jídelníček a adaptivní rozpočet.
+- E / UX a QA: přehled pro uživatele, přehled verzí a nápadů, offline a použití bez PC.
+U každého proudu udržuj samostatný issue, kontrolní testy a stav. Souběžná práce nesmí znamenat neuspořádané změny současně ve stejném souboru.
