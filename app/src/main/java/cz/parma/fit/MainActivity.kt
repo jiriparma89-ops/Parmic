@@ -27,6 +27,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -56,6 +57,11 @@ class MainActivity : ComponentActivity() {
     private var period = 0 // 0=day, 1=week, 2=month
     private lateinit var dateHeading: TextView
     private lateinit var periodButtons: List<Button>
+    private lateinit var workoutHistory: TextView
+    private lateinit var workoutKind: Spinner
+    private lateinit var workoutMinutes: EditText
+    private lateinit var workoutMinHr: EditText
+    private lateinit var workoutMaxHr: EditText
     private lateinit var history: TextView
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
@@ -67,7 +73,8 @@ class MainActivity : ComponentActivity() {
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
-        HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class)
     )
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
@@ -134,6 +141,20 @@ class MainActivity : ComponentActivity() {
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
         button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        header("Plán tréninku")
+        label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
+        workoutKind=Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+                listOf("Běžecký pás","Spinning","Pás + posilování","Spinning + posilování","Posilování vlastní vahou"))
+            setBackgroundColor(Color.rgb(222,235,239))
+            screen.addView(this)
+        }
+        workoutMinutes=field("Délka tréninku (min)",true)
+        workoutMinHr=field("Doporučený tep od (volitelné)",true)
+        workoutMaxHr=field("Doporučený tep do (volitelné)",true)
+        label("Tepová zóna je pouze orientační; pokud není individuálně nastavená, pole nech prázdná.")
+        button("Uložit plán na vybraný den") { saveWorkout() }
+        workoutHistory=label("Tréninky se načítají…")
         header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -218,8 +239,75 @@ class MainActivity : ComponentActivity() {
     private fun refreshPeriod() {
         updatePeriodHeading()
         renderHistory()
+        if(::workoutHistory.isInitialized) renderWorkouts(emptyList(),null)
         readHealth()
     }
+    private fun saveWorkout() {
+        if(period!=0) { toast("Nejdřív vyber konkrétní den."); return }
+        val minutes=workoutMinutes.text.toString().toIntOrNull()
+        val low=workoutMinHr.text.toString().toIntOrNull()
+        val high=workoutMaxHr.text.toString().toIntOrNull()
+        if(minutes==null || minutes !in 5..240) { toast("Zadej délku 5 až 240 minut.");return }
+        if((low!=null || high!=null) && (low==null || high==null || low !in 40..210 || high !in 41..230 || low>=high)) {
+            toast("Zadej platné tepové rozmezí nebo obě pole nech prázdná.");return
+        }
+        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) { JSONArray() }
+        arr.put(JSONObject().apply {
+            put("day",selectedDate.toString());put("kind",workoutKind.selectedItem.toString())
+            put("minutes",minutes)
+            if(low!=null && high!=null) { put("lowHr",low);put("highHr",high) }
+        })
+        prefs.edit().putString("workouts",arr.toString()).apply()
+        renderWorkouts(emptyList(),null)
+        readHealth()
+        toast("Trénink uložen")
+    }
+
+    private fun renderWorkouts(exercises:List<ExerciseSessionRecord>, heartRates:List<HeartRateRecord>?) {
+        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) { JSONArray() }
+        val plans=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter {
+            val d=try { LocalDate.parse(it.optString("day")) } catch (_:Exception) { null }
+            d!=null && d>=periodStart() && d<periodEnd()
+        }
+        val zone=ZoneId.systemDefault()
+        val rows=mutableListOf<String>()
+        for(plan in plans) {
+            val day=plan.optString("day")
+            val kind=plan.optString("kind")
+            val minutes=plan.optInt("minutes")
+            val desired=if(plan.has("lowHr")) " • cílový tep "+plan.optInt("lowHr")+"–"+plan.optInt("highHr") else ""
+            // A match is a suggestion, not proof: confirm the chosen activity in a later version.
+            val sameDay=exercises.filter { it.startTime.atZone(zone).toLocalDate().toString()==day }
+            val match=sameDay.minByOrNull { kotlin.math.abs(Duration.between(it.startTime,it.endTime).toMinutes()-minutes) }
+            val actual=if(match==null) "Zatím nespárováno" else {
+                val actualMinutes=Duration.between(match.startTime,match.endTime).toMinutes()
+                val pulse=heartRates?.flatMap { it.samples }?.filter { it.time>=match.startTime && it.time<=match.endTime }
+                    ?.takeIf { it.isNotEmpty() }?.let { samples ->
+                        val average=samples.map { it.beatsPerMinute }.average().roundToInt()
+                        " • průměr TF "+average+" tep/min"
+                    } ?: ""
+                "Možná odpovídající aktivita: "+actualMinutes+" min"+pulse
+            }
+            rows.add(day+" • "+kind+" • plán "+minutes+" min"+desired+"\n"+actual)
+        }
+        val imported=exercises.sortedByDescending { it.startTime }.take(8).map { activity ->
+            val start=activity.startTime.atZone(zone)
+            val mins=Duration.between(activity.startTime,activity.endTime).toMinutes()
+            val samples=heartRates?.flatMap { it.samples }?.filter {
+                it.time>=activity.startTime && it.time<=activity.endTime
+            }
+            val pulse=if(samples==null) " • tep: bez oprávnění" else if(samples.isEmpty()) " • tep není dostupný"
+                else " • průměr TF "+samples.map { it.beatsPerMinute }.average().roundToInt()+" tep/min"+
+                    " • max "+samples.maxOf { it.beatsPerMinute }
+            start.format(DateTimeFormatter.ofPattern("d. M. HH:mm"))+" • aktivita "+mins+" min"+pulse
+        }
+        workoutHistory.text="NAPLÁNOVÁNO\n"+(if(rows.isEmpty()) "Žádné tréninky pro období" else rows.joinToString("\n\n"))+
+            "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
+            "\n\nData jsou z Health Connect po synchronizaci; původ Garmin není zaručen. Spárování je jen orientační."
+    }
+
     private fun saveFood() {
         val name=food.text.toString().trim()
         val kcal=calories.text.toString().toDoubleOrNull()
@@ -343,6 +431,7 @@ class MainActivity : ComponentActivity() {
                     stepsHeading.text="KROKY  •  bez údajů"
                     stepsGraph.visibility=View.GONE
                     summary.text="Vybrané období je v budoucnosti."
+                    renderWorkouts(emptyList(),null)
                     return@launch
                 }
                 val range=TimeRangeFilter.between(start,end)
@@ -383,10 +472,15 @@ class MainActivity : ComponentActivity() {
                     }
                     parts.add("Spánek v období: "+minutes/60+" h "+minutes%60+" min")
                 }
-                if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
-                    val exercises=client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
-                    parts.add("Aktivity: "+exercises.size)
-                }
+                val exercises=if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
+                    client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
+                } else emptyList()
+                parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
+                    "Aktivity: "+exercises.size else "Aktivity: chybí oprávnění")
+                val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
+                    client.readRecords(ReadRecordsRequest(HeartRateRecord::class,range)).records
+                } else null
+                renderWorkouts(exercises,heartRates)
                 parts.add("Načteno z Health Connect: "+LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
                 parts.add("Garmin musí nejdřív synchronizovat údaje do Health Connect.")
                 summary.text=parts.joinToString("\n")
