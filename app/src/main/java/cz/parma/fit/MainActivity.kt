@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         shiftSelected=label("")
         shiftKind=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("Ranní 06–18","Noční 18–06","Volno"))
+                listOf("Ranní 06–18 (R2)","Noční 18–06 (N2)","Volno","SD – zvláštní označení","D – dovolená / označení D"))
             setBackgroundColor(Color.rgb(222,235,239))
             screen.addView(this)
         }
@@ -292,11 +292,13 @@ class MainActivity : ComponentActivity() {
         "R" -> "Ranní 06–18"
         "N" -> "Noční 18–06"
         "V" -> "Volno"
+        "SD" -> "SD – zvláštní označení"
+        "D" -> "D – dovolená / označení D"
         else -> "Nezadáno"
     }
 
     private fun saveShift() {
-        val value=when(shiftKind.selectedItemPosition) { 0 -> "R"; 1 -> "N"; else -> "V" }
+        val value=when(shiftKind.selectedItemPosition) { 0 -> "R"; 1 -> "N"; 2 -> "V"; 3 -> "SD"; else -> "D" }
         val json=getStoredShifts()
         json.put(selectedDate.toString(),value)
         shiftPreferences().edit().putString("shifts",json.toString()).apply()
@@ -349,7 +351,7 @@ class MainActivity : ComponentActivity() {
         val selectedCode=json.optString(selectedDate.toString(),"")
         shiftSelected.text="Vybraný den: "+selectedDate.format(DateTimeFormatter.ofPattern("d. M. yyyy"))+
             " • "+shiftLabel(selectedCode)+"\nKlepni na den v kalendáři a níže směnu uprav."
-        if(::shiftKind.isInitialized) shiftKind.setSelection(when(selectedCode) { "N" -> 1; "V" -> 2; else -> 0 })
+        if(::shiftKind.isInitialized) shiftKind.setSelection(when(selectedCode) { "N" -> 1; "V" -> 2; "SD" -> 3; "D" -> 4; else -> 0 })
         shiftHistory.text=if(days.isEmpty()) {
             "V tomto měsíci zatím nejsou uložené žádné směny."
         } else {
@@ -477,7 +479,12 @@ class MainActivity : ComponentActivity() {
                         .setMessage("Fotografie je uložená jako podklad. Zkus ostřejší snímek nebo doplň směny klepnutím na dny v kalendáři.")
                         .setPositiveButton("Rozumím",null).show()
                 } else {
-                    previewShiftImport(result.text,"Fotografie rozpisu",uri)
+                    val detected=parseShiftTable(result)
+                    if(detected.isNotEmpty()) {
+                        confirmShiftImport(detected,"Fotografie rozpisu",uri)
+                    } else {
+                        previewShiftImport(result.text,"Fotografie rozpisu",uri)
+                    }
                 }
             }.addOnFailureListener { error ->
                 client.close()
@@ -486,6 +493,98 @@ class MainActivity : ComponentActivity() {
         } catch(e:Exception) {
             toast("Fotografii nelze otevřít: "+(e.message ?: ""))
         }
+    }
+
+    // Interpret tabular OCR by column position rather than expecting dates
+    // and shifts adjacent in text. Supports a header numbered 1..31 and an
+    // adjacent first shift row containing R2 / N2 / SD. Other spreadsheet rows
+    // (hours, holiday balances) are not treated as work shifts.
+    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text):Map<String,String> {
+        data class Token(val word:String,val x:Float,val y:Float,val h:Float)
+        val tokens=recognized.textBlocks.flatMap { block ->
+            block.lines.flatMap { line ->
+                line.elements.mapNotNull { item ->
+                    item.boundingBox?.let { box ->
+                        Token(item.text.trim().uppercase(java.util.Locale.ROOT),
+                            box.exactCenterX(),box.exactCenterY(),box.height().toFloat())
+                    }
+                }
+            }
+        }
+        if(tokens.isEmpty()) return emptyMap()
+        // Some OCR versions split "R2" into separate elements. Combine only
+        // spatially adjacent pieces on the same row.
+        val normalized=tokens.toMutableList()
+        for(t in tokens) {
+            if(t.word !in listOf("R","N","S")) continue
+            val neighbor=tokens.filter {
+                it!==t && kotlin.math.abs(it.y-t.y)<t.h*.65f &&
+                    it.x>t.x && it.x-t.x<t.h*2.7f
+            }.minByOrNull { it.x-t.x } ?: continue
+            val combined=t.word+neighbor.word
+            if(combined in listOf("R2","N2","SD")) {
+                normalized.add(Token(combined,(t.x+neighbor.x)/2f,t.y,t.h))
+            }
+        }
+        val dates=normalized.mapNotNull { item ->
+            val number=item.word.toIntOrNull()
+            if(number!=null && number in 1..31) number to item else null
+        }
+        if(dates.size<8) return emptyMap()
+        // Search the densest single row of day numbers. Repeated numeric
+        // hour values elsewhere in the image are rejected by sequence order.
+        var best:List<Pair<Int,Token>> = emptyList()
+        for(candidate in dates) {
+            val row=dates.filter {
+                kotlin.math.abs(it.second.y-candidate.second.y)<candidate.second.h*.85f
+            }.sortedBy { it.second.x }
+            val unique=row.distinctBy { it.first }
+            val increasing=unique.zipWithNext().count { (a,b) -> b.first==a.first+1 }
+            if(increasing>=8 && unique.size>best.size) best=unique
+        }
+        if(best.size<10) return emptyMap()
+        val days=best.sortedBy { it.second.x }
+        val headerY=days.map { it.second.y }.sorted()[days.size/2]
+        val medianHeight=days.map { it.second.h }.sorted()[days.size/2].coerceAtLeast(8f)
+        val shiftTokens=normalized.filter {
+            it.word in listOf("R2","N2","SD","R","N","V") &&
+            it.y>headerY+medianHeight*.6f &&
+            it.y<headerY+medianHeight*5.5f
+        }
+        if(shiftTokens.isEmpty()) return emptyMap()
+        // First populated shift row only; later D values may represent
+        // vacations or bookkeeping and must not silently overwrite it.
+        val rowY=shiftTokens.minOf { it.y }
+        val firstRow=shiftTokens.filter { kotlin.math.abs(it.y-rowY)<medianHeight*1.35f }
+        val monthText=recognized.text.uppercase(java.util.Locale.ROOT)
+        val monthIndex=mapOf(
+            "LEDEN" to 1,"ÚNOR" to 2,"BREZEN" to 3,"BŘEZEN" to 3,
+            "DUBEN" to 4,"KVĚTEN" to 5,"CERVEN" to 6,"ČERVEN" to 6,
+            "ČERVENEC" to 7,"SRPEN" to 8,"ZÁŘÍ" to 9,"ZARI" to 9,
+            "ŘÍJEN" to 10,"RIJEN" to 10,"LISTOPAD" to 11,
+            "PROSINEC" to 12
+        ).entries.firstOrNull { monthText.contains(it.key) }?.value ?: selectedDate.monthValue
+        val year=Regex("""20\d{2}""").find(monthText)?.value?.toIntOrNull() ?: selectedDate.year
+        val month=try { LocalDate.of(year,monthIndex,1) } catch (_:Exception) { return emptyMap() }
+        val result=linkedMapOf<String,String>()
+        for(token in firstRow) {
+            val nearest=days.minByOrNull { kotlin.math.abs(it.second.x-token.x) } ?: continue
+            val spacing=days.zipWithNext().map { (a,b) -> b.second.x-a.second.x }
+                .filter { it>0 }.sorted()
+            val typical=spacing.getOrNull(spacing.size/2) ?: medianHeight*3f
+            if(kotlin.math.abs(token.x-nearest.second.x)>typical*.48f) continue
+            val day=nearest.first
+            if(day>month.lengthOfMonth()) continue
+            val code=when(token.word) {
+                "R2","R" -> "R"
+                "N2","N" -> "N"
+                "SD" -> "SD"
+                "V" -> "V"
+                else -> continue
+            }
+            result[month.withDayOfMonth(day).toString()]=code
+        }
+        return if(result.size>=3) result else emptyMap()
     }
 
     private fun previewShiftImport(raw:String,name:String,uri:Uri) {
@@ -515,7 +614,7 @@ class MainActivity : ComponentActivity() {
     private fun parseShiftText(raw:String):Map<String,String> {
         val parsed=linkedMapOf<String,String>()
         val pattern=Regex(
-            """(?i)(?<!\d)(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]+\s*(rann[ií]|no[cč]n[ií]|volno|[RNV])\b"""
+            """(?i)(?<!\d)(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]+\s*(rann[ií]|no[cč]n[ií]|volno|R2|N2|SD|[RNVD])\b"""
         )
         for(line in raw.lines()) {
             val match=pattern.find(line) ?: continue
@@ -530,8 +629,10 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (_:Exception) { continue }
             val code=when(match.groupValues[2].lowercase(java.util.Locale.ROOT)) {
-                "r","ranni","ranní" -> "R"
-                "n","nocni","nočni","noční" -> "N"
+                "r","r2","ranni","ranní" -> "R"
+                "n","n2","nocni","nočni","noční" -> "N"
+                "sd" -> "SD"
+                "d" -> "D"
                 else -> "V"
             }
             parsed[day.toString()]=code
@@ -555,7 +656,7 @@ class MainActivity : ComponentActivity() {
         }
         val dialog=AlertDialog.Builder(this)
             .setTitle("Upravit rozpoznané směny")
-            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R = ranní, N = noční, V = volno. Nic se neuloží bez potvrzení.")
+            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD a D zachovám jako zvláštní označení, V = volno. Nic se neuloží bez potvrzení.")
             .setView(input)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit a uložit",null)
@@ -569,7 +670,7 @@ class MainActivity : ComponentActivity() {
                     // Require exactly one date + shift: don't silently omit bad rows.
                     val parsedLine=parseShiftText(line)
                     val validSyntax=Regex(
-                        """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+([RNV]|rann[ií]|no[cč]n[ií]|volno)$"""
+                        """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+(R2|N2|SD|[RNVD]|rann[ií]|no[cč]n[ií]|volno)$"""
                     ).matches(line)
                     if(!validSyntax || parsedLine.size!=1) {
                         invalid=line
