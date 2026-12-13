@@ -540,22 +540,73 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri) {
-        val preview=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
-            day+"  "+when(code) { "R" -> "Ranní"; "N" -> "Noční"; else -> "Volno" }
+        // OCR results are editable before any changes are persisted.
+        val rows=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
+            "$day $code"
         }
-        AlertDialog.Builder(this).setTitle("Potvrdit "+parsed.size+" směn")
-            .setMessage(preview.take(3500)+"\n\nUložit? Stejná data se přepíšou.")
+        val input=EditText(this).apply {
+            setText(rows)
+            minLines=7
+            maxLines=18
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(dp(20),dp(12),dp(20),dp(12))
+        }
+        val dialog=AlertDialog.Builder(this)
+            .setTitle("Upravit rozpoznané směny")
+            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R = ranní, N = noční, V = volno. Nic se neuloží bez potvrzení.")
+            .setView(input)
             .setNegativeButton("Zrušit",null)
-            .setPositiveButton("Uložit") { _,_ ->
-                val prefs=shiftPreferences()
-                val json=try { JSONObject(prefs.getString("shifts","{}") ?: "{}") } catch (_:Exception) { JSONObject() }
-                parsed.forEach { (day,code) -> json.put(day,code) }
-                prefs.edit().putString("shifts",json.toString())
-                    .putString("shift_file_uri",uri.toString()).putString("shift_file_name",name)
-                    .putInt("shift_import_count",parsed.size).apply()
-                renderShifts()
-                toast("Uloženo "+parsed.size+" směn.")
-            }.show()
+            .setPositiveButton("Potvrdit a uložit",null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val lines=input.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+                val accepted=linkedMapOf<String,String>()
+                var invalid:String?=null
+                for(line in lines) {
+                    // Require exactly one date + shift: don't silently omit bad rows.
+                    val parsedLine=parseShiftText(line)
+                    val validSyntax=Regex(
+                        """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+([RNV]|rann[ií]|no[cč]n[ií]|volno)$"""
+                    ).matches(line)
+                    if(!validSyntax || parsedLine.size!=1) {
+                        invalid=line
+                        break
+                    }
+                    val (day,code)=parsedLine.entries.first()
+                    if(accepted.containsKey(day)) {
+                        invalid="Duplicitní datum: $day"
+                        break
+                    }
+                    accepted[day]=code
+                }
+                when {
+                    lines.isEmpty() -> toast("Rozpis je prázdný. Přidej alespoň jeden den nebo import zruš.")
+                    invalid!=null -> {
+                        input.error="Zkontroluj řádek: $invalid"
+                        toast("Oprav řádek: $invalid")
+                    }
+                    else -> {
+                        val prefs=shiftPreferences()
+                        val json=getStoredShifts()
+                        accepted.forEach { (day,code) -> json.put(day,code) }
+                        prefs.edit().putString("shifts",json.toString())
+                            .putString("shift_file_uri",uri.toString())
+                            .putString("shift_file_name",name)
+                            .putInt("shift_import_count",accepted.size).apply()
+                        // Move to the first imported date so the result is visible.
+                        selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
+                        period=0
+                        refreshPeriod()
+                        dialog.dismiss()
+                        toast("Potvrzeno a uloženo "+accepted.size+" směn. Další změny uděláš v kalendáři.")
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun saveWorkout() {
