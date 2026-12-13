@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun field(hintText:String,numeric:Boolean):EditText {
         return EditText(this).apply {
-            hint=hintText; singleLine=true
+            hint=hintText; setSingleLine(true)
             if (numeric) inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             screen.addView(this)
         }
