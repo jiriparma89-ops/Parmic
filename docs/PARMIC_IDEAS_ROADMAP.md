@@ -15,7 +15,7 @@ Pro realizaci vyžaduj vždy určení vhodného zdroje dat, souhlas a test v apl
 - [ ] Přehled vývoje a nových nápadů uvnitř aplikace.
 Zaškrtnutí zde znamená OVĚŘENO PRO UŽIVATELE, nikoli pouze CI build.
 
-## Návrhy nových vývojových funkcí (čekají na produktové schválení)
+## Návrhy nových vývojových funkcí (N01–N16 schváleny pro zařazení do roadmapy 13. 12. 2026; implementace se ověřuje samostatně)
 | ID | Novinka | Přínos | Priorita | Podmínka / kritérium úspěchu |
 |---|---|---|---|---|
 | N01 | Ranní karta „Co dnes dělat?“ | Jediným pohledem: doporučený trénink, čas, tep a důvod | P1 | Zohlední směnu, poslední aktivitu, dostupná data; ukáže proč |
@@ -43,8 +43,8 @@ Zaškrtnutí zde znamená OVĚŘENO PRO UŽIVATELE, nikoli pouze CI build.
 5. N07 + N08 + N12–N15: historie, spolehlivost, produktové pohodlí.
 
 ## Registr rozhodnutí
-- 2026-12-13: N01–N16 navrhl asistent jako možnosti; uživatel zatím nevybral jednotlivé novinky.
-- Otevřené PR #6-8 byly úspěšně sestaveny, ale při poslední kontrole nebyly sloučené.
+- 2026-12-13: N01–N16 navrhl asistent; nových sedm funkčních konceptů níže uživatel následně výslovně schválil k souběžnému rozvoji.
+- PR #6, #7 a #8 byly následně sloučeny; historický zápis o otevřených PR je překonaný.
 - Neoznačovat žádnou z novinek jako implementovanou bez důkazu.
 
 
@@ -115,3 +115,35 @@ Uživatelský cíl: do konce roku zpřístupnit co nejúplnější Parmic. Term�
 ## Pravidlo souběžného vývoje (13. 12. 2026)
 Požadavek uživatele: všechny hlavní funkční proudy Parmic **vyvíjet a rozvíjet souběžně**, ne čekat na dokončení jednoho modulu a teprve potom začít další. Paralelní proudy: (1) Garmin + Health Connect a kvalita dat; (2) denní adaptivní trénink včetně směn, průběžných kroků/výdeje, neplánovaných aktivit a spánku; (3) výživa, recepty a měnitelné cíle; (4) Garmin-inspired UX, grafy; (5) bezpečné podpisy a instalovatelné aktualizace Preview/stable.
 Pravidla integrace: malé prověřitelné změny ve větvích/PR, průběžná CI kontrola, bez duplicitních synchronizací a bez rozbití instalace; Preview slouží průběžné vizualizaci, produkční Parmic dostává jen otestované funkce. **Souběžné priority neznamenají tvrdit, že se pracuje automaticky na pozadí nebo že je něco nasazeno, dokud to nebylo ověřeno.**
+
+
+## Rozšíření schválené uživatelem – všech 7 oblastí (13. 12. 2026)
+**Rozhodnutí:** Zařadit všech 7 nápadů do plánu a rozvíjet je souběžně. **Nejvyšší integrační priorita: fungující Preview s bezpečnou aktualizací bez PC.** Schválení neznamená implementaci ani vydání.
+
+| # | Schválený nový modul | Vývojový proud | Realizační evidence | Akceptační test |
+|---|---|---|---|---|
+| 1 | Denní připravenost organismu | C / trenér, B / data | #11, #16, N02 | Směna + spánek + dostupný tep a zátěž; přizná chybějící údaje a vysvětlí volbu |
+| 2 | Inteligentní plánování celého dne | C / trenér a směny | #11, N01, N03 | Při změně směny či aktivity aktualizuje doporučení bez ztráty historie |
+| 3 | Trenér podle tepu při cvičení | C / trenér, B / data | #11, N05, N06 | Doporučené zóny, trvání a vyhodnocení Garmin aktivity; bez vymyšleného živého přenosu |
+| 4 | Jídelníček podle směn a výdeje | D / výživa | #5, #2, #3, #4 | Reálné R2/N2/SD/D/volno; kalorie dle dostupného výdeje, bez dvojího počítání |
+| 5 | Predikce dosažení cíle | F / trend a cíle | #19, #5 | Rozumné rozmezí na základě trendu, s vysvětlenou nejistotou |
+| 6 | Widget na hlavní obrazovku Androidu | E / mobilní UX | #12 | Kroky, směna, doporučení a čas poslední synchronizace; bez falešné aktuálnosti |
+| 7 | Jednoduchá večerní zpětná vazba | C + E / adaptace a UX | #12, #11, N09 | Dobrovolná odpověď jedním klepnutím, možnost přeskočit/vypnout a kontrolovat uložené údaje |
+
+### Společný standard všech sedmi modulů
+- Každé automatické doporučení musí vysvětlit **proč**, jaká data použilo, co nebylo dostupné a jakou jednodušší alternativu má uživatel.
+- Nezobrazovat skóre/tepové zóny jako údaj Garmin, pokud Health Connect dané údaje nezpřístupňuje.
+- U nočních směn zohledňovat spánek přes půlnoc a po noční. `SD` = 06:00–14:00; `D` = dovolená, tedy nepracovní den bez automatického předpokladu cestování; prázdná políčka rozpisu = volno.
+- Samostatné moduly, izolované PR a kontrolní testy umožní souběžný vývoj. Integrace jen při zeleném CI a následném ověření v Preview; stabilní Parmic dostává pouze ověřené funkce.
+
+### P0 – aktuální kritická cesta Preview (stav ověřen 13. 12. 2026)
+- [x] PR #17: kód měsíčního kalendáře, úprav a importu z fotografie byl sloučen; Android CI úspěšné.
+- [x] PR #18: kód ověření a stažení aktualizace z oddělených GitHub Releases byl sloučen; Android CI na main úspěšné.
+- [ ] **První podepsaný Preview GitHub Release:** stabilní bezpečný podpisový klíč a GitHub Secrets dosud nejsou zajištěny.
+- [ ] **Migrace nainstalovaného Preview:** kvůli měnícímu se CI debug certifikátu není garantována aktualizace přes existující Preview; před jakoukoliv přeinstalací chránit uložená data.
+- [ ] **Telefonní QA:** skutečně nainstalovat/aktualizovat, ověřit kalendář ze skutečné tabulkové fotky, Garmin/Health Connect, rozdíl kroků a zachování dat.
+- [ ] Vyřešit uživatelsky přívětivý vstup do Preview bez GitHub Actions/ZIP; následně použít jako testovací kanál pro všech 7 rozšiřujících oblastí.
+- **Stav vydání:** úspěšná kompilace ≠ zveřejněný APK release ≠ fungující aktualizace telefonu. Dokud není release podepsaný a ověřený, neoznačovat Preview za dokončené.
+
+### Souběžné větve vývoje (ne slib práce mimo aktivní běh)
+A – release/Preview P0; B – Garmin, tep, spánek a důvěryhodnost; C – připravenost, plán dne, tepový trenér; D – výživa podle směn; E – widget, jednoduchost a check-in; F – cíle a predikce. Napříč těmito oblastmi mohou vznikat malé samostatné PR; žádný modul nesmí blokovat kritické opravy Preview.
