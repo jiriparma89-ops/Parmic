@@ -1,6 +1,11 @@
 package cz.parma.fit
 
 import android.app.Activity
+import android.provider.Settings
+import android.os.Build
+import androidx.core.content.FileProvider
+import java.io.File
+import java.security.MessageDigest
 import android.content.Intent
 import android.app.AlertDialog
 import java.net.HttpURLConnection
@@ -823,52 +828,168 @@ class MainActivity : ComponentActivity() {
             (if(items.isEmpty()) "Zatím žádná jídla" else items.joinToString("\n\n"))
     }
 
+    private data class RemoteApk(
+        val tag:String, val page:String, val assetUrl:String,
+        val checksumUrl:String?
+    )
+
+    private fun isPreviewChannel()=packageName.endsWith(".preview")
+
+    private fun fetchReleaseText(url:String,maxBytes:Int=256_000):String {
+        val conn=URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout=10000
+        conn.readTimeout=10000
+        conn.setRequestProperty("Accept","application/vnd.github+json")
+        conn.setRequestProperty("User-Agent","Parmic-Updater")
+        try {
+            if(conn.responseCode !in 200..299) throw IllegalStateException("HTTP "+conn.responseCode)
+            return conn.inputStream.bufferedReader().use { it.readText().take(maxBytes) }
+        } finally { conn.disconnect() }
+    }
+
+    private fun numericVersion(tag:String):List<Int>? {
+        val version=tag.removePrefix("preview-v").removePrefix("stable-v")
+        val numbers=version.split(".")
+        if(numbers.size!=3) return null
+        return numbers.map { it.toIntOrNull() ?: return null }
+    }
+
     private fun checkForUpdate(showNoUpdates:Boolean) {
         lifecycleScope.launch {
             try {
-                val json=withContext(Dispatchers.IO) {
-                    val connection=URL("https://api.github.com/repos/jiriparma89-ops/Parmic/releases/latest")
-                        .openConnection() as HttpURLConnection
-                    connection.connectTimeout=6000
-                    connection.readTimeout=6000
-                    connection.setRequestProperty("Accept","application/vnd.github+json")
-                    connection.setRequestProperty("User-Agent","ParmaFit-Android")
-                    try {
-                        if(connection.responseCode==404) return@withContext null
-                        if(connection.responseCode !in 200..299) throw IllegalStateException("HTTP "+connection.responseCode)
-                        JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                    } finally { connection.disconnect() }
+                val current=packageManager.getPackageInfo(packageName,0).versionName
+                    ?.substringBefore("-") ?: "0.5"
+                val installed=numericVersion("stable-v"+current) ?: listOf(0,5,0)
+                val remote=withContext(Dispatchers.IO) {
+                    val releases=JSONArray(fetchReleaseText(
+                        "https://api.github.com/repos/jiriparma89-ops/Parmic/releases?per_page=50"))
+                    val channel=if(isPreviewChannel()) "preview-v" else "stable-v"
+                    val apkName=if(isPreviewChannel()) "Parmic-Preview.apk" else "Parmic.apk"
+                    val found=mutableListOf<RemoteApk>()
+                    for(i in 0 until releases.length()) {
+                        val release=releases.optJSONObject(i) ?: continue
+                        if(release.optBoolean("draft",false)) continue
+                        val tag=release.optString("tag_name")
+                        if(!tag.startsWith(channel) || numericVersion(tag)==null) continue
+                        val assets=release.optJSONArray("assets") ?: continue
+                        var apk:String?=null
+                        var checksum:String?=null
+                        for(j in 0 until assets.length()) {
+                            val entry=assets.optJSONObject(j) ?: continue
+                            val name=entry.optString("name")
+                            val url=entry.optString("browser_download_url")
+                            if(!url.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/download/")) continue
+                            if(name==apkName) apk=url
+                            if(name==apkName+".sha256") checksum=url
+                        }
+                        val page=release.optString("html_url")
+                        if(apk!=null && page.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/tag/")) {
+                            found.add(RemoteApk(tag,page,apk,checksum))
+                        }
+                    }
+                    found.maxWithOrNull(Comparator { x,y ->
+                        val vx=numericVersion(x.tag) ?: listOf(0,0,0)
+                        val vy=numericVersion(y.tag) ?: listOf(0,0,0)
+                        for(k in 0..2) if(vx[k]!=vy[k]) return@Comparator vx[k].compareTo(vy[k])
+                        0
+                    })
                 }
-                if(json==null) {
-                    if(showNoUpdates) toast("Zatím není zveřejněna žádná aktualizace.")
+                if(remote==null || numericVersion(remote.tag)!!.zip(installed)
+                        .firstOrNull { it.first!=it.second }?.let { it.first>it.second } != true) {
+                    if(showNoUpdates) toast("Pro "+(if(isPreviewChannel()) "Preview" else "Parmic")+" není novější vydaná verze.")
                     return@launch
                 }
-                val version=json.optString("tag_name","").trimStart('v','V').split(".")
-                    .map { it.toIntOrNull() ?: 0 }
-                val current=listOf(0,4)
-                val remote=(0..maxOf(1,version.size-1)).map { version.getOrElse(it){0} }
-                val available=remote.zip(current+List(maxOf(0,remote.size-current.size)){0})
-                    .firstOrNull { it.first!=it.second }?.let { it.first>it.second } ?: false
-                if(!available) {
-                    if(showNoUpdates) toast("Máš nejnovější dostupnou verzi.")
-                    return@launch
-                }
-                val releasePage=json.optString("html_url")
-                val assets=json.optJSONArray("assets") ?: JSONArray()
-                val hasApk=(0 until assets.length()).any {
-                    assets.optJSONObject(it)?.optString("name")?.endsWith(".apk",true)==true
-                }
-                if(!releasePage.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/")) return@launch
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Nová verze Parma Fit")
-                    .setMessage("Je dostupná verze "+json.optString("tag_name")+
-                        (if(hasApk) ". Otevři instalační balíček a potvrď aktualizaci." else ". Instalační APK zatím není přiloženo."))
+                    .setTitle("Nová verze "+(if(isPreviewChannel()) "Parmic Preview" else "Parmic"))
+                    .setMessage("K dispozici je "+remote.tag+". Stáhnu APK a Android se tě zeptá na instalaci. Tvá uložená data zůstanou zachována pouze při aktualizaci stejného balíčku se stejným podpisem.")
                     .setNegativeButton("Později",null)
-                    .setPositiveButton("Zobrazit aktualizaci") { _,_ ->
-                        startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(releasePage)))
+                    .setNeutralButton("Stránka vydání") { _,_ ->
+                        startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(remote.page)))
+                    }
+                    .setPositiveButton("Stáhnout a aktualizovat") { _,_ ->
+                        downloadAndInstall(remote)
                     }.show()
             } catch(e:Exception) {
-                if(showNoUpdates) toast("Kontrola se nezdařila. Zkus to později.")
+                if(showNoUpdates) toast("Kontrola aktualizací selhala: "+(e.message ?: "neznámá chyba"))
+            }
+        }
+    }
+
+    private fun downloadAndInstall(release:RemoteApk) {
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("Povolit instalaci aktualizace")
+                .setMessage("Android vyžaduje povolení instalace z Parmic. Po povolení se vrať do aplikace a klepni znovu na Zkontrolovat novou verzi. Bez tvého potvrzení nic neinstaluji.")
+                .setNegativeButton("Zrušit",null)
+                .setPositiveButton("Otevřít nastavení") { _,_ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+packageName)))
+                }.show()
+            return
+        }
+        toast("Stahuji aktualizaci…")
+        lifecycleScope.launch {
+            try {
+                val archive=withContext(Dispatchers.IO) {
+                    val folder=File(cacheDir,"updates").apply { mkdirs() }
+                    val output=File(folder,"parmic-update.apk")
+                    val conn=URL(release.assetUrl).openConnection() as HttpURLConnection
+                    conn.connectTimeout=15000
+                    conn.readTimeout=30000
+                    conn.instanceFollowRedirects=true
+                    try {
+                        if(conn.responseCode !in 200..299) throw IllegalStateException("Stažení: HTTP "+conn.responseCode)
+                        val max=180L*1024*1024
+                        var bytes=0L
+                        val digest=MessageDigest.getInstance("SHA-256")
+                        conn.inputStream.use { input ->
+                            output.outputStream().use { out ->
+                                val buf=ByteArray(32768)
+                                while(true) {
+                                    val count=input.read(buf)
+                                    if(count<0) break
+                                    bytes+=count
+                                    if(bytes>max) throw IllegalStateException("APK je příliš velké")
+                                    digest.update(buf,0,count)
+                                    out.write(buf,0,count)
+                                }
+                            }
+                        }
+                        if(bytes<10_000) throw IllegalStateException("Stažený APK soubor je neúplný")
+                        val sha=digest.digest().joinToString("") { "%02x".format(it) }
+                        if(release.checksumUrl!=null) {
+                            val expected=fetchReleaseText(release.checksumUrl,1000)
+                                .trim().split(Regex("""\s+""")).firstOrNull()?.lowercase()
+                            if(expected!=sha) throw IllegalStateException("Kontrolní součet APK nesouhlasí")
+                        }
+                        val info=packageManager.getPackageArchiveInfo(output.absolutePath,0)
+                            ?: throw IllegalStateException("Stažený soubor není platné APK")
+                        if(info.packageName!=packageName) throw IllegalStateException("APK patří jiné aplikaci")
+                        val installed=packageManager.getPackageInfo(packageName,0)
+                        val newCode=if(Build.VERSION.SDK_INT>=28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+                        val oldCode=if(Build.VERSION.SDK_INT>=28) installed.longVersionCode else @Suppress("DEPRECATION") installed.versionCode.toLong()
+                        if(newCode<=oldCode) throw IllegalStateException("Stažená verze není novější")
+                        output
+                    } catch(e:Exception) {
+                        output.delete()
+                        throw e
+                    } finally { conn.disconnect() }
+                }
+                val uri=FileProvider.getUriForFile(
+                    this@MainActivity,packageName+".updates",archive)
+                val install=Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri,"application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(install)
+                toast("Potvrď instalaci v Androidu.")
+            } catch(e:Exception) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Aktualizaci se nepodařilo nainstalovat")
+                    .setMessage((e.message ?: "Neznámá chyba")+
+                        "\nPůvodní aplikace zůstala zachována. Nic neodinstalovávej.")
+                    .setPositiveButton("OK",null).show()
             }
         }
     }
