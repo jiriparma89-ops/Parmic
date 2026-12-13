@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         shiftSelected=label("")
         shiftKind=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("Ranní 06–18 (R2)","Noční 18–06 (N2)","Volno","SD – krátká směna do 14:00","D – dovolená"))
+                listOf("Ranní 06–18 (R2)","Noční 18–06 (N2)","Volno","SD – krátká směna 06–14","D – dovolená"))
             setBackgroundColor(Color.rgb(222,235,239))
             screen.addView(this)
         }
@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
         "R" -> "Ranní 06–18"
         "N" -> "Noční 18–06"
         "V" -> "Volno"
-        "SD" -> "SD – krátká směna do 14:00"
+        "SD" -> "SD – krátká směna 06–14"
         "D" -> "Dovolená"
         else -> "Nezadáno"
     }
@@ -665,7 +665,7 @@ class MainActivity : ComponentActivity() {
         }
         val dialog=AlertDialog.Builder(this)
             .setTitle("Upravit rozpoznané směny")
-            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = krátká směna do 14:00, D = dovolená, V = volno. Prázdné dny z tabulky vyplním jako volno. U tabulek zkontroluj, zda D patří do tvého řádku, ne kolegovi. Nic se neuloží bez potvrzení.")
+            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = krátká směna 06:00–14:00, D = dovolená, V = volno. Prázdné dny z tabulky vyplním jako volno. U tabulek zkontroluj, zda D patří do tvého řádku, ne kolegovi. Nic se neuloží bez potvrzení.")
             .setView(input)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit a uložit",null)
