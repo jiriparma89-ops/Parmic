@@ -110,3 +110,8 @@ Uživatelský cíl: do konce roku zpřístupnit co nejúplnější Parmic. Term�
 - [ ] Při tréninkových doporučeních brát dostupné údaje o regeneraci, opatrně zacházet s chybějícími či opožděnými daty.
 - [ ] Body Battery, Garmin Sleep Score a další proprietární ukazatele pouze po ověření datového zdroje, nepředstírat dostupnost přes Health Connect.
 - Produktový cíl: uživatel má běžné údaje o zdraví, pohybu, spánku, trénincích a výživě přehledně v Parmic; Garmin Connect zůstává nutný pro synchronizaci hodinek, dokud není ověřeno přímé spojení.
+
+
+## Pravidlo souběžného vývoje (13. 12. 2026)
+Požadavek uživatele: všechny hlavní funkční proudy Parmic **vyvíjet a rozvíjet souběžně**, ne čekat na dokončení jednoho modulu a teprve potom začít další. Paralelní proudy: (1) Garmin + Health Connect a kvalita dat; (2) denní adaptivní trénink včetně směn, průběžných kroků/výdeje, neplánovaných aktivit a spánku; (3) výživa, recepty a měnitelné cíle; (4) Garmin-inspired UX, grafy; (5) bezpečné podpisy a instalovatelné aktualizace Preview/stable.
+Pravidla integrace: malé prověřitelné změny ve větvích/PR, průběžná CI kontrola, bez duplicitních synchronizací a bez rozbití instalace; Preview slouží průběžné vizualizaci, produkční Parmic dostává jen otestované funkce. **Souběžné priority neznamenají tvrdit, že se pracuje automaticky na pozadí nebo že je něco nasazeno, dokud to nebylo ověřeno.**
