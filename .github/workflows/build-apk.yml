@@ -2,7 +2,7 @@ name: Build Parma Fit APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/workout-heart-rate-2026-12]
+    branches: [main, feature/workout-heart-rate-2026-12, feature/shift-schedule-upload-2026-12]
   pull_request:
     branches: [main]
 jobs:

@@ -7,6 +7,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.OpenableColumns
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -57,6 +61,9 @@ class MainActivity : ComponentActivity() {
     private var period = 0 // 0=day, 1=week, 2=month
     private lateinit var dateHeading: TextView
     private lateinit var periodButtons: List<Button>
+    private lateinit var shiftHistory: TextView
+    private lateinit var shiftKind: Spinner
+    private lateinit var shiftFile: TextView
     private lateinit var workoutHistory: TextView
     private lateinit var workoutKind: Spinner
     private lateinit var workoutMinutes: EditText
@@ -85,6 +92,10 @@ class MainActivity : ComponentActivity() {
             photoUri=uri.toString()
             photoLabel.text="Fotografie vybrána"
         }
+    }
+
+    private val shiftFileLauncher=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
+        if(uri!=null) importShiftFile(uri)
     }
 
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -141,6 +152,23 @@ class MainActivity : ComponentActivity() {
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
         button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        header("Rozpis směn")
+        label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
+        shiftFile=label("Zatím není nahraný rozpis")
+        button("Nahrát fotografii rozpisu") { shiftFileLauncher.launch(arrayOf("image/*")) }
+        button("Nahrát PDF nebo textový rozpis") {
+            shiftFileLauncher.launch(arrayOf("application/pdf","text/plain","text/csv","application/csv"))
+        }
+        label("Textový rozpis: na každém řádku datum a směna, například 2026-12-14,R nebo 2026-12-15,N.")
+        shiftKind=Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
+                listOf("Ranní 06–18","Noční 18–06","Volno"))
+            setBackgroundColor(Color.rgb(222,235,239))
+            screen.addView(this)
+        }
+        button("Uložit směnu na vybraný den") { saveShift() }
+        shiftHistory=label("")
+        renderShifts()
         header("Plán tréninku")
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
@@ -239,9 +267,160 @@ class MainActivity : ComponentActivity() {
     private fun refreshPeriod() {
         updatePeriodHeading()
         renderHistory()
+        if(::shiftHistory.isInitialized) renderShifts()
         if(::workoutHistory.isInitialized) renderWorkouts(emptyList(),null)
         readHealth()
     }
+    private fun shiftPreferences()=getSharedPreferences("parma_fit",MODE_PRIVATE)
+
+    private fun saveShift() {
+        if(period!=0) { toast("Vyber konkrétní den."); return }
+        val value=when(shiftKind.selectedItemPosition) { 0 -> "R"; 1 -> "N"; else -> "V" }
+        val prefs=shiftPreferences()
+        val json=try { JSONObject(prefs.getString("shifts","{}") ?: "{}") } catch (_:Exception) { JSONObject() }
+        json.put(selectedDate.toString(),value)
+        prefs.edit().putString("shifts",json.toString()).apply()
+        renderShifts()
+        toast("Směna uložena")
+    }
+
+    private fun renderShifts() {
+        val prefs=shiftPreferences()
+        val json=try { JSONObject(prefs.getString("shifts","{}") ?: "{}") } catch (_:Exception) { JSONObject() }
+        val days=mutableListOf<String>()
+        var day=periodStart()
+        while(day<periodEnd()) {
+            val value=json.optString(day.toString(),"")
+            if(value.isNotEmpty()) {
+                val name=when(value) { "R" -> "Ranní 06–18"; "N" -> "Noční 18–06"; "V" -> "Volno"; else -> value }
+                days.add(day.format(DateTimeFormatter.ofPattern("d. M."))+" • "+name)
+            }
+            day=day.plusDays(1)
+        }
+        val fileName=prefs.getString("shift_file_name",null)
+        shiftFile.text=if(fileName==null) "Zatím není nahraný rozpis" else "Podklad: "+fileName
+        shiftHistory.text=if(days.isEmpty()) "Pro vybrané období nejsou uložené směny." else days.joinToString("\n")
+    }
+
+    private fun importShiftFile(uri:Uri) {
+        try {
+            // Keep access to the chosen document without uploading private shift data.
+            try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
+            var name="Rozpis směn"
+            contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+                if(cursor.moveToFirst()) name=cursor.getString(0) ?: name
+            }
+            val mime=contentResolver.getType(uri) ?: ""
+            val textFile=mime.startsWith("text/") || name.endsWith(".csv",true) || name.endsWith(".txt",true)
+            if(mime.startsWith("image/")) {
+                shiftPreferences().edit().putString("shift_file_uri",uri.toString())
+                    .putString("shift_file_name",name).apply()
+                renderShifts()
+                recognizeShiftPhoto(uri)
+                return
+            }
+            if(!textFile) {
+                shiftPreferences().edit().putString("shift_file_uri",uri.toString())
+                    .putString("shift_file_name",name).apply()
+                renderShifts()
+                toast("Podklad uložen. Rozpoznání směn z PDF/fotky zatím není k dispozici.")
+                return
+            }
+            val raw=contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(100000) } ?: ""
+            previewShiftImport(raw,name,uri)
+
+        } catch(e:Exception) { toast("Soubor se nepodařilo načíst: "+(e.message ?: "")) }
+    }
+
+    private fun recognizeShiftPhoto(uri:Uri) {
+        try {
+            val img=InputImage.fromFilePath(this,uri)
+            val client=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            client.process(img).addOnSuccessListener { result ->
+                client.close()
+                if(result.text.isBlank()) {
+                    toast("Na fotografii není rozpoznatelný text. Zkus ostřejší fotku.")
+                } else {
+                    previewShiftImport(result.text,"Fotografie rozpisu",uri)
+                }
+            }.addOnFailureListener { error ->
+                client.close()
+                toast("Rozpoznání fotografie se nepodařilo: "+(error.message ?: ""))
+            }
+        } catch(e:Exception) {
+            toast("Fotografii nelze otevřít: "+(e.message ?: ""))
+        }
+    }
+
+    private fun previewShiftImport(raw:String,name:String,uri:Uri) {
+        val editable=EditText(this).apply {
+            setText(raw)
+            minLines=5
+            maxLines=15
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setPadding(dp(20),dp(10),dp(20),dp(10))
+        }
+        AlertDialog.Builder(this).setTitle("Zkontroluj přečtené směny")
+            .setMessage("Oprav rozpoznaný text. Podporovaný formát: 14.12.2026 R nebo 2026-12-15 N. R = ranní, N = noční, V = volno. Z tabulkových fotek mohou chybět dny.")
+            .setView(editable)
+            .setNegativeButton("Zrušit",null)
+            .setPositiveButton("Vyhodnotit") { _,_ ->
+                val parsed=parseShiftText(editable.text.toString())
+                if(parsed.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Žádné jednoznačné směny")
+                        .setMessage("Nebylo možné spolehlivě spojit data a směny. Zkontroluj fotku nebo zadej směny ručně.")
+                        .setPositiveButton("OK",null).show()
+                } else confirmShiftImport(parsed,name,uri)
+            }.show()
+    }
+
+    private fun parseShiftText(raw:String):Map<String,String> {
+        val parsed=linkedMapOf<String,String>()
+        val pattern=Regex(
+            """(?i)(?<!\d)(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]+\s*(rann[ií]|no[cč]n[ií]|volno|[RNV])\b"""
+        )
+        for(line in raw.lines()) {
+            val match=pattern.find(line) ?: continue
+            val dateText=match.groupValues[1].replace(" ","")
+            val day=try {
+                if(dateText.contains("-")) {
+                    val pieces=dateText.split("-").map { it.toInt() }
+                    LocalDate.of(pieces[0],pieces[1],pieces[2])
+                } else {
+                    val pieces=dateText.trimEnd('.').split(".").map { it.toInt() }
+                    LocalDate.of(pieces.getOrElse(2){selectedDate.year},pieces[1],pieces[0])
+                }
+            } catch (_:Exception) { continue }
+            val code=when(match.groupValues[2].lowercase(java.util.Locale.ROOT)) {
+                "r","ranni","ranní" -> "R"
+                "n","nocni","nočni","noční" -> "N"
+                else -> "V"
+            }
+            parsed[day.toString()]=code
+        }
+        return parsed
+    }
+
+    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri) {
+        val preview=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
+            day+"  "+when(code) { "R" -> "Ranní"; "N" -> "Noční"; else -> "Volno" }
+        }
+        AlertDialog.Builder(this).setTitle("Potvrdit "+parsed.size+" směn")
+            .setMessage(preview.take(3500)+"\n\nUložit? Stejná data se přepíšou.")
+            .setNegativeButton("Zrušit",null)
+            .setPositiveButton("Uložit") { _,_ ->
+                val prefs=shiftPreferences()
+                val json=try { JSONObject(prefs.getString("shifts","{}") ?: "{}") } catch (_:Exception) { JSONObject() }
+                parsed.forEach { (day,code) -> json.put(day,code) }
+                prefs.edit().putString("shifts",json.toString())
+                    .putString("shift_file_uri",uri.toString()).putString("shift_file_name",name).apply()
+                renderShifts()
+                toast("Uloženo "+parsed.size+" směn.")
+            }.show()
+    }
+
     private fun saveWorkout() {
         if(period!=0) { toast("Nejdřív vyber konkrétní den."); return }
         val minutes=workoutMinutes.text.toString().toIntOrNull()
