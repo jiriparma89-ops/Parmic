@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         shiftSelected=label("")
         shiftKind=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("Ranní 06–18 (R2)","Noční 18–06 (N2)","Volno","SD – zvláštní označení","D – dovolená / označení D"))
+                listOf("Ranní 06–18 (R2)","Noční 18–06 (N2)","Volno","SD – zvláštní označení","D – dovolená"))
             setBackgroundColor(Color.rgb(222,235,239))
             screen.addView(this)
         }
@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
         "N" -> "Noční 18–06"
         "V" -> "Volno"
         "SD" -> "SD – zvláštní označení"
-        "D" -> "D – dovolená / označení D"
+        "D" -> "Dovolená"
         else -> "Nezadáno"
     }
 
@@ -584,7 +584,16 @@ class MainActivity : ComponentActivity() {
             }
             result[month.withDayOfMonth(day).toString()]=code
         }
-        return if(result.size>=3) result else emptyMap()
+        if(result.size<3) return emptyMap()
+        // User confirmed: blank cells on the main shift row represent free days.
+        // Fill the fully recognized month first. Never import vacation from a
+        // different row of the spreadsheet, since it may belong to a colleague.
+        val complete=linkedMapOf<String,String>()
+        for(day in 1..month.lengthOfMonth()) {
+            val date=month.withDayOfMonth(day).toString()
+            complete[date]=result[date] ?: "V"
+        }
+        return complete
     }
 
     private fun previewShiftImport(raw:String,name:String,uri:Uri) {
@@ -656,7 +665,7 @@ class MainActivity : ComponentActivity() {
         }
         val dialog=AlertDialog.Builder(this)
             .setTitle("Upravit rozpoznané směny")
-            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD a D zachovám jako zvláštní označení, V = volno. Nic se neuloží bez potvrzení.")
+            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = zvláštní označení, D = dovolená, V = volno. Prázdné dny z tabulky vyplním jako volno. U tabulek zkontroluj, zda D patří do tvého řádku, ne kolegovi. Nic se neuloží bez potvrzení.")
             .setView(input)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit a uložit",null)
