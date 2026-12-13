@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.content.Context
@@ -139,12 +140,12 @@ class MainActivity : ComponentActivity() {
         }
         screen.addView(tabs)
         updatePeriodHeading()
-        stepsHeading=label("KROKY  •  načítám…")
-        stepsHeading.textSize=29f
+        stepsHeading=label("Kroky  •  načítám…")
+        stepsHeading.textSize=27f
         stepsHeading.setTypeface(null,Typeface.BOLD)
         stepsHeading.setTextColor(Color.rgb(64,206,228))
         stepsGraph=HourlyStepsChart(this)
-        screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(215)))
+        screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(238)))
         summary=label("Načítám dostupné údaje…")
         summary.setPadding(dp(16),dp(16),dp(16),dp(16))
         summary.background=panel()
@@ -628,12 +629,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 stepsGraph.visibility=if(period==0) View.VISIBLE else View.GONE
+                stepsGraph.chartDate=selectedDate
                 stepsGraph.values=values
                 val all=client.aggregate(AggregateRequest(
                     setOf(StepsRecord.COUNT_TOTAL),range
                 ))
                 val total=all[StepsRecord.COUNT_TOTAL] ?: 0L
-                stepsHeading.text="KROKY ZA OBDOBÍ   •   "+total.toString()
+                stepsHeading.text="Kroky  •  "+String.format(java.util.Locale("cs","CZ"),"%,d",total)
                 val parts=mutableListOf<String>()
                 if(period!=0) {
                     val elapsedDays=ChronoUnit.DAYS.between(periodStart(),minOf(LocalDate.now().plusDays(1),periodEnd())).coerceAtLeast(1)
@@ -671,32 +673,76 @@ class MainActivity : ComponentActivity() {
 }
 
 private class HourlyStepsChart(context:Context):View(context) {
+    // Incoming Health Connect values are steps PER HOUR. Garmin-style day chart
+    // displays the cumulative total, not a series of isolated hourly spikes.
     var values=IntArray(24)
-       set(v) { field=v; invalidate() }
-    private val grid=Paint(3).apply { color=Color.rgb(48,68,85); strokeWidth=1f }
-    private val bar=Paint(3).apply { color=Color.rgb(54,199,230) }
-    private val txt=Paint(3).apply { color=Color.rgb(165,188,200); textSize=11f*resources.displayMetrics.scaledDensity }
-    private val bg=Paint(3).apply { color=Color.rgb(24,36,51) }
+        set(v) { field=v.copyOf(); invalidate() }
+
+    private val grid=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.rgb(52,68,82); strokeWidth=dp(1).toFloat()
+    }
+    private val curve=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.WHITE; strokeWidth=dp(2.4f); style=Paint.Style.STROKE
+        strokeJoin=Paint.Join.ROUND; strokeCap=Paint.Cap.ROUND
+    }
+    private val labelPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=Color.rgb(165,183,195); textSize=12f*resources.displayMetrics.scaledDensity
+    }
+    private val background=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.rgb(24,36,51) }
+    private val line=Path()
+
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        val w=width.toFloat(); val h=height.toFloat()
-        canvas.drawRoundRect(0f,0f,w,h,18f,18f,bg)
-        val left=dp(18).toFloat();val right=w-dp(18);val top=dp(18).toFloat();val bottom=h-dp(35)
-        for(i in 0..2) {
-            val y=top+(bottom-top)*i/2f
+        val w=width.toFloat()
+        val h=height.toFloat()
+        canvas.drawRoundRect(0f,0f,w,h,dp(16f),dp(16f),background)
+        val left=dp(46f)
+        val right=w-dp(16f)
+        val top=dp(18f)
+        val bottom=h-dp(34f)
+        if(right<=left || bottom<=top) return
+
+        val cumulative=IntArray(25)
+        for(i in 0 until 24) cumulative[i+1]=cumulative[i]+values.getOrElse(i){0}.coerceAtLeast(0)
+        val maxSteps=cumulative.last().coerceAtLeast(1)
+        // Rounded data-dependent axis: do not show an invented goal as a target.
+        val rough=maxSteps/4f
+        val power=Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(rough.toDouble())).toDouble()).toFloat()
+        val step=listOf(1f,2f,5f,10f).firstOrNull{ it*power>=rough }?.times(power) ?: 10f*power
+        val scale=(step*4f).coerceAtLeast(4f)
+
+        labelPaint.textAlign=Paint.Align.RIGHT
+        for(i in 0..4) {
+            val y=bottom-(bottom-top)*i/4f
             canvas.drawLine(left,y,right,y,grid)
+            val amount=(scale*i/4f).toInt()
+            val tick=if(amount>=1000) String.format(java.util.Locale.US,"%.1fk",amount/1000f).replace(".0k","k") else amount.toString()
+            canvas.drawText(tick,left-dp(7f),y+dp(4f),labelPaint)
         }
-        val high=maxOf(100,values.maxOrNull() ?: 0)
-        val slot=(right-left)/24f
-        for(i in values.indices) {
-            val heightPx=(bottom-top)*(values[i].toFloat()/high)
-            val x=left+(i+0.18f)*slot
-            canvas.drawRoundRect(x,bottom-heightPx,x+slot*.64f,bottom,dp(2).toFloat(),dp(2).toFloat(),bar)
+
+        labelPaint.textAlign=Paint.Align.CENTER
+        for(hour in 0..24 step 4) {
+            val x=left+(right-left)*hour/24f
+            canvas.drawText(hour.toString().padStart(2,'0'),x.coerceIn(left+dp(8f),right-dp(8f)),bottom+dp(21f),labelPaint)
         }
-        for(hour in listOf(0,3,6,9,12,15,18,21)) {
-            val x=left+(hour+.1f)*slot
-            canvas.drawText(hour.toString().padStart(2,'0'),x,bottom+dp(19),txt)
+
+        // Do not draw the full future day as a flat line. Historical days are
+        // complete; today's line stops at the current local hour.
+        val activeEnd=if(chartDate==java.time.LocalDate.now()) {
+            java.time.LocalTime.now().hour.coerceIn(0,23)+1
+        } else 24
+        val visibleEnd=activeEnd.coerceIn(0,24)
+        line.reset()
+        for(i in 0..visibleEnd) {
+            val x=left+(right-left)*i/24f
+            val y=bottom-(bottom-top)*(cumulative[i]/scale)
+            if(i==0) line.moveTo(x,y) else line.lineTo(x,y)
         }
+        canvas.drawPath(line,curve)
     }
-    private fun dp(v:Int)=v*resources.displayMetrics.density
+
+    var chartDate: java.time.LocalDate=java.time.LocalDate.now()
+        set(value) { field=value; invalidate() }
+
+    private fun dp(value:Float)=value*resources.displayMetrics.density
 }
