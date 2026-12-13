@@ -49,16 +49,16 @@ Verze zadání: 2026-12-13. Zdroj: dostupná projektová historie rozhovorů, u�
 
 ## Ověřený technický stav z GitHubu (2026-12-13)
 - main: změny dashboardu podobného Garmin, hodinového grafu, obnovení Health Connect při otevření, kontrola verze aplikace a oznámení o aktualizaci; odpovídající CI buildy úspěšné. Neznamená to automaticky instalaci do telefonu.
-- PR #6: denní/týdenní/měsíční navigace (feature/period-navigation-2026-12 -> main), otevřený.
-- PR #7: plán versus aktivity a tep Health Connect (feature/workout-heart-rate-2026-12 -> předchozí větev), otevřený.
-- PR #8: fotografie rozpisu směn / on-device OCR, kontrola, kalendář (feature/shift-schedule-upload-2026-12 -> předchozí větev), otevřený.
-- Buildy všech tří funkcí úspěšné; neznamená to sloučení, plné QA ani vydání.
+- PR #6: denní/týdenní/měsíční navigace, **sloučeno do main 2026-12-13**; ověření výsledné integrace stále vyžadováno.
+- PR #7: plán versus aktivity a tep Health Connect, **sloučeno do main 2026-12-13**; ověření výsledné integrace stále vyžadováno.
+- PR #8: fotografie rozpisu směn / on-device OCR, kontrola, kalendář, **sloučeno do main 2026-12-13**; ověření výsledné integrace stále vyžadováno.
+- Buildy tří původních vývojových větví byly úspěšné. Po sloučení je potřeba potvrdit nový build main a otestovat na telefonu; zatím není potvrzeno vydání APK.
 - V době kontroly nebyl dostupný nejnovější GitHub Release endpoint; nevyvozuj, že aktualizační APK je vydáno.
-- PR #6-8 jsou navazující větve: slučovat v pořadí #6, #7, #8 nebo přebázovat s kontrolou konfliktů.
+- Navazující PR #6, #7, #8 byly sloučeny v pořadí #6 → #7 → #8. Nyní je hlavní úkol kontrola společného sestavení, vydání testovací verze a test na zařízení.
 
 ## Produktový backlog a pořadí
 P0: sjednotit data a zabránit dvojím krokům; čerstvost a stav synchronizace; stabilní dashboard; přístupná vydání a aktualizace; správná oprávnění.
-P1: dokončit a otestovat PR #6-8; naplánovaný trénink s doporučením a tepem; směnový import s kontrolou a přesunem plánů.
+P1: integračně otestovat sloučené PR #6-8; naplánovaný trénink s doporučením a tepem; směnový import s kontrolou a přesunem plánů.
 P2: uživatelsky proměnné cíle a kalorická adaptace; porovnání tréninků s Garmin aktivitami; regenerace a personalizace.
 P3: vlastní produktový roadmap/idea inbox v aplikaci, historie a anotace doporučení.
 
