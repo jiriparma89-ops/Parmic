@@ -4,6 +4,16 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.content.Context
+import android.view.ViewGroup
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -31,6 +41,9 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var stepsGraph: HourlyStepsChart
+    private lateinit var stepsHeading: TextView
+    private var reading = false
     private lateinit var history: TextView
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
@@ -46,7 +59,7 @@ class MainActivity : ComponentActivity() {
     )
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { granted -> toast(if (granted.isEmpty()) "Oprávnění nebyla udělena" else "Oprávnění aktualizována") }
+    ) { granted -> if (granted.isEmpty()) toast("Oprávnění nebyla udělena") else readHealth() }
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
@@ -57,18 +70,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        val scroll=ScrollView(this)
+        window.statusBarColor=Color.rgb(12,29,39)
+        window.navigationBarColor=Color.rgb(244,248,247)
+        val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(244,248,247)) }
         screen=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(32,40,32,32)
+            setPadding(28,38,28,40)
         }
         scroll.addView(screen)
         setContentView(scroll)
         header("Parma Fit")
-        label("Osobní kalorický deník • údaje zůstávají v telefonu")
-        summary=label("Zatím nenačteny údaje z Garminu")
-        button("Povolit Health Connect") { grant() }
-        button("Načíst dnešní kroky, spánek a aktivity") { readHealth() }
+        label("TVŮJ DENNÍ PŘEHLED  •  Health Connect")
+        stepsHeading=label("KROKY DNES  ·  načítám…")
+        stepsHeading.setTextColor(Color.rgb(12,107,91))
+        stepsGraph=HourlyStepsChart(this)
+        screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(195)))
+        summary=label("Načítám dostupné údaje…")
+        button("Obnovit údaje z Health Connect") { readHealth() }
+        button("Spravovat oprávnění") { grant() }
         header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -84,20 +103,28 @@ class MainActivity : ComponentActivity() {
         header("Dnešní záznamy")
         history=label("")
         renderHistory()
+        readHealth()
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (::stepsGraph.isInitialized) readHealth()
+    }
+
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
     private fun header(t:String) {
         screen.addView(TextView(this).apply {
-            text=t; textSize=25f; setPadding(0,20,0,14)
+            text=t; textSize=25f; setTextColor(Color.rgb(15,35,45)); setTypeface(null,Typeface.BOLD); setPadding(0,20,0,14)
         })
     }
     private fun label(t:String):TextView {
         return TextView(this).apply {
-            text=t; textSize=17f; setPadding(0,8,0,12); screen.addView(this)
+            text=t; textSize=16f; setTextColor(Color.rgb(37,63,69)); setPadding(0,8,0,12); screen.addView(this)
         }
     }
     private fun button(t:String, action:()->Unit) {
-        screen.addView(Button(this).apply { text=t; setOnClickListener{action()} })
+        screen.addView(Button(this).apply { text=t; setTextColor(Color.WHITE); setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(19,116,100))); setOnClickListener{action()} })
     }
     private fun field(hintText:String,numeric:Boolean):EditText {
         return EditText(this).apply {
@@ -158,35 +185,96 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun readHealth() {
+        if (reading || !::stepsGraph.isInitialized) return
         if(HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
-            toast("Health Connect není dostupný");return
+            summary.text="Health Connect není dostupný"; return
         }
+        reading=true
         lifecycleScope.launch {
             try {
                 val client=HealthConnectClient.getOrCreate(this@MainActivity)
                 val granted=client.permissionController.getGrantedPermissions()
-                if(!granted.containsAll(permissions)) { toast("Nejdříve povol Health Connect");return@launch }
-                val start=LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
-                val end=LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
-                val range=TimeRangeFilter.between(start,end)
-                val a=client.aggregate(AggregateRequest(
-                    setOf(StepsRecord.COUNT_TOTAL,ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range
-                ))
-                val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
-                val minutes=sleep.sumOf {
-                    val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
-                    if(e>s) Duration.between(s,e).toMinutes() else 0L
+                if (!granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
+                    summary.text="Povol čtení kroků v Health Connect."
+                    return@launch
                 }
-                val exercises=client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
-                val text="Kroky: "+(a[StepsRecord.COUNT_TOTAL] ?: 0L)+
-                    "\nAktivní výdej: "+(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt() ?: 0)+" kcal"+
-                    "\nSpánek (dnešní překryv): "+minutes/60+" h "+minutes%60+" min"+
-                    "\nAktivity: "+exercises.size+
-                    (if(exercises.isEmpty()) "" else "\n"+exercises.joinToString("\n") {
-                        (it.title ?: "Pohyb")+" • "+Duration.between(it.startTime,it.endTime).toMinutes()+" min"
-                    })
-                summary.text=text
-            } catch(e:Exception) { toast("Health Connect: "+e.message) }
+                val zone=ZoneId.systemDefault()
+                val start=LocalDate.now().atStartOfDay(zone).toInstant()
+                val now=Instant.now()
+                val range=TimeRangeFilter.between(start,now)
+                val values=IntArray(24)
+                // Hourly aggregates use Health Connect source priority and prevent naive
+                // double-counting of overlapping records from phone and watch.
+                val endHour=LocalTime.now().hour
+                for(h in 0..endHour) {
+                    val hStart=LocalDate.now().atTime(h,0).atZone(zone).toInstant()
+                    val hEnd=minOf(now,LocalDate.now().atTime(h,0).plusHours(1).atZone(zone).toInstant())
+                    if(hStart<hEnd) {
+                        val agg=client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
+                            TimeRangeFilter.between(hStart,hEnd)))
+                        values[h]=(agg[StepsRecord.COUNT_TOTAL] ?: 0L).toInt()
+                    }
+                }
+                stepsGraph.values=values
+                val all=client.aggregate(AggregateRequest(
+                    setOf(StepsRecord.COUNT_TOTAL),range
+                ))
+                val total=all[StepsRecord.COUNT_TOTAL] ?: 0L
+                stepsHeading.text="KROKY DNES   •   "+total.toString()
+                val parts=mutableListOf<String>()
+                if(granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
+                    val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
+                    parts.add("Aktivní výdej: "+(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt() ?: 0)+" kcal")
+                }
+                if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
+                    val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
+                    val minutes=sleep.sumOf {
+                        val s=maxOf(start,it.startTime);val e=minOf(now,it.endTime)
+                        if(e>s) Duration.between(s,e).toMinutes() else 0L
+                    }
+                    parts.add("Spánek (dnešní část): "+minutes/60+" h "+minutes%60+" min")
+                }
+                if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
+                    val exercises=client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
+                    parts.add("Aktivity: "+exercises.size)
+                }
+                parts.add("Načteno z Health Connect: "+LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
+                parts.add("Garmin musí nejdřív synchronizovat údaje do Health Connect.")
+                summary.text=parts.joinToString("\n")
+            } catch(e:Exception) {
+                summary.text="Načtení se nepodařilo: "+(e.message ?: "neznámá chyba")
+            } finally { reading=false }
         }
     }
+}
+
+private class HourlyStepsChart(context:Context):View(context) {
+    var values=IntArray(24)
+       set(v) { field=v; invalidate() }
+    private val grid=Paint(3).apply { color=Color.rgb(220,230,228); strokeWidth=1f }
+    private val bar=Paint(3).apply { color=Color.rgb(22,147,123) }
+    private val txt=Paint(3).apply { color=Color.rgb(80,100,105); textSize=12f*resources.displayMetrics.scaledDensity }
+    private val bg=Paint(3).apply { color=Color.WHITE }
+    override fun onDraw(canvas:Canvas) {
+        super.onDraw(canvas)
+        val w=width.toFloat(); val h=height.toFloat()
+        canvas.drawRoundRect(0f,0f,w,h,18f,18f,bg)
+        val left=dp(18).toFloat();val right=w-dp(18);val top=dp(18).toFloat();val bottom=h-dp(35)
+        for(i in 0..2) {
+            val y=top+(bottom-top)*i/2f
+            canvas.drawLine(left,y,right,y,grid)
+        }
+        val high=maxOf(100,values.maxOrNull() ?: 0)
+        val slot=(right-left)/24f
+        for(i in values.indices) {
+            val heightPx=(bottom-top)*(values[i].toFloat()/high)
+            val x=left+(i+0.18f)*slot
+            canvas.drawRoundRect(x,bottom-heightPx,x+slot*.64f,bottom,dp(2).toFloat(),dp(2).toFloat(),bar)
+        }
+        for(hour in listOf(0,3,6,9,12,15,18,21)) {
+            val x=left+(hour+.1f)*slot
+            canvas.drawText(hour.toString().padStart(2,'0'),x,bottom+dp(19),txt)
+        }
+    }
+    private fun dp(v:Int)=v*resources.displayMetrics.density
 }
