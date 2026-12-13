@@ -52,7 +52,10 @@ jobs:
           set -euo pipefail
           [[ "$CHANNEL" == preview || "$CHANNEL" == stable ]] || exit 1
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version"; exit 1; }
-          [[ "$CODE" =~ ^[0-9]+$ ]] && (( CODE > 5 )) || { echo "versionCode must exceed 5"; exit 1; }
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( CODE > 5 && CODE <= 2100000000 )) || {
+            echo "::error::versionCode must be an integer from 6 to 2100000000, without leading zeros."
+            exit 1
+          }
           [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]] || {
             echo "::error::Signed release is blocked: configure all four PARMIC_* GitHub Actions secrets."
             exit 1
@@ -96,9 +99,23 @@ jobs:
           set -euo pipefail
           FILE="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$FILE"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$FILE"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$FILE" | sed -n '1,2p'
-          sha256sum "$FILE" > "$FILE.sha256"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$FILE"
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$FILE")
+          IFS= read -r PACKAGE <<< "$BADGING"
+          EXPECTED_ID=cz.parma.fit
+          EXPECTED_NAME=$VERSION
+          if [[ "$CHANNEL" == preview ]]; then
+            EXPECTED_ID+=.preview
+            EXPECTED_NAME+=-preview
+          fi
+          [[ "$PACKAGE" == "package: name='$EXPECTED_ID' "* &&
+             "$PACKAGE " == *" versionCode='$CODE' "* &&
+             "$PACKAGE " == *" versionName='$EXPECTED_NAME' "* ]] || {
+            echo "::error::APK manifest does not match the selected channel and version."
+            exit 1
+          }
+          echo "$PACKAGE"
+          (cd dist && sha256sum "${FILE##*/}" > "${FILE##*/}.sha256")
 
       - name: Publish GitHub release with direct APK asset
         env:
@@ -110,8 +127,11 @@ jobs:
             echo "::error::Release tag already exists; choose a NEW version instead of replacing signed APKs."
             exit 1
           fi
+          # Tag the exact commit used for the APK, even if main advances while it builds.
+          # A pre-existing tag at a different commit makes this non-forced push fail.
+          git push origin "$GITHUB_SHA:refs/tags/$TAG"
           if [[ "$CHANNEL" == preview ]]; then
-            gh release create "$TAG" "$FILE" "$FILE.sha256" --prerelease --title "Parmic Preview $VERSION" --notes "Testovací kanál Parmic Preview. Instalujte pouze na balíček cz.parma.fit.preview se stejným podpisovým certifikátem. Nové funkce testujte před převodem do stabilní verze."
+            gh release create "$TAG" --verify-tag "$FILE" "$FILE.sha256" --prerelease --title "Parmic Preview $VERSION" --notes "Testovací kanál Parmic Preview. Instalujte pouze na balíček cz.parma.fit.preview se stejným podpisovým certifikátem. Nové funkce testujte před převodem do stabilní verze."
           else
-            gh release create "$TAG" "$FILE" "$FILE.sha256" --title "Parmic $VERSION" --notes "Stabilní vydání Parmic. Vyžaduje stejný podpisový certifikát jako předchozí stabilní vydání."
+            gh release create "$TAG" --verify-tag "$FILE" "$FILE.sha256" --title "Parmic $VERSION" --notes "Stabilní vydání Parmic. Vyžaduje stejný podpisový certifikát jako předchozí stabilní vydání."
           fi
