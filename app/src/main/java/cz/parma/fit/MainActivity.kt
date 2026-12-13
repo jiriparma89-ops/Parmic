@@ -679,7 +679,7 @@ private class HourlyStepsChart(context:Context):View(context) {
         set(v) { field=v.copyOf(); invalidate() }
 
     private val grid=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color=Color.rgb(52,68,82); strokeWidth=dp(1).toFloat()
+        color=Color.rgb(52,68,82); strokeWidth=dp(1f)
     }
     private val curve=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=Color.WHITE; strokeWidth=dp(2.4f); style=Paint.Style.STROKE
