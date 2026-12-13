@@ -46,6 +46,7 @@ android {
   kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+  testImplementation("junit:junit:4.13.2")
   implementation("androidx.activity:activity-ktx:1.10.1")
   implementation("androidx.core:core:1.16.0")
   implementation("androidx.health.connect:connect-client:1.1.0")
