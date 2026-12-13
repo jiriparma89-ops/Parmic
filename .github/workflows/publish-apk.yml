@@ -89,7 +89,7 @@ jobs:
           else
             cp app/build/outputs/apk/release/app-release.apk dist/Parmic.apk
           fi
-          test -s "dist/Parmic${CHANNEL/preview/-Preview}.apk" || true
+          test -s "$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
 
       - name: Verify APK signature and manifest
         run: |
@@ -97,7 +97,7 @@ jobs:
           FILE="$(find dist -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$FILE"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$FILE"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$FILE" | head -n 2
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$FILE" | sed -n '1,2p'
           sha256sum "$FILE" > "$FILE.sha256"
 
       - name: Publish GitHub release with direct APK asset
