@@ -71,3 +71,34 @@ Při další práci kontrolovat i issue #2, #3, #4, #5 (jde o původní specifik
 - D / výživa a cíle: potraviny, EAN, recepty, jídelníček a adaptivní rozpočet.
 - E / UX a QA: přehled pro uživatele, přehled verzí a nápadů, offline a použití bez PC.
 U každého proudu udržuj samostatný issue, kontrolní testy a stav. Souběžná práce nesmí znamenat neuspořádané změny současně ve stejném souboru.
+
+
+## Cílový termín – 31. prosince 2026 (odsouhlasený ambiciózní deadline)
+Uživatelský cíl: do konce roku zpřístupnit co nejúplnější Parmic. Termín je vývojový závazek pro plánování, **nikoli příslib, že všechny pokročilé funkce budou hotové**. Vydání musí být bezpečné a otestované, případné odklady uvádět pravdivě.
+
+### P0: Do 31. 12. je cílem funkční použitelná verze (ne pouze úspěšný CI build)
+- [ ] Stabilní verze APK s prokazatelně zachovanými lokálními daty; vyřešený podpis, GitHub Release, kontrola verze a bezpečný uživatelský postup aktualizace.
+- [ ] Základní dashboard ve stylu Garmin, hodinové kroky, denní/týdenní/měsíční přehledy a aktuální čas poslední synchronizace.
+- [ ] Přesně ověřený Health Connect tok kroků a aktivit, včetně původu a řešení případných duplicit a opožděné synchronizace.
+- [ ] Zobrazení/import směn z fotografie s náhledem a manuální opravou; noční směny přes půlnoc.
+- [ ] Tréninkový deník a jednoduché doporučení pro každý plánovaný trénink podle zvoleného cíle, směny a dostupných tepových dat, se bezpečnou variantou bez tepu.
+- [ ] Proměnný osobní cíl a základní energetický přehled (bez falešné přesnosti a automatického nadhodnocení výdeje).
+- [ ] Základní telefonní QA: instalace/upgrade, oprávnění, galerie, synchronizace, zpětná kompatibilita a test s reálnými daty.
+
+### P1: Rozšíření do 31. 12. pokud bude P0 stabilní
+- [ ] Základní potravinová databáze + EAN skener.
+- [ ] Jednoduché návrhy receptů ze zadaných surovin.
+- [ ] První verze denního přehledu „Co dnes dělat?“ a plánování regenerace.
+- [ ] Přehled vývoje/novinek v aplikaci.
+
+### P2: Pokročilé funkce bez garance dokončení do termínu
+- [ ] AI rozpoznávání jídel na fotografiích, přesný odhad porcí s potvrzením, integrace služby a souhlas s přenosem fotek.
+- [ ] Kompletní jídelníčky 1–7 dní, zásoby a nákupní seznam.
+- [ ] Pokročilá adaptivní inteligence, personalizované tepové zóny, podrobné skóre regenerace.
+- [ ] Robustní režim offline, export/zálohování a komplexní dlouhodobá analytika.
+
+### Denní kontrola pokroku při aktivní práci
+1. Ověřit GitHub main, PR, Actions a Releases; zaznamenat blokéry a skutečné ověření v telefonu.
+2. Držet oblast aktualizací jako kritickou cestu: bez distribuovatelného APK nejsou další funkce skutečně dostupné.
+3. Neslibovat nepřetržité programování mimo aktivní běh; pravidelný týdenní souhrn poskytuje monitoring, nikoliv automatické vytváření kódu.
+4. Při riziku zpoždění přednost stabilní použitelné aplikaci před polofunkčním balíkem všech nápadů.
