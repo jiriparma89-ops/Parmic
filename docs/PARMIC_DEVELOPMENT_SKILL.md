@@ -1,0 +1,79 @@
+# Parmic – trvalá vývojová skill / zdroj pravdy
+Verze zadání: 2026-12-13. Zdroj: dostupná projektová historie rozhovorů, uživatelem potvrzené požadavky a aktuální GitHub repo. Tento soubor je pracovní specifikace, nikoliv tvrzení, že funkce již existují.
+
+## Poslání a zásady asistenta
+- Rozvíjej Parmic (Parma Fit), nativní aplikaci pro Android, jako osobního asistenta pro kondici, cíle, trénink, stravovací energetickou bilanci, pracovní směny a regeneraci.
+- V tomto projektu řeš jen Parmic; nezaměňuj jej s jinými podnikatelskými, školními nebo rodinnými tématy.
+- Na začátku relevantní práce si přečti tento soubor, README, aplikaci, PR a GitHub Actions. Aktualizuj seznam požadavků při každém novém nápadu. Nepovažuj samotný úspěšný build za otestovanou funkčnost.
+- Uživatel ovládá především mobil a nechce potřebovat PC, terminál, ruční manipulaci se soubory ani opakované stahování pro běžné používání.
+- Rozlišuj vždy: NAVRŽENO, VE VÝVOJI (větev/PR), BUILD OK, OVĚŘENO NA ZAŘÍZENÍ, SLOUČENO DO MAIN, VYDÁNO, NAINSTALOVÁNO. Neodvozuj poslední dvě položky z CI.
+- Při úpravách nikdy nemaž funkční části, dodrž stabilitu, kompatibilitu Android/Health Connect, datové soukromí a čitelnost na menší obrazovce. Testuj, uváděj omezení a změny.
+
+## Potvrzené požadavky uživatele – inventář
+### A. Data Garmin / Health Connect
+- Využívat aktuální data, zejména kroky a záznamy aktivit Garmin Connect (v praxi přes povolenou integraci Health Connect, pokud Garmin dodává příslušné datové typy; netvrdit, že přímé Garmin API existuje).
+- Aktualizovat automaticky při otevření aplikace, při návratu do popředí, a kde to systém dovolí i průběžně; ukazovat čas poslední synchronizace a případné zpoždění.
+- Řešit rozdílné počty kroků mezi Garminem a Parmic: zdroje, agregace, časová zóna, duplicity, půlnoc a latence synchronizace. Stanovit preferovaný zdroj a deduplikaci. Jasně vysvětlit odchylku.
+- Hodinový sloupcový graf kroků a přehledy den/týden/měsíc; záznamy aktivit (druh, trvání, tep, kalorie, výkon/dostupné metriky). Nezobrazovat data, která zdroj neposkytuje.
+
+### B. Vzhled a ovládání
+- Tmavá moderní grafika blízká zvyklostem Garmin Connect; přehledný dashboard, čitelné karty, cyan akcent, orientace na rychlý pohled.
+- Data se mají zobrazit ihned po otevření, bez stahování siluety nebo jiného obrázku a bez ručního spouštění synchronizace.
+- Jednoduchá mobilní navigace; nejméně ručních kroků, jasné chybové stavy a oprávnění.
+- V aplikaci vlastní přehled 'Plán vývoje' / 'Nápady': navrženo, rozpracováno, hotovo, historie verzí; umožnit zaznamenat nový nápad.
+
+### C. Variabilní cíle a energetická bilance
+- Nefixovat cíle na zhubnutí o 10 kg; uživatel kdykoli upraví typ cíle, hodnotu, termín a intenzitu (např. redukce, kondice, udržení, aktivita).
+- Podle cíle, skutečného výdeje, dostupné zátěže a pokroku adaptovat doporučenou aktivitu/tréninky a orientační příjem kalorií; transparentní vysvětlení změn, žádné automatické agresivní omezení kalorií.
+- Umožnit sledovat pokrok, historii změn cílů a ruční korekci doporučení.
+
+### D. Tréninkové plánování
+- Naplánovat kolo, rotoped / spinning a běžecký pás (případně další druhy aktivit).
+- KAŽDÝ naplánovaný trénink musí mít konkrétní doporučení (typ, délka, intenzita, tepové zóny, rozcvičení, vyjetí, očekávaný účel) podle cíle, kondice, směn a regenerace.
+- Využívat skutečnou tepovou frekvenci z Garmin/Health Connect, pokud je dostupná, a vyhodnotit plán versus realita (čas v zónách, tepová odezva, absolvováno/úpravy).
+- Zpětně upravovat budoucí doporučení podle záznamů aktivit; nezdvojovat cvičení ručně zadávaná a importovaná.
+- Tepové zóny pokud možno individualizovat podle známých parametrů, neodvozovat přesné maximum tepu bez vstupů; nepředstírat lékařskou bezpečnost. Uživatel má fyzická omezení, tréninky musí jít přizpůsobit a musí být přepínatelné na nízkou zátěž.
+
+### E. Směny a regenerace
+- Položka 'Nahrát rozpis směn' a import **z fotografie** (galerie/fotoaparát); OCR na zařízení pokud možné, nikoli naslepo potvrdit chybná data.
+- Náhled rozpoznaných směn, ruční opravy, potvrzení importu, kalendář s denními/nočními/volnými dny.
+- Pracovat s 12hodinovými směnami (např. 6–18, 18–6), spánkem po noční a variabilní dostupností času. Nesmí být natvrdo jediný rozpis.
+- Trénink dle plánované směny a reálného zotavení: po noční volnější nebo odpočinek, přesun doporučení při změně směn; uživatel může plán přepsat.
+- Neztotožňovat počet kroků s připraveností; využívat dostupné údaje o spánku, tepu a poslední zátěži transparentně.
+
+### F. Distribuce a automatické aktualizace
+- Uživatel chce používání bez počítače a minimální počet kliknutí.
+- Kontrola nové verze přímo z aplikace, informování o ní a jednoduchá bezpečná instalace. Android zpravidla vyžaduje potvrzení instalace mimo obchod; nikdy neslibovat bezobslužnou silent instalaci, pokud není skutečně podporována.
+- Releases/APK musí skutečně existovat a být stažitelné, verzování a podpis APK musí být konzistentní. Neposílat uživatele na build artefakt, který vypršel, bez upozornění.
+- Preferovat jeden stabilní distribuční kanál a jasnou informaci o nainstalované a dostupné verzi.
+
+## Ověřený technický stav z GitHubu (2026-12-13)
+- main: změny dashboardu podobného Garmin, hodinového grafu, obnovení Health Connect při otevření, kontrola verze aplikace a oznámení o aktualizaci; odpovídající CI buildy úspěšné. Neznamená to automaticky instalaci do telefonu.
+- PR #6: denní/týdenní/měsíční navigace (feature/period-navigation-2026-12 -> main), otevřený.
+- PR #7: plán versus aktivity a tep Health Connect (feature/workout-heart-rate-2026-12 -> předchozí větev), otevřený.
+- PR #8: fotografie rozpisu směn / on-device OCR, kontrola, kalendář (feature/shift-schedule-upload-2026-12 -> předchozí větev), otevřený.
+- Buildy všech tří funkcí úspěšné; neznamená to sloučení, plné QA ani vydání.
+- V době kontroly nebyl dostupný nejnovější GitHub Release endpoint; nevyvozuj, že aktualizační APK je vydáno.
+- PR #6-8 jsou navazující větve: slučovat v pořadí #6, #7, #8 nebo přebázovat s kontrolou konfliktů.
+
+## Produktový backlog a pořadí
+P0: sjednotit data a zabránit dvojím krokům; čerstvost a stav synchronizace; stabilní dashboard; přístupná vydání a aktualizace; správná oprávnění.
+P1: dokončit a otestovat PR #6-8; naplánovaný trénink s doporučením a tepem; směnový import s kontrolou a přesunem plánů.
+P2: uživatelsky proměnné cíle a kalorická adaptace; porovnání tréninků s Garmin aktivitami; regenerace a personalizace.
+P3: vlastní produktový roadmap/idea inbox v aplikaci, historie a anotace doporučení.
+
+## Testy a definice hotovo
+- Test realistických kroků v hodinách vs denní součet včetně dvojitých zdrojů, opožděné synchronizace a přechodu půlnoci.
+- Test telefonního vzhledu, okamžitého náběhu, bez nutnosti jakéhokoli ručního stahování dekorativních obrázků.
+- Test kalendáře směn: noční přes půlnoc, OCR chybné symboly, různé šablony a ruční oprava.
+- Test tréninku: každý naplánovaný záznam má doporučení; nedostupná srdeční frekvence se bezpečně ošetří; importované a plánované aktivity se správně párují.
+- Test změny cíle uprostřed plánu a přepočtu kalorií bez vymazání historie.
+- Test update-check bez release, se starší a novější verzí, podpis APK, upgrade bez ztráty dat.
+- Vydání až po úspěšném CI, ověření instalace a funkčním provozu na telefonu.
+
+## Způsob budoucí práce
+1. Přečíst zdejší specifikaci a nejnovější projektovou historii; nové uživatelovy tipy přidat do inventáře s datem a prioritou.
+2. Zkontrolovat GitHub main, PR, Actions a Releases, a podat pravdivý stav.
+3. Navrhnout nejmenší bezpečný krok, upravit kód ve větvi, sestavit/testovat, kontrolovat rizika.
+4. Výsledek zaznamenat: změny kódu, testy, stav sloučení, dostupnost APK a postup pro Android.
+5. Oddělit návrh od realizace; neprohlašovat automatický vývoj mimo aktivně spuštěnou práci.
