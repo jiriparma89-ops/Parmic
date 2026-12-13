@@ -344,11 +344,11 @@ class MainActivity : ComponentActivity() {
         shiftFile.text=if(fileName==null) {
             "Zatím není nahraný rozpis"
         } else {
-            "Podklad: "+fileName+(if(count>=0) "\\nPoslední potvrzený import: "+count+" směn" else "\\nFotografie je uložená, směny však nemusí být rozpoznané.")
+            "Podklad: "+fileName+(if(count>=0) "\nPoslední potvrzený import: "+count+" směn" else "\nFotografie je uložená, směny však nemusí být rozpoznané.")
         }
         val selectedCode=json.optString(selectedDate.toString(),"")
         shiftSelected.text="Vybraný den: "+selectedDate.format(DateTimeFormatter.ofPattern("d. M. yyyy"))+
-            " • "+shiftLabel(selectedCode)+"\\nKlepni na den v kalendáři a níže směnu uprav."
+            " • "+shiftLabel(selectedCode)+"\nKlepni na den v kalendáři a níže směnu uprav."
         if(::shiftKind.isInitialized) shiftKind.setSelection(when(selectedCode) { "N" -> 1; "V" -> 2; else -> 0 })
         shiftHistory.text=if(days.isEmpty()) {
             "V tomto měsíci zatím nejsou uložené žádné směny."
@@ -407,7 +407,7 @@ class MainActivity : ComponentActivity() {
                 val code=shifts.optString(date.toString(),"")
                 val selected=date==selectedDate
                 val cell=TextView(this).apply {
-                    text=date.dayOfMonth.toString()+(if(code.isNotEmpty()) "\\n"+code else "\\n·")
+                    text=date.dayOfMonth.toString()+(if(code.isNotEmpty()) "\n"+code else "\n·")
                     gravity=android.view.Gravity.CENTER
                     textSize=14f
                     setTextColor(when {
