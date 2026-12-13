@@ -4,7 +4,7 @@ plugins {
 }
 android {
   namespace = "cz.parma.fit"
-  compileSdk = 35
+  compileSdk = 36
   defaultConfig {
     applicationId = "cz.parma.fit"
     minSdk = 28
