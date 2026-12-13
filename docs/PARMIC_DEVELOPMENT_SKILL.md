@@ -77,3 +77,20 @@ P3: vlastní produktový roadmap/idea inbox v aplikaci, historie a anotace dopor
 3. Navrhnout nejmenší bezpečný krok, upravit kód ve větvi, sestavit/testovat, kontrolovat rizika.
 4. Výsledek zaznamenat: změny kódu, testy, stav sloučení, dostupnost APK a postup pro Android.
 5. Oddělit návrh od realizace; neprohlašovat automatický vývoj mimo aktivně spuštěnou práci.
+
+
+## Dodatečně nalezené původní požadavky (GitHub issues #2–#5, 2026-12-13)
+Tyto položky byly v předchozí rekapitulaci neúplné a NESMÍ se vynechat:
+- Potraviny: vyhledávání ve vhodné otevřené databázi, EAN/čárové kódy, kalorie a makroživiny, lokální oblíbené, vlastní recepty, výběr gramáže. Open Food Facts s uvedením zdroje a licencí; USDA pouze v rozsahu povolení/API; bez neoprávněného scrapingu.
+- Fotografie jídla: AI návrh ingrediencí a porcí s potvrzením a úpravou uživatelem; fotografie neodesílat externě bez informovaného souhlasu; nedávat klíče AI do APK.
+- AI receptář: návrhy z domácích surovin (text, později foto), počet porcí, čas, alergeny, nutriční hodnoty a chybějící ingredience, uložení do jídelního deníku.
+- Chytrý kalorický rozpočet: kolik dnes zbývá, makra, plán 1–7 dní, zásoby a expirace, nákupní seznam, vaření na více dní. Nezdvojovat cvičební kalorie.
+- Můj cíl: volitelné měnitelné cíle a přiměřený kalorický plán, historie váhy, úprava na základě trendů. Původní -10 kg je jen příklad, nikdy fixní pravidlo.
+- Směnový den versus kalendářní den: volitelné přiřazení jídel přes půlnoc; zůstatky, historie a skutečně odtrénované aktivity se při změně směn neztrácejí.
+- Cvičení přizpůsobitelné zdravotním limitům a bolesti: nízkozátěžová alternativa, možnost odmítnutí či přesunutí; nevnucovat běh jako povinnou aktivitu.
+
+## Distribuční blokátor: stabilní podpis
+- GitHub Actions sestavuje debug APK, který je podepsaný dočasným debug klíčem. Debug klíč různých runnerů se může lišit: samotné vytvoření GitHub Release negarantuje hladký upgrade bez odinstalace.
+- Pro stabilní aktualizace je potřeba spravovaný stálý release keystore a bezpečné GitHub Secrets, verzování a ověřené instalační scénáře. Nikdy nezveřejňovat soukromý klíč ani heslo do repozitáře.
+- Při změně podpisu vysvětlit riziko ztráty lokálních dat a navrhnout bezpečnou migraci/export.
+- Průběžné CI z hlavní větve není totéž jako vydaný a nainstalovaný release.
