@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
         button("Upravit dnešní cíl") {
             editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
         }
+        button("Hmotnost a trend") { showWeightHistory() }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
