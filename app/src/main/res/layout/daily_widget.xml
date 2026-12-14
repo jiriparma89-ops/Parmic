@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_panel"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#182433"
+    android:padding="12dp">
+    <TextView android:id="@+id/widget_date"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#B9D2E5" android:textSize="13sp" android:text="Parmic" />
+    <TextView android:id="@+id/widget_steps"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#40CEE4" android:textStyle="bold" android:textSize="20sp"
+        android:text="Otevřít přehled" />
+    <TextView android:id="@+id/widget_time"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#B9D2E5" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_shift"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFFFFF" android:textSize="15sp" />
+</LinearLayout>
