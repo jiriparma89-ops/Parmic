@@ -161,6 +161,14 @@ class MainActivity : ComponentActivity() {
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
         button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        header("Můj cíl dnes")
+        goalSummary=label("").apply {
+            background=panel()
+            setPadding(dp(16),dp(12),dp(16),dp(12))
+        }
+        button("Upravit dnešní cíl") {
+            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
+        }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -200,15 +208,7 @@ class MainActivity : ComponentActivity() {
         label("Tepová zóna je pouze orientační; pokud není individuálně nastavená, pole nech prázdná.")
         button("Uložit plán na vybraný den") { saveWorkout() }
         workoutHistory=label("Tréninky se načítají…")
-        header("Můj cíl dnes")
-        goalSummary=label("").apply {
-            background=panel()
-            setPadding(dp(16),dp(12),dp(16),dp(12))
-        }
-        button("Upravit dnešní cíl") {
-            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
-        }
-        header("Přidat jídlo na dnešek")
+        header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
                 listOf("Snídaně","Svačina","Oběd","Večeře","Ostatní"))
@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
         protein=field("Bílkoviny (g) – nepovinné",true)
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
-        button("Uložit jídlo") { saveFood() }
+        button("Uložit jídlo na dnešek") { saveFood() }
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
