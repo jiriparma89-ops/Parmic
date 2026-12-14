@@ -226,6 +226,19 @@ class MainActivity : ComponentActivity() {
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Uložit jídlo na dnešek") { saveFood() }
+        button("Recepty a plán tří večeří") {
+            showDinnerPlanner { batch ->
+                if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
+                    toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
+                } else {
+                    meal.setSelection(3)
+                    food.setText(batch.dish.label + " (1 porce, odhad)")
+                    calories.setText(batch.kcal.toString())
+                    protein.setText(batch.protein.toString())
+                    toast("Zkontroluj porci a potvrď uložení jídla.")
+                }
+            }
+        }
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
