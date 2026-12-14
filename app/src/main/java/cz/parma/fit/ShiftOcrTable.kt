@@ -6,7 +6,11 @@ import java.util.Locale
 import kotlin.math.abs
 
 internal data class ShiftOcrToken(val word:String,val x:Float,val y:Float,val h:Float)
-internal data class ShiftTableResult(val confirmedCodes:Map<String,String>,val emptyLookingCells:Set<String>)
+internal data class ShiftTableResult(
+    val confirmedCodes:Map<String,String>,
+    val emptyLookingCells:Set<String>,
+    val uncertainCells:Set<String>
+)
 
 private val monthNumbers=listOf("LEDEN","UNOR","BREZEN","DUBEN","KVETEN","CERVEN",
     "CERVENEC","SRPEN","ZARI","RIJEN","LISTOPAD","PROSINEC").withIndex()
@@ -24,24 +28,33 @@ private fun codeOf(word:String)=when(word) {
     else -> null
 }
 
+// Join split OCR marks only within one date column. Consume both fragments
+// so that the D in an S + D pair cannot also become a vacation day.
+private fun combineShiftFragments(marks:List<ShiftOcrToken>):List<ShiftOcrToken> {
+    val pending=marks.sortedBy { it.x }.toMutableList()
+    return buildList {
+        while(pending.isNotEmpty()) {
+            val left=pending.removeAt(0)
+            if(left.word !in listOf("R","N","S")) {
+                add(left)
+                continue
+            }
+            val index=pending.indexOfFirst {
+                abs(it.y-left.y)<left.h*.65f && it.x>left.x && it.x-left.x<left.h*2.7f
+            }
+            val right=pending.getOrNull(index)
+            if(right!=null && left.word+right.word in listOf("R2","N2","SD")) {
+                pending.removeAt(index)
+                add(left.copy(word=left.word+right.word,x=(left.x+right.x)/2f))
+            } else add(left)
+        }
+    }
+}
+
 // The OCR engine supplies text boxes, not reliable evidence of an empty cell.
 internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback:LocalDate):ShiftTableResult? {
     if(tokens.isEmpty()) return null
-    // Some OCR versions split "R2" into separate elements. Combine only
-    // spatially adjacent pieces on the same row.
-    val normalized=tokens.toMutableList()
-    for(t in tokens) {
-        if(t.word !in listOf("R","N","S")) continue
-        val neighbor=tokens.filter {
-            it!==t && kotlin.math.abs(it.y-t.y)<t.h*.65f &&
-                it.x>t.x && it.x-t.x<t.h*2.7f
-        }.minByOrNull { it.x-t.x } ?: continue
-        val combined=t.word+neighbor.word
-        if(combined in listOf("R2","N2","SD")) {
-            normalized.add(ShiftOcrToken(combined,(t.x+neighbor.x)/2f,t.y,t.h))
-        }
-    }
-    val dates=normalized.mapNotNull { item ->
+    val dates=tokens.mapNotNull { item ->
         val number=item.word.toIntOrNull()
         if(number!=null && number in 1..31) number to item else null
     }
@@ -68,9 +81,10 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
         return nearest.first.takeIf { abs(token.x-nearest.second.x)<=typical*.48f }
     }
 
-    val belowHeader=normalized.filter {
+    val belowHeader=tokens.filter {
         it.y>headerY+medianHeight*.6f && it.y<headerY+medianHeight*5.5f && column(it)!=null
     }
+        .groupBy { column(it) }.values.flatMap { combineShiftFragments(it) }
     // Choose the first work/off row using non-vacation anchors. A row containing
     // only D has no reliable identity; don't silently jump over it to another row.
     val anchors=belowHeader.filter { codeOf(it.word)!=null && it.word!="D" }
@@ -86,19 +100,20 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
     val cells=firstRow.groupBy { column(it) }
     val recognized=linkedMapOf<String,String>()
     val emptyLooking=linkedSetOf<String>()
+    val uncertain=linkedSetOf<String>()
     for((day,_) in days) {
         if(day>month.lengthOfMonth()) continue
         val date=month.withDayOfMonth(day).toString()
-        val marks=cells[day]
-        if(marks==null) {
+        if(day !in cells) {
             emptyLooking.add(date)
             continue
         }
-        val codes=marks.mapNotNull { codeOf(it.word) }.distinct()
-        if(codes.size==1) recognized[date]=codes.single()
+        val marks=cells[day]
+        val code=marks.orEmpty().map { codeOf(it.word) }.distinct().singleOrNull()
+        if(code!=null) recognized[date]=code else uncertain.add(date)
     }
     if(recognized.size<3) return null
-    return ShiftTableResult(recognized,emptyLooking)
+    return ShiftTableResult(recognized,emptyLooking,uncertain)
 }
 
 internal fun optionalFreeDates(candidates:Set<String>, alreadySaved:Set<String>, editedDates:Set<String>) =

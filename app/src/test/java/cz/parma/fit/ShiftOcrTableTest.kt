@@ -51,4 +51,28 @@ class ShiftOcrTableTest {
     @Test fun vacationOnlyRowAboveWorkingCodesDoesNotSelectTheLowerRow() {
         assertNull(parseShiftOcrTable(table()+token(5,"D",14f),"PROSINEC 2026",fallback))
     }
+
+    @Test fun splitShortShiftIsNotVacationOrAnAmbiguousDay() {
+        val marks=table().filterNot { it.word=="SD" } +
+            listOf(token(4,"S").copy(x=115f),token(4,"D").copy(x=125f))
+        val result=parseShiftOcrTable(marks,"Prosinec 2026",fallback)!!
+        assertEquals("SD",result.confirmedCodes["2026-12-04"])
+        assertEquals("D",result.confirmedCodes["2026-12-05"])
+        assertEquals(setOf("2026-12-07"),result.uncertainCells)
+    }
+
+    @Test fun fragmentsInAdjacentColumnsCannotCreateAShortShift() {
+        val marks=table()+token(10,"S").copy(x=310f)+token(11,"D").copy(x=320f)
+        val result=parseShiftOcrTable(marks,"Prosinec 2026",fallback)!!
+        assertEquals("D",result.confirmedCodes["2026-12-11"])
+        assertTrue("2026-12-10" in result.uncertainCells)
+        assertFalse("2026-12-10" in result.emptyLookingCells)
+    }
+
+    @Test fun conflictingOrUnreadableMarksRequireManualReview() {
+        val result=parseShiftOcrTable(table()+token(5,"N2")+token(2,"?"),"Prosinec 2026",fallback)!!
+        assertEquals(setOf("2026-12-02","2026-12-05","2026-12-07"),result.uncertainCells)
+        assertTrue(result.uncertainCells.intersect(result.emptyLookingCells).isEmpty())
+        assertTrue(result.uncertainCells.intersect(result.confirmedCodes.keys).isEmpty())
+    }
 }
