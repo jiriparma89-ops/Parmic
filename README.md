@@ -2,14 +2,12 @@
 
 Android kalorický deník s ukládáním jídel a fotografií v telefonu. Čte kroky, spánek, aktivní kalorie a tréninky z Health Connect s povolením uživatele.
 
-## Instalace APK
+## Parmic Preview pro Android
 
-GitHub Actions → Build Parma Fit APK → nejnovější úspěšný běh → Artifacts → ParmaFit-APK. Stáhne se ZIP obsahující instalační soubor app-debug.apk.
+[Preview 0.6.0](https://github.com/jiriparma89-ops/Parmic/releases/tag/preview-v0.6.0) vyšlo 14. 12. 2026. Obsahuje soubor `Parmic-Preview.apk` a kontrolní součet. Aplikace Preview používá vlastní úložiště oddělené od původní Parma Fit. Data se mezi nimi automaticky nepřenesou.
 
-Jde o první zkušební verzi, zatím bez automatické analýzy fotografií nebo automatické aktualizace na pozadí. Příjem kalorií zadává uživatel.
+**Pokud Android aktualizaci odmítne, původní aplikaci neodinstaluj.** Může mít jiný podpis a při odinstalaci by se ztratila místní data. Instalaci přes starší Preview a zachování dat zatím nemáme na telefonu ověřené.
 
-
-## Stav aktualizací (13. 12. 2026)
-Aplikace má prototyp kontroly GitHub Releases (při otevření a tlačítkem). Neprovádí sama stažení ani tichou instalaci APK; pouze otevře stránku vydání. GitHub Releases zatím nejsou zveřejněné. CI sestavuje **debug** APK; klíč z každého runneru nemusí být stejný, takže bez stabilního release podpisu nelze slíbit bezproblémové aktualizace přes již instalovanou aplikaci. Dříve než uživateli doporučíme upgrade, je nutné otestovat kompatibilitu podpisu, cestu migrace lokálních dat a skutečnou dostupnost nového APK.
+V aplikaci můžeš použít „Zkontrolovat novou verzi“. Instalaci potvrzuješ v Androidu. Sestavení z GitHub Actions používají vývojový podpis a nejsou určená pro aktualizaci podepsaného Preview. [Ověření vydání a postup testování](docs/ONE_TAP_PREVIEW_UPDATES.md).
 
 Vývojové požadavky: [skill](skills/parmic-development/SKILL.md), [inventář](docs/PARMIC_DEVELOPMENT_SKILL.md), [roadmapa](docs/PARMIC_IDEAS_ROADMAP.md).
