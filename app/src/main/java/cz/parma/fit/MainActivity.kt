@@ -223,6 +223,14 @@ class MainActivity : ComponentActivity() {
         food=field("Co jsi jedl? (např. kaiserka se sýrem)",false)
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
+        button("Najít potravinu podle EAN") {
+            showFoodLookup { portion ->
+                food.setText(portion.name)
+                calories.setText(portion.kcal)
+                protein.setText(portion.protein.orEmpty())
+                toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+            }
+        }
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Uložit jídlo na dnešek") { saveFood() }

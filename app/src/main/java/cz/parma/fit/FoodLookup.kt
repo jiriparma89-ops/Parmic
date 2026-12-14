@@ -1,0 +1,105 @@
+package cz.parma.fit
+
+import android.app.AlertDialog
+import android.text.InputType
+import android.widget.EditText
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private fun lookupProduct(code: String): FoodProduct? {
+    require(validEan(code))
+    val fields = "product_name_cs,product_name,nutriments"
+    val url = URL("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=$fields")
+    val connection = url.openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout = 6000
+        connection.readTimeout = 8000
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("User-Agent", "Parmic/0.5 (https://github.com/jiriparma89-ops/Parmic)")
+        if (connection.responseCode == 404) return null
+        check(connection.responseCode == 200)
+        val result = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        val product = result.optJSONObject("product") ?: return null
+        val nutrients = product.optJSONObject("nutriments") ?: return null
+        val name = product.optString("product_name_cs").ifBlank { product.optString("product_name") }
+        return foodProduct(name, nutrients.optDouble("energy-kcal_100g"), nutrients.optDouble("proteins_100g"))
+    } finally {
+        connection.disconnect()
+    }
+}
+
+internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
+    val input = EditText(this).apply {
+        hint = "EAN (8 nebo 13 číslic)"
+        inputType = InputType.TYPE_CLASS_NUMBER
+    }
+    val dialog = AlertDialog.Builder(this)
+        .setTitle("Vyhledat v Open Food Facts")
+        .setMessage("Po potvrzení odešlu službě Open Food Facts pouze zadaný kód. Služba uvidí i tvou IP adresu. Fotografie a deník zůstanou v telefonu.")
+        .setView(input)
+        .setNegativeButton("Zrušit", null)
+        .setPositiveButton("Odeslat EAN", null)
+        .show()
+    val search = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+    search.setOnClickListener {
+        val code = input.text.toString().trim()
+        if (!validEan(code)) {
+            input.error = "Zkontroluj délku a kontrolní číslici EAN."
+            return@setOnClickListener
+        }
+        input.isEnabled = false
+        search.isEnabled = false
+        search.text = "Hledám…"
+        lifecycleScope.launch {
+            val product = try {
+                withContext(Dispatchers.IO) { lookupProduct(code) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (dialog.isShowing) dialog.setMessage("Spojení se nezdařilo. Zkus znovu odeslat EAN do Open Food Facts nebo vyplň jídlo ručně.")
+                return@launch
+            } finally {
+                input.isEnabled = true
+                search.isEnabled = true
+                search.text = "Odeslat EAN"
+            }
+            if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+            if (product == null) {
+                input.error = "Výrobek nebo jeho údaje chybí. Oprav EAN nebo vyplň jídlo ručně."
+            } else {
+                dialog.dismiss()
+                showPortion(product, prefill)
+            }
+        }
+    }
+}
+
+private fun ComponentActivity.showPortion(product: FoodProduct, prefill: (FoodPortion) -> Unit) {
+    val amount = EditText(this).apply {
+        hint = "Hmotnost porce (g)"
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+    }
+    val protein = product.protein?.let { "$it g bílkovin" } ?: "bílkoviny neuvedeny"
+    val dialog = AlertDialog.Builder(this)
+        .setTitle(product.name)
+        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř podle obalu. Pro hodnoty na 100 ml použij ruční zadání. Výpočet je odhad. Předvyplnění nahradí rozepsaný název, kalorie a bílkoviny.")
+        .setView(amount)
+        .setNegativeButton("Zrušit", null)
+        .setPositiveButton("Předvyplnit", null)
+        .show()
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val portion = product.portion(amount.text.toString())
+        if (portion == null) amount.error = "Zadej kladnou gramáž, například 125,5."
+        else {
+            prefill(portion)
+            dialog.dismiss()
+        }
+    }
+}
