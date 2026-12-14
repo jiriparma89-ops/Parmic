@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf("Běžecký pás","Spinning","Pás + posilování","Spinning + posilování","Posilování vlastní vahou"))
+                listOf(TREADMILL,SPINNING,"Pás + posilování","Spinning + posilování",BODY_WEIGHT))
             setBackgroundColor(Color.rgb(222,235,239))
             screen.addView(this)
         }
@@ -198,7 +198,8 @@ class MainActivity : ComponentActivity() {
         workoutMaxHr=field("Doporučený tep do (volitelné)",true)
         label("Tepová zóna je pouze orientační; pokud není individuálně nastavená, pole nech prázdná.")
         button("Uložit plán na vybraný den") { saveWorkout() }
-        workoutHistory=label("Tréninky se načítají…")
+        workoutHistory=label("")
+        renderWorkouts(emptyList(),null)
         header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -654,18 +655,21 @@ class MainActivity : ComponentActivity() {
     private fun saveWorkout() {
         if(period!=0) { toast("Nejdřív vyber konkrétní den."); return }
         val minutes=workoutMinutes.text.toString().toIntOrNull()
-        val low=workoutMinHr.text.toString().toIntOrNull()
-        val high=workoutMaxHr.text.toString().toIntOrNull()
+        val low=workoutMinHr.text.toString().trim()
+        val high=workoutMaxHr.text.toString().trim()
         if(minutes==null || minutes !in 5..240) { toast("Zadej délku 5 až 240 minut.");return }
-        if((low!=null || high!=null) && (low==null || high==null || low !in 40..210 || high !in 41..230 || low>=high)) {
+        if(!validWorkoutHr(low,high)) {
             toast("Zadej platné tepové rozmezí nebo obě pole nech prázdná.");return
         }
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
-        val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) { JSONArray() }
+        val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) {
+            toast("Uložené tréninky nelze přečíst. Nový plán jsem neuložil.")
+            return
+        }
         arr.put(JSONObject().apply {
             put("day",selectedDate.toString());put("kind",workoutKind.selectedItem.toString())
             put("minutes",minutes)
-            if(low!=null && high!=null) { put("lowHr",low);put("highHr",high) }
+            if(low.isNotBlank()) { put("lowHr",low.toInt());put("highHr",high.toInt()) }
         })
         prefs.edit().putString("workouts",arr.toString()).apply()
         renderWorkouts(emptyList(),null)
@@ -681,40 +685,32 @@ class MainActivity : ComponentActivity() {
             d!=null && d>=periodStart() && d<periodEnd()
         }
         val zone=ZoneId.systemDefault()
-        val rows=mutableListOf<String>()
-        for(plan in plans) {
-            val day=plan.optString("day")
-            val kind=plan.optString("kind")
-            val minutes=plan.optInt("minutes")
-            val desired=if(plan.has("lowHr")) " • cílový tep "+plan.optInt("lowHr")+"–"+plan.optInt("highHr") else ""
-            // A match is a suggestion, not proof: confirm the chosen activity in a later version.
-            val sameDay=exercises.filter { it.startTime.atZone(zone).toLocalDate().toString()==day }
-            val match=sameDay.minByOrNull { kotlin.math.abs(Duration.between(it.startTime,it.endTime).toMinutes()-minutes) }
-            val actual=if(match==null) "Zatím nespárováno" else {
-                val actualMinutes=Duration.between(match.startTime,match.endTime).toMinutes()
-                val pulse=heartRates?.flatMap { it.samples }?.filter { it.time>=match.startTime && it.time<=match.endTime }
-                    ?.takeIf { it.isNotEmpty() }?.let { samples ->
-                        val average=samples.map { it.beatsPerMinute }.average().roundToInt()
-                        " • průměr TF "+average+" tep/min"
-                    } ?: ""
-                "Možná odpovídající aktivita: "+actualMinutes+" min"+pulse
-            }
-            rows.add(day+" • "+kind+" • plán "+minutes+" min"+desired+"\n"+actual)
+        val sessions = exercises.map {
+            WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
+        }.distinct().sortedByDescending { it.start }
+        val matches = suggestWorkouts(plans.map {
+            WorkoutPlan(LocalDate.parse(it.getString("day")), it.optString("kind"), it.optInt("minutes"))
+        }, sessions, zone)
+        val pulses = heartRates?.groupBy { it.metadata.dataOrigin.packageName }?.mapValues { (_, records) ->
+            records.flatMap { record -> record.samples.map { WorkoutPulse(it.time, it.beatsPerMinute) } }
         }
-        val imported=exercises.sortedByDescending { it.startTime }.take(8).map { activity ->
-            val start=activity.startTime.atZone(zone)
-            val mins=Duration.between(activity.startTime,activity.endTime).toMinutes()
-            val samples=heartRates?.flatMap { it.samples }?.filter {
-                it.time>=activity.startTime && it.time<=activity.endTime
-            }
-            val pulse=if(samples==null) " • tep: bez oprávnění" else if(samples.isEmpty()) " • tep není dostupný"
-                else " • průměr TF "+samples.map { it.beatsPerMinute }.average().roundToInt()+" tep/min"+
-                    " • max "+samples.maxOf { it.beatsPerMinute }
-            start.format(DateTimeFormatter.ofPattern("d. M. HH:mm"))+" • aktivita "+mins+" min"+pulse
+        val time = DateTimeFormatter.ofPattern("d. M. HH:mm")
+        fun describe(session: WorkoutSession): String {
+            val pulse = if (pulses == null) "tep nedostupný"
+                else session.pulseText(pulses[session.source].orEmpty())
+            return "${session.start.atZone(zone).format(time)} • ${session.label} • ${session.minutes} min\n" +
+                "${session.source} • $pulse"
         }
+        val rows = plans.mapIndexed { index, plan ->
+            val target = if (plan.has("lowHr") && plan.has("highHr"))
+                " • cílový tep ${plan.optInt("lowHr")}–${plan.optInt("highHr")} tep/min" else ""
+            val actual = matches[index]?.let { "Možná shoda\n" + describe(it) } ?: "Bez jednoznačné shody"
+            "${plan.optString("day")} • ${plan.optString("kind")} • plán ${plan.optInt("minutes")} min$target\n$actual"
+        }
+        val imported = sessions.take(8).map(::describe)
         workoutHistory.text="NAPLÁNOVÁNO\n"+(if(rows.isEmpty()) "Žádné tréninky pro období" else rows.joinToString("\n\n"))+
             "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
-            "\n\nData jsou z Health Connect po synchronizaci; původ Garmin není zaručen. Spárování je jen orientační."
+            "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
     }
 
     private fun saveFood() {
