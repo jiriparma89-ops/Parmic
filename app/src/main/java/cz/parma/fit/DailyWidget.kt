@@ -1,0 +1,82 @@
+package cz.parma.fit
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.widget.RemoteViews
+import java.time.Instant
+import java.time.ZoneId
+import org.json.JSONObject
+
+class DailyWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        refresh(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        // Only the disposable widget cache. Never touch the diary or shift preferences.
+        cache(context).edit().clear().apply()
+    }
+
+    companion object {
+        private fun cache(context: Context) =
+            context.getSharedPreferences("daily_widget", Context.MODE_PRIVATE)
+
+        private fun ids(context: Context) = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, DailyWidget::class.java))
+
+        fun enabled(context: Context) = cache(context).getBoolean("enabled", false)
+
+        fun setEnabled(context: Context, enabled: Boolean) {
+            cache(context).edit().clear().putBoolean("enabled", enabled).apply()
+            refresh(context)
+        }
+
+        fun record(context: Context, total: Long?, readAt: Instant, zone: ZoneId) {
+            if (!enabled(context) || ids(context).isEmpty()) return
+            cache(context).edit().putLong("steps", total ?: -1L)
+                .putLong("stamp", readAt.toEpochMilli()).putString("zone", zone.id).apply()
+            refresh(context)
+        }
+
+        fun hideSteps(context: Context) {
+            if (!enabled(context)) return
+            cache(context).edit().remove("steps").remove("stamp").remove("zone").apply()
+            refresh(context)
+        }
+
+        fun refresh(context: Context) {
+            val widgetIds = ids(context)
+            if (widgetIds.isEmpty()) return
+            val prefs = cache(context)
+            val summary = if (!enabled(context)) {
+                WidgetSummary("Parmic", "Otevřít přehled", "V aplikaci povol zobrazení na ploše.", "")
+            } else {
+                val now = Instant.now()
+                val zone = ZoneId.systemDefault()
+                val code = runCatching {
+                    val raw = context.getSharedPreferences("parma_fit", Context.MODE_PRIVATE)
+                        .getString("shifts", "{}") ?: "{}"
+                    JSONObject(raw).optString(now.atZone(zone).toLocalDate().toString())
+                }.getOrNull()
+                widgetSummary(now, zone, code, prefs.getLong("steps", -1L),
+                    Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null))
+            }
+            val open = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val views = RemoteViews(context.packageName, R.layout.daily_widget).apply {
+                setTextViewText(R.id.widget_date, summary.date)
+                setTextViewText(R.id.widget_steps, summary.steps)
+                setTextViewText(R.id.widget_time, summary.time)
+                setTextViewText(R.id.widget_shift, summary.shift)
+                setOnClickPendingIntent(R.id.widget_panel,
+                    PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            }
+            AppWidgetManager.getInstance(context).updateAppWidget(widgetIds, views)
+        }
+    }
+}

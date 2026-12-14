@@ -9,6 +9,13 @@
   <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
   <queries><package android:name="com.google.android.apps.healthdata"/></queries>
   <application android:allowBackup="false" android:label="${appLabel}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <receiver android:name=".DailyWidget" android:exported="false"
+        android:label="${appLabel} – kroky a směna">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_widget_info"/>
+    </receiver>
     <provider android:name="androidx.core.content.FileProvider"
       android:authorities="${applicationId}.updates"
       android:exported="false"
