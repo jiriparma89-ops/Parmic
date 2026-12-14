@@ -747,7 +747,9 @@ class MainActivity : ComponentActivity() {
         arr.put(JSONObject().apply {
             put("day",now.toLocalDate().toString());put("time",now.toLocalTime().toString().take(5))
             put("meal",meal.selectedItem.toString());put("name",name)
-            put("kcal",kcal);if (grams!=null) put("protein",grams)
+            put("kcal",kcal)
+            put("protein", grams ?: 0.0) // Legacy readers require a numeric field.
+            if (grams == null) put("proteinMissing", true)
             put("photo",photoUri)
         })
         prefs.edit().putString("foods",arr.toString()).apply()
@@ -785,7 +787,7 @@ class MainActivity : ComponentActivity() {
             if(day==today) todayIntake.add(energy)
             if(day<start || day>=end) continue
             intake.add(energy)
-            proteins.add(mealNumber(x.optString("protein")))
+            proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
             items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
                 x.optString("name")+" • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
