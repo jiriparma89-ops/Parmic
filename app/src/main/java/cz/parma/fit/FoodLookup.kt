@@ -5,6 +5,9 @@ import android.text.InputType
 import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,12 +45,42 @@ internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
     }
     val dialog = AlertDialog.Builder(this)
         .setTitle("Vyhledat v Open Food Facts")
-        .setMessage("Po potvrzení odešlu službě Open Food Facts pouze zadaný kód. Služba uvidí i tvou IP adresu. Fotografie a deník zůstanou v telefonu.")
+        .setMessage("Skener Google Play přečte kód v telefonu. Až klepnutím na „Odeslat EAN“ pošleš kód do Open Food Facts. Služba uvidí i tvou IP adresu. Fotografie a deník zůstanou v telefonu.")
         .setView(input)
         .setNegativeButton("Zrušit", null)
+        .setNeutralButton("Skenovat", null)
         .setPositiveButton("Odeslat EAN", null)
         .show()
     val search = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+    val scan = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+    scan.setOnClickListener {
+        val unavailable = "Skener není dostupný. Zadej EAN ručně."
+        scan.isEnabled = false
+        val before = input.text.toString()
+        try {
+            val options = GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8)
+                .build()
+            GmsBarcodeScanning.getClient(this, options).startScan().addOnCompleteListener { task ->
+                if (!dialog.isShowing || isFinishing || isDestroyed) return@addOnCompleteListener
+                scan.isEnabled = input.isEnabled
+                if (task.isCanceled || !input.isEnabled || input.text.toString() != before) return@addOnCompleteListener
+                val code = if (task.isSuccessful) task.result.rawValue.orEmpty() else ""
+                when {
+                    !task.isSuccessful -> input.error = unavailable
+                    !validEan(code) -> input.error = "Nečitelný EAN. Zkus to znovu nebo zadej kód ručně."
+                    else -> {
+                        input.error = null
+                        input.setText(code)
+                        input.setSelection(code.length)
+                    }
+                }
+            }
+        } catch (_: RuntimeException) {
+            scan.isEnabled = true
+            input.error = unavailable
+        }
+    }
     search.setOnClickListener {
         val code = input.text.toString().trim()
         if (!validEan(code)) {
@@ -55,6 +88,7 @@ internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
             return@setOnClickListener
         }
         input.isEnabled = false
+        scan.isEnabled = false
         search.isEnabled = false
         search.text = "Hledám…"
         lifecycleScope.launch {
@@ -67,6 +101,7 @@ internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
                 return@launch
             } finally {
                 input.isEnabled = true
+                scan.isEnabled = true
                 search.isEnabled = true
                 search.text = "Odeslat EAN"
             }
