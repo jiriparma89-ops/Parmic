@@ -487,7 +487,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val detected=parseShiftTable(result)
                     if(detected!=null) {
-                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells)
+                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells)
                     } else {
                         previewShiftImport(result.text,"Fotografie rozpisu",uri)
                     }
@@ -568,7 +568,7 @@ class MainActivity : ComponentActivity() {
         return parsed
     }
 
-    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet()) {
+    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
         // OCR results are editable before any changes are persisted.
         val rows=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
             "$day $code"
@@ -582,9 +582,21 @@ class MainActivity : ComponentActivity() {
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(20),dp(12),dp(20),dp(12))
         }
+        val guidance=buildString {
+            append("Jeden den na řádek, např. 2026-12-14 R. R/R2 = ranní, N/N2 = noční, SD = 06–14, D = dovolená, V = volno.")
+            if(uncertain.isNotEmpty()) {
+                append("\nNejasné dny v měsíci ")
+                append(uncertain.first().take(7))
+                append(" – zkontroluj a doplň ručně: ")
+                append(uncertain.sorted().joinToString(", ") { it.takeLast(2) })
+                append(".")
+            }
+            if(emptyLooking.isNotEmpty()) append("\nVolna doplň až po kontrole prázdných polí na fotce.")
+            append("\nUloží se pouze potvrzené řádky.")
+        }
         val builder=AlertDialog.Builder(this)
             .setTitle("Upravit rozpoznané směny")
-            .setMessage("Před uložením můžeš opravit, přidat nebo smazat celý řádek. Jeden den na řádek: 2026-12-14 R, 2026-12-15 N nebo 2026-12-16 V. R/R2 = ranní, N/N2 = noční, SD = krátká směna 06:00–14:00, D = dovolená, V = volno. Dny bez spolehlivě přečtené značky se samy nepřepíšou. Volno doplň po kontrole fotky. Nic se neuloží bez potvrzení.")
+            .setMessage(guidance)
             .setView(input)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit a uložit",null)
