@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var workoutMinutes: EditText
     private lateinit var workoutMinHr: EditText
     private lateinit var workoutMaxHr: EditText
+    private lateinit var goalSummary: TextView
     private lateinit var history: TextView
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
@@ -160,6 +161,14 @@ class MainActivity : ComponentActivity() {
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
         button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        header("Můj cíl dnes")
+        goalSummary=label("").apply {
+            background=panel()
+            setPadding(dp(16),dp(12),dp(16),dp(12))
+        }
+        button("Upravit dnešní cíl") {
+            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
+        }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -212,8 +221,8 @@ class MainActivity : ComponentActivity() {
         protein=field("Bílkoviny (g) – nepovinné",true)
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
-        button("Uložit jídlo") { saveFood() }
-        header("Dnešní záznamy")
+        button("Uložit jídlo na dnešek") { saveFood() }
+        header("Jídla za vybrané období")
         history=label("")
         renderHistory()
         readHealth()
@@ -222,6 +231,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::history.isInitialized) renderHistory()
         if (::stepsGraph.isInitialized) readHealth()
     }
 
@@ -727,16 +737,27 @@ class MainActivity : ComponentActivity() {
 
     private fun saveFood() {
         val name=food.text.toString().trim()
-        val kcal=calories.text.toString().toDoubleOrNull()
-        if (name.isBlank() || kcal==null || kcal<0) {
+        val kcal=mealNumber(calories.text.toString())
+        val grams=mealNumber(protein.text.toString())
+        if (protein.text.isNotBlank() && grams==null) {
+            protein.error="Zadej nezáporné číslo nebo nech pole prázdné"
+            return
+        }
+        if (name.isBlank() || kcal==null) {
             toast("Doplň název jídla a kalorie"); return
         }
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
-        val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) { JSONArray() }
+        val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
+            toast("Deník nelze načíst. Původní data zůstala zachována.")
+            return
+        }
+        val now=java.time.LocalDateTime.now()
         arr.put(JSONObject().apply {
-            put("day",LocalDate.now().toString());put("time",LocalTime.now().toString().take(5))
+            put("day",now.toLocalDate().toString());put("time",now.toLocalTime().toString().take(5))
             put("meal",meal.selectedItem.toString());put("name",name)
-            put("kcal",kcal);put("protein",protein.text.toString().toDoubleOrNull() ?: 0.0)
+            put("kcal",kcal)
+            put("protein", grams ?: 0.0) // Legacy readers require a numeric field.
+            if (grams == null) put("proteinMissing", true)
             put("photo",photoUri)
         })
         prefs.edit().putString("foods",arr.toString()).apply()
@@ -747,20 +768,49 @@ class MainActivity : ComponentActivity() {
     }
     private fun renderHistory() {
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
-        val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) { JSONArray() }
+        val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
+            history.text="Deník nelze načíst."
+            goalSummary.text="Zůstatek nelze určit."
+            return
+        }
+        val today=LocalDate.now()
+        val settings=prefs.all
+        val todayIntake=mutableListOf<Double?>()
+        val intake=mutableListOf<Double?>()
+        val proteins=mutableListOf<Double?>()
         val items=mutableListOf<String>()
-        var total=0.0;var prot=0.0
+        val start=periodStart()
+        val end=periodEnd()
         for(i in 0 until arr.length()) {
-            val x=arr.optJSONObject(i) ?: continue
-            val entryDate=try { LocalDate.parse(x.optString("day")) } catch (_:Exception) { continue }
-            if(entryDate<periodStart() || entryDate>=periodEnd()) continue
-            total+=x.optDouble("kcal");prot+=x.optDouble("protein")
+            val x=arr.optJSONObject(i)
+            val day=runCatching { LocalDate.parse(x?.optString("day")) }.getOrNull()
+            if(x==null || day==null) {
+                // An undated meal cannot safely be excluded from either total.
+                todayIntake.add(null)
+                intake.add(null)
+                proteins.add(null)
+                continue
+            }
+            val energy=mealNumber(x.optString("kcal"))
+            if(day==today) todayIntake.add(energy)
+            if(day<start || day>=end) continue
+            intake.add(energy)
+            proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
             items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
-                x.optString("name")+" • "+x.optDouble("kcal").roundToInt()+" kcal"+
+                x.optString("name")+" • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
-        history.text="Za zvolené období: "+total.roundToInt()+" kcal • "+prot.roundToInt()+" g bílkovin\n\n"+
-            (if(items.isEmpty()) "Zatím žádná jídla" else items.joinToString("\n\n"))
+        goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
+            ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
+        val pastGoal=if(period==0 && start<today) DailyGoal.on(start,settings) else null
+        val energyTotal=if(null in intake) "Neúplný příjem" else "${intake.filterNotNull().sum().roundToInt()} kcal"
+        val proteinTotal=if(null in proteins) "bílkoviny neúplné" else "${proteins.filterNotNull().sum().roundToInt()} g bílkovin"
+        history.text=listOfNotNull(
+            pastGoal?.summaryForDay(intake),
+            if(intake.isNotEmpty()) "$energyTotal • $proteinTotal" else "Zatím žádná jídla",
+            items.joinToString("\n\n")
+        ).joinToString("\n")
+
     }
 
     private fun android.content.pm.PackageInfo.updateIdentity() = UpdateIdentity(

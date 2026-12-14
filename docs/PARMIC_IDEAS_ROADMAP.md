@@ -147,3 +147,8 @@ Pravidla integrace: malé prověřitelné změny ve větvích/PR, průběžná C
 
 ### Souběžné větve vývoje (ne slib práce mimo aktivní běh)
 A – release/Preview P0; B – Garmin, tep, spánek a důvěryhodnost; C – připravenost, plán dne, tepový trenér; D – výživa podle směn; E – widget, jednoduchost a check-in; F – cíle a predikce. Napříč těmito oblastmi mohou vznikat malé samostatné PR; žádný modul nesmí blokovat kritické opravy Preview.
+
+### Cíle a výživa (14. 12. 2026)
+
+- #4 a #5 ve vývoji na větvi `cloud/goals`. Ruční denní rozpočet, změna cíle a přepočet po uložení jídla čekají na ověření v telefonu.
+- **N17 – návrh ke schválení, P2, odhad 1 den vývoje a testů.** Při zápisu jídla v historickém přehledu krátce nabídnout „Přejít na dnešek“. Uživatel hned uvidí, kam se jídlo uložilo. Rizikem je nechtěná změna zobrazeného období. Přijetí vyžaduje, aby bez klepnutí zůstalo období stejné, po klepnutí se otevřel dnešní den a v obou případech vznikl jediný záznam. Zatím bez implementace.
