@@ -941,6 +941,7 @@ class MainActivity : ComponentActivity() {
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
+        if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
         stepsGraph.visibility=View.GONE
         stepsHeading.text=stepHeading(null)
         summary.text="Načítám dostupné údaje…"
@@ -953,10 +954,6 @@ class MainActivity : ComponentActivity() {
                 val client=HealthConnectClient.getOrCreate(this@MainActivity)
                 val granted=client.permissionController.getGrantedPermissions()
                 ensureActive()
-                if (!granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
-                    summary.text="Povol čtení kroků v Health Connect."
-                    return@launch
-                }
                 val zone=ZoneId.systemDefault()
                 val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
@@ -970,12 +967,15 @@ class MainActivity : ComponentActivity() {
                 }
                 val range=TimeRangeFilter.between(start,end)
                 val metric = StepsRecord.COUNT_TOTAL
-                val all = client.aggregate(AggregateRequest(setOf(metric), range))
+                val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
+                val all = if (canReadSteps) client.aggregate(AggregateRequest(setOf(metric), range)) else null
                 ensureActive()
-                val total = all[metric]
+                val total = all?.get(metric)
                 stepsHeading.text = stepHeading(total)
                 parts.add("Health Connect • načteno " + stepTime(Instant.now(), zone))
-                if (total == null) {
+                if (!canReadSteps) {
+                    parts.add("Kroky: chybí oprávnění v Health Connect.")
+                } else if (all == null || total == null) {
                     parts.add("Pro toto období nejsou údaje o krocích. Zkontroluj synchronizaci zdroje.")
                 } else {
                     parts.add(stepOrigins(all.dataOrigins.map { it.packageName }))
@@ -1012,16 +1012,16 @@ class MainActivity : ComponentActivity() {
                 summary.text = parts.joinToString("\n")
                 if(granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
                     val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
-                    parts.add("Aktivní výdej: "+(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt() ?: 0)+" kcal")
-                }
+                    parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
+                } else parts.add("Aktivní výdej: chybí oprávnění")
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                     val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
                     val minutes=sleep.sumOf {
                         val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
                         if(e>s) Duration.between(s,e).toMinutes() else 0L
                     }
-                    parts.add("Spánek v období: "+minutes/60+" h "+minutes%60+" min")
-                }
+                    parts.add(sleepLabel(minutes.takeIf { sleep.isNotEmpty() }))
+                } else parts.add("Spánek: chybí oprávnění")
                 val exercises=if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
                     client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
                 } else emptyList()

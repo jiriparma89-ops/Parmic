@@ -36,3 +36,9 @@ internal fun hourlySteps(
     // Rounding and a concurrent sync can make a chart disagree with the total.
     return hours.takeIf { sum == total }
 }
+
+internal fun activeEnergyLabel(kcal: Int?): String =
+    "Aktivní výdej: " + (kcal?.let { "$it kcal" } ?: "bez údajů")
+
+internal fun sleepLabel(minutes: Long?): String =
+    "Spánek v období: " + (minutes?.let { "${it/60} h ${it%60} min" } ?: "bez údajů")

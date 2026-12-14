@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StepSummaryTest {
+    @Test fun missingSleepAndEnergyAreNotMeasuredZeros() {
+        assertTrue(activeEnergyLabel(null).endsWith("bez údajů"))
+        assertTrue(activeEnergyLabel(0).endsWith("0 kcal"))
+        assertTrue(sleepLabel(null).endsWith("bez údajů"))
+        assertTrue(sleepLabel(0).endsWith("0 h 0 min"))
+        assertTrue(sleepLabel(425).endsWith("7 h 5 min"))
+    }
     private val zone = ZoneId.of("Europe/Prague")
     private val midnight = Instant.parse("2026-12-13T23:00:00Z")
 
