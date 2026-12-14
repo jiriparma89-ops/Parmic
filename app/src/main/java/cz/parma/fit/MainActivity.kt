@@ -1015,7 +1015,11 @@ class MainActivity : ComponentActivity() {
                     parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
                 } else parts.add("Aktivní výdej: chybí oprávnění")
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
-                    val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
+                    val sleep=healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                     val minutes=sleep.sumOf {
                         val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
                         if(e>s) Duration.between(s,e).toMinutes() else 0L
@@ -1023,12 +1027,20 @@ class MainActivity : ComponentActivity() {
                     parts.add(sleepLabel(minutes.takeIf { sleep.isNotEmpty() }))
                 } else parts.add("Spánek: chybí oprávnění")
                 val exercises=if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
-                    client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
+                    healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                 } else emptyList()
                 parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
                     "Aktivity: "+exercises.size else "Aktivity: chybí oprávnění")
                 val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
-                    client.readRecords(ReadRecordsRequest(HeartRateRecord::class,range)).records
+                    healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                 } else null
                 ensureActive()
                 renderWorkouts(exercises,heartRates)
