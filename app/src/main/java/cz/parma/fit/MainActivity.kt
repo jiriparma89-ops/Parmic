@@ -46,6 +46,10 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -62,7 +66,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var summary: TextView
     private lateinit var stepsGraph: HourlyStepsChart
     private lateinit var stepsHeading: TextView
-    private var reading = false
+    private var healthRead: Job? = null
     private var selectedDate = LocalDate.now()
     private var period = 0 // 0=day, 1=week, 2=month
     private lateinit var dateHeading: TextView
@@ -1015,19 +1019,21 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun readHealth() {
-        if (reading || !::stepsGraph.isInitialized) return
+        if (!::stepsGraph.isInitialized) return
+        healthRead?.cancel()
+        if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
+        stepsGraph.visibility=View.GONE
+        stepsHeading.text=stepHeading(null)
+        summary.text="Načítám dostupné údaje…"
         if(HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
             summary.text="Health Connect není dostupný"; return
         }
-        reading=true
-        lifecycleScope.launch {
+        val parts=mutableListOf<String>()
+        healthRead=lifecycleScope.launch {
             try {
                 val client=HealthConnectClient.getOrCreate(this@MainActivity)
                 val granted=client.permissionController.getGrantedPermissions()
-                if (!granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
-                    summary.text="Povol čtení kroků v Health Connect."
-                    return@launch
-                }
+                ensureActive()
                 val zone=ZoneId.systemDefault()
                 val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
@@ -1040,61 +1046,106 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
                 val range=TimeRangeFilter.between(start,end)
-                val values=IntArray(24)
-                // Hourly aggregates use Health Connect source priority and prevent naive
-                // double-counting of overlapping records from phone and watch.
-                val endHour=if(selectedDate==LocalDate.now()) LocalTime.now().hour else 23
-                if(period==0) for(h in 0..endHour) {
-                    val hStart=selectedDate.atTime(h,0).atZone(zone).toInstant()
-                    val hEnd=minOf(end,selectedDate.atTime(h,0).plusHours(1).atZone(zone).toInstant())
-                    if(hStart<hEnd) {
-                        val agg=client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL),
-                            TimeRangeFilter.between(hStart,hEnd)))
-                        values[h]=(agg[StepsRecord.COUNT_TOTAL] ?: 0L).toInt()
+                val metric = StepsRecord.COUNT_TOTAL
+                val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
+                val all = if (canReadSteps) client.aggregate(AggregateRequest(setOf(metric), range)) else null
+                ensureActive()
+                val total = all?.get(metric)
+                stepsHeading.text = stepHeading(total)
+                parts.add("Health Connect • načteno " + stepTime(Instant.now(), zone))
+                if (!canReadSteps) {
+                    parts.add("Kroky: chybí oprávnění v Health Connect.")
+                } else if (all == null || total == null) {
+                    parts.add("Pro toto období nejsou údaje o krocích. Zkontroluj synchronizaci zdroje.")
+                } else {
+                    parts.add(stepOrigins(all.dataOrigins.map { it.packageName }))
+                    if (period != 0) {
+                        val elapsedDays=ChronoUnit.DAYS.between(periodStart(),minOf(LocalDate.now().plusDays(1),periodEnd())).coerceAtLeast(1)
+                        parts.add("Průměr: "+(total/elapsedDays)+" kroků/den")
+                    }
+                    summary.text = parts.joinToString("\n")
+                    // Raw records are for provenance only. Never sum them across sources.
+                    val latest = optionalStepDetail {
+                        client.readRecords(ReadRecordsRequest(StepsRecord::class, range,
+                            ascendingOrder = false, pageSize = 1)).records.firstOrNull()
+                    }
+                    ensureActive()
+                    if (latest != null) {
+                        parts.add("Nejnovější záznam kroků začíná " +
+                            stepTime(latest.startTime, zone) + " (" + latest.metadata.dataOrigin.packageName + ")")
+                    } else parts.add("Čas záznamu kroků není dostupný.")
+                    parts.add("Čas načtení není čas synchronizace hodinek. Součet závisí na prioritách zdrojů v Health Connect.")
+                    if (period == 0) {
+                        val hours = optionalStepDetail {
+                            val groups = client.aggregateGroupByDuration(AggregateGroupByDurationRequest(
+                                setOf(metric), range, Duration.ofHours(1)))
+                            hourlySteps(groups.map { it.startTime to it.result[metric] }, zone, total)
+                        }
+                        ensureActive()
+                        if (hours != null) {
+                            stepsGraph.chartDate=selectedDate
+                            stepsGraph.values=hours
+                            stepsGraph.visibility=View.VISIBLE
+                        } else parts.add("Hodinová data chybí nebo nesouhlasí s denním součtem. Zkus údaje obnovit.")
                     }
                 }
-                stepsGraph.visibility=if(period==0) View.VISIBLE else View.GONE
-                stepsGraph.chartDate=selectedDate
-                stepsGraph.values=values
-                val all=client.aggregate(AggregateRequest(
-                    setOf(StepsRecord.COUNT_TOTAL),range
-                ))
-                val total=all[StepsRecord.COUNT_TOTAL] ?: 0L
-                stepsHeading.text="KROKY ZA OBDOBÍ   •   "+total.toString()
-                val parts=mutableListOf<String>()
-                if(period!=0) {
-                    val elapsedDays=ChronoUnit.DAYS.between(periodStart(),minOf(LocalDate.now().plusDays(1),periodEnd())).coerceAtLeast(1)
-                    parts.add("Průměr: "+(total/elapsedDays)+" kroků/den")
-                }
+                summary.text = parts.joinToString("\n")
                 if(granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
                     val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
-                    parts.add("Aktivní výdej: "+(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt() ?: 0)+" kcal")
-                }
+                    parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
+                } else parts.add("Aktivní výdej: chybí oprávnění")
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
-                    val sleep=client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,range)).records
+                    val sleep=healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                     val minutes=sleep.sumOf {
                         val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
                         if(e>s) Duration.between(s,e).toMinutes() else 0L
                     }
-                    parts.add("Spánek v období: "+minutes/60+" h "+minutes%60+" min")
-                }
+                    parts.add(sleepLabel(minutes.takeIf { sleep.isNotEmpty() }))
+                } else parts.add("Spánek: chybí oprávnění")
                 val exercises=if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
-                    client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,range)).records
+                    healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                 } else emptyList()
                 parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
                     "Aktivity: "+exercises.size else "Aktivity: chybí oprávnění")
                 val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
-                    client.readRecords(ReadRecordsRequest(HeartRateRecord::class,range)).records
+                    healthPages { token ->
+                        val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
+                        ensureActive()
+                        page.records to page.pageToken
+                    }
                 } else null
+                ensureActive()
                 renderWorkouts(exercises,heartRates)
-                parts.add("Načteno z Health Connect: "+LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")))
-                parts.add("Garmin musí nejdřív synchronizovat údaje do Health Connect.")
                 summary.text=parts.joinToString("\n")
-            } catch(e:Exception) {
-                summary.text="Načtení se nepodařilo: "+(e.message ?: "neznámá chyba")
-            } finally { reading=false }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                if (e is SecurityException) {
+                    stepsHeading.text = stepHeading(null)
+                    stepsGraph.visibility = View.GONE
+                    summary.text = "Zkontroluj oprávnění v Health Connect."
+                } else {
+                    parts.add("Některé údaje se nepodařilo načíst. Zkus je obnovit.")
+                    summary.text = parts.joinToString("\n")
+                }
+            }
         }
     }
+
+    private suspend fun <T> optionalStepDetail(load: suspend () -> T): T? =
+        try { load() }
+        catch (e: CancellationException) { throw e }
+        catch (e: SecurityException) { throw e }
+        catch (_: Exception) { null }
 }
 
 private class HourlyStepsChart(context:Context):View(context) {
