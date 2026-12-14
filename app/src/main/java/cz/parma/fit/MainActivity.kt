@@ -763,14 +763,19 @@ class MainActivity : ComponentActivity() {
             (if(items.isEmpty()) "Zatím žádná jídla" else items.joinToString("\n\n"))
     }
 
+    private fun android.content.pm.PackageInfo.updateIdentity() = UpdateIdentity(
+        packageName, longVersionCode, versionName,
+        signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+    )
+
     private data class RemoteApk(
         val tag:String, val page:String, val assetUrl:String,
-        val checksumUrl:String?
+        val checksumUrl:String?, val apkName:String
     )
 
     private fun isPreviewChannel()=packageName.endsWith(".preview")
 
-    private fun fetchReleaseText(url:String,maxBytes:Int=256_000):String {
+    private fun fetchReleaseText(url:String,maxBytes:Int=1_000_000):String {
         val conn=URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout=10000
         conn.readTimeout=10000
@@ -778,7 +783,17 @@ class MainActivity : ComponentActivity() {
         conn.setRequestProperty("User-Agent","Parmic-Updater")
         try {
             if(conn.responseCode !in 200..299) throw IllegalStateException("HTTP "+conn.responseCode)
-            return conn.inputStream.bufferedReader().use { it.readText().take(maxBytes) }
+            return conn.inputStream.use { input ->
+                val data=java.io.ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                while(true) {
+                    val count=input.read(buffer)
+                    if(count<0) break
+                    check(data.size()+count<=maxBytes) { "Odpověď serveru je příliš velká." }
+                    data.write(buffer,0,count)
+                }
+                data.toString("UTF-8")
+            }
         } finally { conn.disconnect() }
     }
 
@@ -793,8 +808,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val current=packageManager.getPackageInfo(packageName,0).versionName
-                    ?.substringBefore("-") ?: "0.5"
-                val installed=numericVersion("stable-v"+current) ?: listOf(0,5,0)
+                    ?: error("Chybí verze aplikace.")
+                val version=current.removeSuffix("-preview")
+                val installed=numericVersion("stable-v"+version)
+                    ?: numericVersion("stable-v"+version+".0")
+                    ?: error("Neznámá verze aplikace.")
                 val remote=withContext(Dispatchers.IO) {
                     val releases=JSONArray(fetchReleaseText(
                         "https://api.github.com/repos/jiriparma89-ops/Parmic/releases?per_page=50"))
@@ -813,13 +831,13 @@ class MainActivity : ComponentActivity() {
                             val entry=assets.optJSONObject(j) ?: continue
                             val name=entry.optString("name")
                             val url=entry.optString("browser_download_url")
-                            if(!url.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/download/")) continue
+                            if(url!="https://github.com/jiriparma89-ops/Parmic/releases/download/$tag/$name") continue
                             if(name==apkName) apk=url
                             if(name==apkName+".sha256") checksum=url
                         }
                         val page=release.optString("html_url")
                         if(apk!=null && page.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/tag/")) {
-                            found.add(RemoteApk(tag,page,apk,checksum))
+                            found.add(RemoteApk(tag,page,apk,checksum,apkName))
                         }
                     }
                     found.maxWithOrNull(Comparator { x,y ->
@@ -831,12 +849,16 @@ class MainActivity : ComponentActivity() {
                 }
                 if(remote==null || numericVersion(remote.tag)!!.zip(installed)
                         .firstOrNull { it.first!=it.second }?.let { it.first>it.second } != true) {
-                    if(showNoUpdates) toast("Pro "+(if(isPreviewChannel()) "Preview" else "Parmic")+" není novější vydaná verze.")
+                    if(showNoUpdates) toast("Pro "+(if(isPreviewChannel()) "Preview" else "Parmic")+" není novější vydaná verze. Nainstalováno: $current")
+                    return@launch
+                }
+                if(remote.checksumUrl==null) {
+                    if(showNoUpdates) toast("Vydání ${remote.tag} nemá kontrolní součet. Aktualizaci nelze ověřit.")
                     return@launch
                 }
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Nová verze "+(if(isPreviewChannel()) "Parmic Preview" else "Parmic"))
-                    .setMessage("K dispozici je "+remote.tag+". Stáhnu APK a Android se tě zeptá na instalaci. Tvá uložená data zůstanou zachována pouze při aktualizaci stejného balíčku se stejným podpisem.")
+                    .setMessage("Nainstalováno: $current\nK dispozici: ${remote.tag}\n\nPo stažení ověřím součet, verzi a podpis APK. Instalaci potvrdíš v Androidu.")
                     .setNegativeButton("Později",null)
                     .setNeutralButton("Stránka vydání") { _,_ ->
                         startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(remote.page)))
@@ -867,12 +889,18 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val archive=withContext(Dispatchers.IO) {
+                    val expected=releaseChecksum(fetchReleaseText(
+                        requireNotNull(release.checksumUrl),1000),release.apkName)
                     val folder=File(cacheDir,"updates").apply { mkdirs() }
-                    val output=File(folder,"parmic-update.apk")
+                    // A second download must not overwrite an APK already handed to Android.
+                    val staleBefore=System.currentTimeMillis()-86_400_000L
+                    folder.listFiles()?.filter { it.name.endsWith(".apk") && it.lastModified()<staleBefore }
+                        ?.forEach { it.delete() }
                     val conn=URL(release.assetUrl).openConnection() as HttpURLConnection
                     conn.connectTimeout=15000
                     conn.readTimeout=30000
                     conn.instanceFollowRedirects=true
+                    val output=File.createTempFile("parmic-", ".apk", folder)
                     try {
                         if(conn.responseCode !in 200..299) throw IllegalStateException("Stažení: HTTP "+conn.responseCode)
                         val max=180L*1024*1024
@@ -893,18 +921,12 @@ class MainActivity : ComponentActivity() {
                         }
                         if(bytes<10_000) throw IllegalStateException("Stažený APK soubor je neúplný")
                         val sha=digest.digest().joinToString("") { "%02x".format(it) }
-                        if(release.checksumUrl!=null) {
-                            val expected=fetchReleaseText(release.checksumUrl,1000)
-                                .trim().split(Regex("""\s+""")).firstOrNull()?.lowercase()
-                            if(expected!=sha) throw IllegalStateException("Kontrolní součet APK nesouhlasí")
-                        }
-                        val info=packageManager.getPackageArchiveInfo(output.absolutePath,0)
-                            ?: throw IllegalStateException("Stažený soubor není platné APK")
-                        if(info.packageName!=packageName) throw IllegalStateException("APK patří jiné aplikaci")
-                        val installed=packageManager.getPackageInfo(packageName,0)
-                        val newCode=info.longVersionCode
-                        val oldCode=installed.longVersionCode
-                        if(newCode<=oldCode) throw IllegalStateException("Stažená verze není novější")
+                        check(expected==sha) { "Kontrolní součet APK nesouhlasí." }
+                        val flags=PackageManager.GET_SIGNING_CERTIFICATES
+                        val info=packageManager.getPackageArchiveInfo(output.absolutePath,flags)
+                            ?: error("Stažený soubor není platné podepsané APK.")
+                        val installed=packageManager.getPackageInfo(packageName,flags)
+                        verifyUpdate(installed.updateIdentity(),info.updateIdentity(),release.tag)
                         output
                     } catch(e:Exception) {
                         output.delete()
