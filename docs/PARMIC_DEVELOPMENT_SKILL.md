@@ -94,3 +94,9 @@ Tyto položky byly v předchozí rekapitulaci neúplné a NESMÍ se vynechat:
 - Pro stabilní aktualizace je potřeba spravovaný stálý release keystore a bezpečné GitHub Secrets, verzování a ověřené instalační scénáře. Nikdy nezveřejňovat soukromý klíč ani heslo do repozitáře.
 - Při změně podpisu vysvětlit riziko ztráty lokálních dat a navrhnout bezpečnou migraci/export.
 - Průběžné CI z hlavní větve není totéž jako vydaný a nainstalovaný release.
+
+## Můj cíl a příjem (14. 12. 2026, #4 a #5, ve vývoji)
+
+Uživatel může zvolit udržování, hubnutí, přibírání, kondici nebo pravidelný pohyb. Volitelný ruční cíl příjmu platí od dne změny. Úprava ve stejném dni nahradí dnešní nastavení, dřívější dny zůstanou zachované. Denní rozpočet vychází pouze ze zapsaných jídel. Chybějící hodnoty se nepovažují za nulové. Starší verze ukládaly i nevyplněné bílkoviny jako nulu, zpětně je nelze rozlišit.
+
+Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastavení, doplnění jídla po půlnoci a uchování dat po aktualizaci. Odhad výdeje, práce s cílovou hmotností, výpočet maker a adaptivní trénink zůstávají samostatnými úkoly.
