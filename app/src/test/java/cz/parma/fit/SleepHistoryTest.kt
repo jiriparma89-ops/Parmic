@@ -1,0 +1,52 @@
+package cz.parma.fit
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import org.junit.Assert.*
+import org.junit.Test
+
+class SleepHistoryTest {
+    private val zone = ZoneId.of("Europe/Prague")
+    private val day = LocalDate.parse("2026-12-14")
+    private val midnight = day.atStartOfDay(zone).toInstant()
+    private fun entry(from: Long, until: Long) = SleepEntry(
+        midnight.plusSeconds(from*3600), midnight.plusSeconds(until*3600), "phone", Instant.EPOCH)
+    private fun report(vararg records: SleepEntry) =
+        sleepHistory(records.toList(), day, day, zone, midnight.plusSeconds(18*3600))
+
+    @Test fun previousNightAndPostShiftNapCountByWakeDay() {
+        val text = report(entry(-2,6), entry(10,12), entry(-24,-16), entry(17,21))
+        assertTrue(text.contains("včetně bdění: 10 h 0 min"))
+        assertTrue(text.contains("13.12. 8:00"))
+        assertTrue(text.contains("14.12. 10:00"))
+        assertFalse(text.contains("Garmin"))
+    }
+
+    @Test fun exactMidnightBelongsToNewDay() {
+        assertTrue(report(entry(-4,0)).contains("14.12. 4:00"))
+    }
+
+    @Test fun repeatedAndOverlappingSourcesAreNotAddedTwice() {
+        assertEquals(480L, sessionMinutes(listOf(entry(-2,4),entry(-2,4),entry(3,6))))
+        assertNull(sessionMinutes(emptyList()))
+    }
+
+    @Test fun stageAndOriginComeFromActualRecord() {
+        val garmin = entry(-1,6).copy(origin = "com.garmin.android.apps.connectmobile",
+            phases = mapOf("REM" to Duration.ofMinutes(43)))
+        assertTrue(report(garmin).contains("Garmin Connect"))
+        assertTrue(report(garmin).contains("REM 43 min"))
+        assertTrue(report(entry(-2,6)).contains("Fáze spánku nejsou dostupné"))
+        assertTrue(report().contains("bez údajů"))
+    }
+
+    @Test fun actualElapsedTimeAcrossSpringClockChange() {
+        val start = Instant.parse("2026-03-28T21:00:00Z")
+        val end = Instant.parse("2026-03-29T04:00:00Z")
+        val date = end.atZone(zone).toLocalDate()
+        assertTrue(sleepHistory(listOf(SleepEntry(start,end,"phone",end)), date,date,zone,end)
+            .contains("29.3. 7:00"))
+    }
+}
