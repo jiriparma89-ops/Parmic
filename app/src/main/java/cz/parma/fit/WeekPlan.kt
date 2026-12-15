@@ -9,7 +9,11 @@ internal enum class MealSlot(val label: String, val diaryIndex: Int) {
     fun key(day: LocalDate) = if (this == DINNER) day.toString() else "$name.$day"
 }
 
-internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>) {
+internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
+    private val todayIntake: MealIntake? = MealIntake(0, emptySet())) {
+    fun intake(day: LocalDate) = if (day == start) todayIntake else MealIntake(0, emptySet())
+    fun pending(day: LocalDate) = this[day] - intake(day)?.recorded.orEmpty()
+
     var length = (settings["days"] as? Int ?: 3).coerceIn(1,7)
         set(value) {
             require(value in 1..7)
@@ -43,7 +47,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>) 
             .map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it), stock).values.sum() }
         else suggestDinners(stock)
 
-    fun missing() = shoppingList(days.flatMap { this[it].values }, stock)
+    fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)
 
     fun savedMeals(): Map<String,String> = buildMap {
         for (day in days) for ((slot,batch) in this@WeekPlan[day]) put(slot.key(day),batch.encode())
@@ -51,15 +55,18 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>) 
 
     // One plate per person and meal, even when shopping for a larger batch.
     fun summary(day: LocalDate, goal: DailyGoal?): String {
-        val meals = this[day].values
+        val meals = pending(day).values
+        val eaten = intake(day) ?: return "Neúplný deník • zůstatek nelze určit"
+        val logged = if (day == start) "Zapsáno ${eaten.kcal} kcal • " else ""
         val kcal = meals.sumOf { it.kcal }
         val delta = goal?.kcal?.let { target ->
+            val left = target - eaten.kcal
             when {
-                target == kcal -> "odpovídá cíli"
-                target > kcal -> "o ${target-kcal} kcal pod cílem $target"
-                else -> "o ${kcal-target} kcal nad cílem $target"
+                left == kcal -> "odpovídá cíli"
+                left > kcal -> "o ${left-kcal} kcal pod cílem $target"
+                else -> "o ${kcal.toLong()-left} kcal nad cílem $target"
             }
         } ?: "bez kalorického cíle"
-        return "Plán ≈ $kcal kcal • $delta\nBílkoviny ${meals.sumOf { it.protein }} g • sacharidy ${meals.sumOf { it.carbs }} g • tuky ${meals.sumOf { it.fat }} g"
+        return "${logged}Plán ≈ $kcal kcal • $delta\nV plánu • bílkoviny ${meals.sumOf { it.protein }} g • sacharidy ${meals.sumOf { it.carbs }} g • tuky ${meals.sumOf { it.fat }} g"
     }
 }

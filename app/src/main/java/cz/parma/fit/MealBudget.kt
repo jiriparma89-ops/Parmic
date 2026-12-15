@@ -1,0 +1,71 @@
+package cz.parma.fit
+
+import org.json.JSONArray
+import java.time.LocalDate
+import kotlin.math.roundToInt
+
+internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
+    companion object {
+        // A missing date could belong to today. Don't infer a free budget from broken data.
+        fun read(day: LocalDate, raw: Any?): MealIntake? = runCatching {
+            val rows = JSONArray((raw ?: "[]") as String)
+            var total = 0.0
+            val recorded = mutableSetOf<MealSlot>()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                if (LocalDate.parse(row.getString("day")) != day) continue
+                total += requireNotNull(mealNumber(row.optString("kcal")))
+                MealSlot.entries.find { it.label == row.optString("meal") }?.let { recorded.add(it) }
+            }
+            MealIntake(total.roundToInt(), recorded)
+        }.getOrNull()
+    }
+}
+
+// Limit adjustments to half through twice the reference plate. Don't force a calorie target.
+private fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
+    val reference = DinnerBatch(dish, portions)
+    var low = 50
+    var high = 200
+    var best: DinnerBatch? = null
+    while (low <= high) {
+        val percent = (low + high) / 2
+        val batch = reference.copy(perPlate = dish.grams.mapValues { (_,g) ->
+            (g * percent / 100.0).roundToInt()
+        })
+        if (batch.kcal <= limit) {
+            best = batch
+            low = percent + 1
+        } else high = percent - 1
+    }
+    return best
+}
+
+internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?): Map<MealSlot,DinnerBatch>? {
+    val target = goal?.kcal ?: return null
+    val eaten = intake(day) ?: return null
+    var remaining = target - eaten.kcal
+    val slots = pending(day)
+    if (slots.isEmpty() || remaining <= 0) return null
+    val result = mutableMapOf<MealSlot,DinnerBatch>()
+    val available = stock.toMutableMap()
+    fun reserve(batch: DinnerBatch) {
+        batch.perPlate.forEach { (item,g) ->
+            available[item] = (available.getValue(item) - g * batch.portions).coerceAtLeast(0)
+        }
+    }
+    days.takeWhile { it < day }.forEach { date -> pending(date).values.forEach(::reserve) }
+    for ((slot, original) in slots) {
+        val limit = remaining / (slots.size - result.size)
+        val choice = options(slot).mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
+            .minWithOrNull(compareBy<DinnerBatch>(
+                { shoppingList(listOf(it), available).values.sum() },
+                { candidate -> result.values.count { it.dish == candidate.dish } },
+                { limit - it.kcal }
+            )) ?: return null
+        result[slot] = choice
+        remaining -= choice.kcal
+        reserve(choice)
+    }
+    return result
+}
