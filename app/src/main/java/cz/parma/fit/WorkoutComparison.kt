@@ -31,7 +31,7 @@ internal data class WorkoutSession(val start: Instant, val end: Instant, val typ
     }
 }
 
-private fun WorkoutPlan.accepts(type: Int) = when (kind) {
+internal fun WorkoutPlan.accepts(type: Int) = when (kind) {
     TREADMILL -> type == Session.EXERCISE_TYPE_RUNNING_TREADMILL
     SPINNING -> type == Session.EXERCISE_TYPE_BIKING_STATIONARY
     BODY_WEIGHT -> type == Session.EXERCISE_TYPE_CALISTHENICS
@@ -43,8 +43,9 @@ private fun WorkoutPlan.accepts(type: Int) = when (kind) {
 internal fun suggestWorkouts(
     plans: List<WorkoutPlan>, sessions: List<WorkoutSession>, zone: ZoneId
 ): Map<Int, WorkoutSession> {
-    val unambiguous = sessions.filter { session ->
-        sessions.none { other ->
+    val distinct = sessions.distinct()
+    val unambiguous = distinct.filter { session ->
+        distinct.none { other ->
             other !== session && other.start < session.end && session.start < other.end
         }
     }

@@ -1,0 +1,122 @@
+package cz.parma.fit
+
+import androidx.health.connect.client.records.ExerciseSessionRecord as Session
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.security.MessageDigest
+
+internal data class CoachRecord(val session: WorkoutSession, val pulse: List<WorkoutPulse>, val completed: Boolean)
+internal data class MatchOption(val key: String, val label: String)
+internal fun List<MatchOption>.declineKey() = "no." + map { it.key }.sorted().joinToString(".")
+
+internal data class CoachResult(
+    val plan: GuidedPlan, val options: List<MatchOption> = emptyList(),
+    val decisionKey: String = "", val credit: Long = 0, val importText: String = ""
+)
+
+internal fun trainingMode(shift: String, recovery: CoachRecovery) = when {
+    recovery.mode != CoachMode.AUTO -> recovery.mode
+    shift == "R" || shift == "R2" -> CoachMode.STRENGTH
+    shift == "SD" -> CoachMode.BIKE
+    else -> CoachMode.WALK
+}
+
+private fun WorkoutSession.fingerprint(): String =
+    MessageDigest.getInstance("SHA-256").digest("$source|$type|$start|$end".toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+private fun CoachRecord.describe(zone: ZoneId): String {
+    val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+    val origin = when (session.source) {
+        "com.garmin.android.apps.connectmobile" -> "Garmin Connect"
+        "" -> "neznámý zdroj"
+        else -> session.source
+    }
+    return "${session.label} • ${session.minutes} min • $origin\n" +
+        "${clock.format(session.start)}–${clock.format(session.end)} • ${session.pulseText(pulse)}"
+}
+
+// Recompute a single credit from the current snapshot. Never append to the diary,
+// sum competing sources or treat the number of steps as an exercise session.
+internal fun reconcileToday(
+    original: GuidedPlan, day: LocalDate, zone: ZoneId, mode: CoachMode,
+    activity: CoachActivity?, recovery: CoachRecovery, savedTargets: List<Pair<WorkoutPlan, IntRange>> = emptyList(),
+    decision: (String) -> String?
+): CoachResult {
+    if (activity == null) return CoachResult(original)
+    val records = activity.records.distinctBy { it.session }
+    if (records.isEmpty()) return CoachResult(original)
+    val complete = records.filter { it.completed && it.session.minutes > 0 &&
+        it.session.start.atZone(zone).toLocalDate() == day }.sortedBy { it.session.start }
+    val observed = records.maxBy { it.session.end }.describe(zone)
+    if (original.steps.isEmpty()) return CoachResult(
+        original.copy(note = original.note + "\nZáznam bez párování • $observed"), importText = observed)
+    val kind = when (mode) {
+        CoachMode.WALK -> TREADMILL
+        CoachMode.BIKE -> SPINNING
+        CoachMode.STRENGTH -> BODY_WEIGHT
+        CoachMode.AUTO -> error("Unresolved training mode")
+    }
+    val plan = WorkoutPlan(day, kind, original.totalSeconds / 60)
+    val sync = activity.readAt.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val before = "Původní návrh • ${original.title}\nHealth Connect • načteno $sync"
+    if (complete.isEmpty()) {
+        val note = "$before\n$observed\nAktivita probíhá, přesahuje půlnoc nebo je kratší než minutu. Zatím nic nezapočítávám."
+        return CoachResult(GuidedPlan("Vyčkat na dokončený záznam", emptyList(), note), importText = note)
+    }
+    val matches = suggestWorkouts(listOf(plan), records.map { it.session }, zone)
+    val exact = matches[0]?.takeIf { it.source.isNotBlank() && complete.count { r -> plan.accepts(r.session.type) } == 1 }
+    val options = complete.map { MatchOption(it.session.fingerprint(), it.describe(zone)) }
+    val key = "pair.$day.$kind"
+    val selected = decision(key)
+    val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
+    val declined = selected == options.declineKey()
+    val chosen = when {
+        confirmed != null -> complete[confirmed]
+        selected != null -> null
+        else -> complete.singleOrNull { it.session == exact }
+    }
+    if (chosen == null) {
+        val why = when {
+            selected != null && !declined -> "Údaje se změnily. Zkontroluj znovu předchozí volbu."
+            declined -> "Párování odmítnuto. Nic není započítáno."
+            complete.size > 1 -> "Více možných záznamů. Vyber jeden, souběžné zdroje nesčítám."
+            else -> "Typ, délka nebo zdroj se neshodují jednoznačně. Zatím nic nezapočítávám."
+        }
+        val text = "$before\n${options.last().label}\n$why\nKvůli zaznamenané zátěži další trénink nepřidávám."
+        return CoachResult(GuidedPlan(if (declined) "Odpočinek po aktivitě" else "Ověřit aktivitu", emptyList(), text),
+            options, key, importText = text)
+    }
+
+    val session = chosen.session
+    val credited = minOf(session.minutes, plan.minutes.toLong())
+    val remaining = plan.minutes - credited
+    val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
+    val info = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
+    val pulse = chosen.pulse.filter { it.time >= session.start && it.time < session.end }
+    // A personal walking range is not a cycling or running zone.
+    val matchedTargets = suggestWorkouts(savedTargets.map { it.first }, records.map { it.session }, zone)
+    val targetIndex = matchedTargets.entries.singleOrNull { it.value == session }?.key
+    val limit = if (session.type == Session.EXERCISE_TYPE_WALKING) recovery.target?.last
+        else targetIndex?.let { savedTargets[it].second.last }
+    val reason = when {
+        limit != null && pulse.any { it.bpm > limit } -> "Tep překročil tvou horní mez $limit tep/min."
+        remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
+        records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
+        pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."
+        activity.sleep == null || activity.sleep.upperMinutes < 420 -> "Regenerace není dostatečně doložená."
+        remaining < 2 -> "Zbývá méně než dvě minuty."
+        else -> null
+    }
+    val updated = if (reason != null) GuidedPlan(
+        if (remaining == 0L) "Plán pokrytý • odpočinek" else "Částečně započteno • odpočinek",
+        emptyList(), "$info\n$reason Dnes už trénink neopakuj.")
+    else {
+        val seconds = minOf(remaining, 3).toInt() * 60
+        GuidedPlan("Jen zklidnění • ${seconds / 60} min",
+            listOf(GuidedStep("Zklidnění vsedě", seconds, "Uvolni ramena a klidně dýchej. Při nepohodlí skonči.")),
+            "$info\nHlavní část neopakuj. Ze zbytku nechávám jen zklidnění bez další zátěže.")
+    }
+    return CoachResult(updated, options, key, credited, info)
+}

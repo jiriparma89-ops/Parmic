@@ -485,18 +485,23 @@ class MainActivity : ComponentActivity() {
         val prefs = shiftPreferences()
         val shifts = getStoredShifts()
         val skipped = prefs.getString("coachSkipDay", null) == today.toString()
-        val manual = runCatching {
+        val saved = runCatching {
             val plans = JSONArray(prefs.getString("workouts", "[]"))
-            (plans.length() - 1 downTo 0).firstNotNullOfOrNull { index ->
-                plans.optJSONObject(index)?.takeIf { it.optString("day") == today.toString() }
-            }?.let { "${it.getString("kind")} • ${it.getInt("minutes")} min" }
-        }.getOrElse { "plán nelze načíst, zkontroluj deník" }
-        val plan = dailyAdvice(
-            LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
-            DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
-            skipped, manual != null, prefs.coachRecovery(today), manual, today
-        )
-        todayCard.show(today, plan, skipped)
+            (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+                .filter { it.optString("day") == today.toString() }
+        }.getOrNull()
+        val manual = if (saved == null) "plán nelze načíst, zkontroluj deník"
+            else saved.lastOrNull()?.let { "${it.optString("kind")} • ${it.optInt("minutes")} min" }
+        val targets = saved.orEmpty().mapNotNull {
+            val range = coachRange(it.optString("lowHr"), it.optString("highHr")) ?: return@mapNotNull null
+            WorkoutPlan(today, it.optString("kind"), it.optInt("minutes")) to range
+        }
+        val activity = coachActivity?.takeIf { it.first == today }?.second
+        val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
+            shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
+            DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
+            manual, targets, todayCard::decision)
+        todayCard.show(today, result, skipped)
     }
 
     private fun renderShifts() {
