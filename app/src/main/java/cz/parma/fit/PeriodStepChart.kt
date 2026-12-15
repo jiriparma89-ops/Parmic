@@ -1,0 +1,51 @@
+package cz.parma.fit
+
+import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal class PeriodStepChart(context: Context) : HorizontalScrollView(context) {
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+
+    fun display(series: PeriodSteps, select: (LocalDate) -> Unit) {
+        removeAllViews()
+        val row = LinearLayout(context)
+        val label = DateTimeFormatter.ofPattern("EE d.", Locale.forLanguageTag("cs-CZ"))
+        val width = maxOf(dp(56), (resources.displayMetrics.widthPixels - dp(32)) / 7)
+        for ((day, amount) in series.days) {
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                minimumWidth = width
+                setPadding(dp(4), dp(6), dp(4), dp(8))
+                contentDescription = "$day • " + (amount?.let { "$it kroků" } ?: "bez údajů")
+                setOnClickListener { select(day) }
+                isFocusable = true
+            }
+            fun caption(value: String) = TextView(context).apply {
+                text = value
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val height = if (amount == null || amount == 0L) 0 else
+                (dp(82) * (amount.toDouble() / series.maximum)).roundToInt().coerceAtLeast(dp(2))
+            column.addView(caption(amount?.toString() ?: "–"))
+            val bar = View(context).apply { setBackgroundColor(Color.rgb(64,206,228)) }
+            column.addView(bar, LinearLayout.LayoutParams(dp(18), height))
+            column.addView(caption(day.format(label)))
+            row.addView(column, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        }
+        addView(row)
+        visibility = VISIBLE
+        scrollTo(0, 0)
+    }
+}

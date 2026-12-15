@@ -56,7 +56,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.DayOfWeek
 import java.time.temporal.TemporalAdjusters
-import java.time.temporal.ChronoUnit
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -64,6 +64,7 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var periodChart: PeriodStepChart
     private lateinit var stepsGraph: HourlyStepsChart
     private lateinit var widgetConsent: CheckBox
     private lateinit var stepsHeading: TextView
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            selectedDate = LocalDate.ofEpochDay(it.getLong("dashboardDate", selectedDate.toEpochDay()))
+            period = it.getInt("dashboardPeriod", 0).coerceIn(0, 2)
+        }
         window.statusBarColor=Color.rgb(12,19,30)
         window.navigationBarColor=Color.rgb(12,19,30)
         val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(12,19,30)) }
@@ -139,6 +144,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         val next=Button(this).apply { text="›"; setOnClickListener { shiftPeriod(1) } }
+        prev.contentDescription = "Předchozí období"
+        next.contentDescription = "Další období"
         dateRow.addView(prev,LinearLayout.LayoutParams(0,dp(52),1f))
         dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,dp(52),4f))
         dateRow.addView(next,LinearLayout.LayoutParams(0,dp(52),1f))
@@ -147,10 +154,16 @@ class MainActivity : ComponentActivity() {
         periodButtons=listOf("Den","Týden","Měsíc").mapIndexed { index,name ->
             Button(this).apply {
                 text=name
+                isAllCaps=false
                 setOnClickListener { period=index;refreshPeriod() }
                 tabs.addView(this,LinearLayout.LayoutParams(0,dp(48),1f))
             }
         }
+        tabs.addView(Button(this).apply {
+            text = "Dnes"
+            isAllCaps = false
+            setOnClickListener { openDashboardDay(LocalDate.now()) }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         screen.addView(tabs)
         updatePeriodHeading()
         stepsHeading=label("KROKY  •  načítám…")
@@ -159,6 +172,8 @@ class MainActivity : ComponentActivity() {
         stepsHeading.setTextColor(Color.rgb(64,206,228))
         stepsGraph=HourlyStepsChart(this)
         screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(238)))
+        periodChart = PeriodStepChart(this).apply { visibility = View.GONE }
+        screen.addView(periodChart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         summary=label("Načítám dostupné údaje…")
         summary.setPadding(dp(16),dp(16),dp(16),dp(16))
         summary.background=panel()
@@ -242,6 +257,18 @@ class MainActivity : ComponentActivity() {
         renderHistory()
         readHealth()
         checkForUpdate(false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong("dashboardDate", selectedDate.toEpochDay())
+        outState.putInt("dashboardPeriod", period)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun openDashboardDay(day: LocalDate) {
+        selectedDate = day
+        period = 0
+        refreshPeriod()
     }
 
     override fun onResume() {
@@ -1038,6 +1065,7 @@ class MainActivity : ComponentActivity() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
+        periodChart.visibility=View.GONE
         stepsGraph.visibility=View.GONE
         stepsHeading.text=stepHeading(null)
         summary.text="Načítám dostupné údaje…"
@@ -1081,8 +1109,20 @@ class MainActivity : ComponentActivity() {
                 } else {
                     parts.add(stepOrigins(all.dataOrigins.map { it.packageName }))
                     if (period != 0) {
-                        val elapsedDays=ChronoUnit.DAYS.between(periodStart(),minOf(LocalDate.now().plusDays(1),periodEnd())).coerceAtLeast(1)
-                        parts.add("Průměr: "+(total/elapsedDays)+" kroků/den")
+                        val series = optionalStepDetail {
+                            val localStart = start.atZone(zone).toLocalDateTime()
+                            val localEnd = end.atZone(zone).toLocalDateTime()
+                            val daily = client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+                                setOf(metric), TimeRangeFilter.between(localStart, localEnd), java.time.Period.ofDays(1)))
+                            dailyStepSeries(localStart.toLocalDate(), end.minusNanos(1).atZone(zone).toLocalDate(),
+                                total, daily.map { it.startTime.toLocalDate() to it.result[metric] })
+                        }
+                        ensureActive()
+                        if (series != null) {
+                            periodChart.display(series, ::openDashboardDay)
+                            parts.add(series.summary)
+                            parts.add("Klepnutím na sloupec otevřeš den. Pomlčka značí chybějící údaje.")
+                        } else parts.add("Denní údaje chybí nebo nesouhlasí s celkovým počtem kroků.")
                     }
                     summary.text = parts.joinToString("\n")
                     // Raw records are for provenance only. Never sum them across sources.
@@ -1154,6 +1194,7 @@ class MainActivity : ComponentActivity() {
                     DailyWidget.hideSteps(this@MainActivity)
                     stepsHeading.text = stepHeading(null)
                     stepsGraph.visibility = View.GONE
+                    periodChart.visibility = View.GONE
                     summary.text = "Zkontroluj oprávnění v Health Connect."
                 } else {
                     parts.add("Některé údaje se nepodařilo načíst. Zkus je obnovit.")
