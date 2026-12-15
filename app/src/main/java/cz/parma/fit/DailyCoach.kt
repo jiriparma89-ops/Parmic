@@ -33,8 +33,8 @@ internal fun dailyAdvice(
     if (recovery.pain) return rest("Kvůli bolesti kolene vynech zátěž. Vhodný návrat prober s fyzioterapeutem.")
     if (recovery.tired) return rest("Hlásíš únavu nebo nevyspání. Dej přednost odpočinku.")
     if (skipped) return rest("Dnes sis zvolil odpočinek. Uložené plány zůstávají.")
-    if (previous == "N") return rest("Po noční dej přednost spánku.")
-    if (shift == "N") return rest("Dnes máš noční 18–06. Šetři síly.")
+    if (previous == "N" || previous == "N2") return rest("Po noční dej přednost spánku.")
+    if (shift == "N" || shift == "N2") return rest("Dnes máš noční 18–06. Šetři síly.")
     val walked = activity?.hasActivity == true
     if (walked && activity != null) {
         // Only a single brief, completed walk can leave a reduced session.
@@ -54,7 +54,8 @@ internal fun dailyAdvice(
     if (manual && recovery.mode == CoachMode.AUTO && !recovery.shorter)
         return "Dnešní trénink • vlastní plán • ${manualSummary ?: "viz deník"}. Při únavě nebo bolesti odpočívej.\n$source\n$sleepText"
     val chosen = recovery.mode != CoachMode.AUTO
-    val earliest = when (shift) {
+    val todayShift = if (shift == "R2") "R" else shift
+    val earliest = when (todayShift) {
         "R" -> LocalTime.of(19, 0)
         "SD" -> LocalTime.of(15, 0)
         "V", "D" -> LocalTime.of(10, 0)
@@ -62,7 +63,7 @@ internal fun dailyAdvice(
     }
     if (activity == null && !chosen) return rest("Pro kontrolu zátěže otevři dnešek a obnov údaje.")
     if (now >= LocalTime.of(20, 0)) return rest("Je večer. Zátěž nemusíš dohánět.")
-    val reason = when (shift) {
+    val reason = when (todayShift) {
         "R" -> "ranní do 18 h"
         "SD" -> "krátká směna do 14 h"
         "D", "V" -> "den bez směny"
@@ -75,7 +76,7 @@ internal fun dailyAdvice(
     }
     val mode = when {
         chosen -> recovery.mode
-        shift == "R" -> CoachMode.STRENGTH
+        todayShift == "R" -> CoachMode.STRENGTH
         shift == "SD" -> CoachMode.BIKE
         else -> CoachMode.WALK
     }
@@ -84,7 +85,7 @@ internal fun dailyAdvice(
         walked -> "po krátké chůzi"
         recovery.shorter -> "na tvé přání"
         sleep != null && sleep.upperMinutes < 420 -> "záznam spánku pod 7 h"
-        shift == "R" -> "po dlouhé směně"
+        todayShift == "R" -> "po dlouhé směně"
         else -> null
     }
     val mainMinutes = when {
