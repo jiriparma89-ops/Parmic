@@ -6,6 +6,10 @@ import android.content.Context
 import android.text.InputType
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ArrayAdapter
+import android.widget.Button
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -19,12 +23,54 @@ internal fun Context.showWeightHistory() {
     val entries = measurements.entries.toList()
     val trend = weightTrend(measurements, today)?.summary()
         ?: "Pro trend je potřeba vážení alespoň ve 3 různých dnech za posledních 7 dní i za předchozích 7 dní."
-    val title = TextView(this).apply {
+    val targets = getSharedPreferences("parmic_weight_target", Context.MODE_PRIVATE)
+    val target = targets.getString("kg", null)?.let(::parseWeightKg)
+    lateinit var historyDialog: AlertDialog
+    fun editTarget() {
+        val field = EditText(this).apply {
+            hint = "Cílová hmotnost v kg"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(target?.kgText().orEmpty())
+        }
+        fun save(kg: Double?) {
+            targets.edit().putString("kg", kg?.toString()).apply()
+            historyDialog.dismiss()
+            showWeightHistory()
+        }
+        val builder = AlertDialog.Builder(this).setTitle("Cílová hmotnost")
+            .setMessage("Volitelná hodnota pro odhad vývoje. Nemění kalorický cíl ani záznamy vážení.")
+            .setView(field).setPositiveButton("Uložit", null).setNegativeButton("Zrušit", null)
+        if (target != null) builder.setNeutralButton("Zrušit cíl") { _, _ -> save(null) }
+        val dialog = builder.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val kg = parseWeightKg(field.text.toString())
+            if (kg == null) {
+                field.error = "Zadej kladnou hmotnost pod 1 000 kg, nejvýše dvě desetinná místa."
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            save(kg)
+        }
+    }
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
         val pad = (20 * resources.displayMetrics.density).toInt()
         setPadding(pad, pad, pad, pad / 2)
-        text = "Hmotnost • ruční záznamy v telefonu\n\n$trend\n\n" +
-            "Hmotnost kolísá i kvůli vodě a času vážení. Průměry vycházejí pouze ze zapsaných dní." +
-            if (entries.isEmpty()) "\n\nZatím žádné záznamy." else "\n\nKlepnutím na záznam ho opravíš."
+        addView(TextView(context).apply {
+            text = "Ruční záznamy v telefonu\n\n$trend\n\nHmotnost kolísá i kvůli vodě a času vážení. " +
+                "Průměry vycházejí pouze ze zapsaných dní."
+        })
+        addView(WeightChart(context, measurements, today), LinearLayout.LayoutParams.MATCH_PARENT, pad * 7)
+        addView(Button(context).apply {
+            text = target?.let { "Upravit cíl • ${it.kgText()} kg" } ?: "Nastavit cílovou hmotnost"
+            setOnClickListener { editTarget() }
+        })
+        if (target != null) addView(TextView(context).apply {
+            text = weightForecast(measurements, today, target).explanation()
+        })
+        addView(TextView(context).apply {
+            text = if (entries.isEmpty()) "\nZatím žádné záznamy." else "\nKlepnutím na záznam ho opravíš."
+        })
     }
     fun edit(day: LocalDate) {
         val existing = measurements[day]
@@ -51,11 +97,19 @@ internal fun Context.showWeightHistory() {
             showWeightHistory()
         }
     }
-    AlertDialog.Builder(this)
-        .setCustomTitle(title)
-        .setItems(entries.map { "${it.key.format(weightDate)} • ${it.value.kgText()} kg" }.toTypedArray()) { _, index ->
-            edit(entries[index].key)
+    val historyList = ListView(this).apply {
+        addHeaderView(header, null, false)
+        adapter = ArrayAdapter(this@showWeightHistory, android.R.layout.simple_list_item_1,
+            entries.map { "${it.key.format(weightDate)} • ${it.value.kgText()} kg" })
+        setOnItemClickListener { _, _, index, _ ->
+            val day = entries.getOrNull(index - headerViewsCount)?.key ?: return@setOnItemClickListener
+            historyDialog.dismiss()
+            edit(day)
         }
+    }
+    historyDialog = AlertDialog.Builder(this)
+        .setTitle("Hmotnost a trend")
+        .setView(historyList)
         .setPositiveButton("Dnes") { _, _ -> edit(today) }
         .setNeutralButton("Jiný den") { _, _ ->
             DatePickerDialog(this, { _, y, m, d ->
