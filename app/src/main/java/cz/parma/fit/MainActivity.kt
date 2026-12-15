@@ -662,43 +662,14 @@ class MainActivity : ComponentActivity() {
             .setView(editable)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Vyhodnotit") { _,_ ->
-                val parsed=parseShiftText(editable.text.toString())
-                if(parsed.isEmpty()) {
+                val parsed=parseShiftRows(editable.text.toString(),selectedDate.year)
+                if(parsed.confirmedCodes.isEmpty()) {
                     AlertDialog.Builder(this)
                         .setTitle("Žádné jednoznačné směny")
                         .setMessage("Nebylo možné spolehlivě spojit data a směny. Zkontroluj fotku nebo zadej směny ručně.")
                         .setPositiveButton("OK",null).show()
-                } else confirmShiftImport(parsed,name,uri)
+                } else confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=parsed.uncertainCells)
             }.show()
-    }
-
-    private fun parseShiftText(raw:String):Map<String,String> {
-        val parsed=linkedMapOf<String,String>()
-        val pattern=Regex(
-            """(?i)(?<!\d)(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]+\s*(rann[ií]|no[cč]n[ií]|volno|R2|N2|SD|[RNVD])\b"""
-        )
-        for(line in raw.lines()) {
-            val match=pattern.find(line) ?: continue
-            val dateText=match.groupValues[1].replace(" ","")
-            val day=try {
-                if(dateText.contains("-")) {
-                    val pieces=dateText.split("-").map { it.toInt() }
-                    LocalDate.of(pieces[0],pieces[1],pieces[2])
-                } else {
-                    val pieces=dateText.trimEnd('.').split(".").map { it.toInt() }
-                    LocalDate.of(pieces.getOrElse(2){selectedDate.year},pieces[1],pieces[0])
-                }
-            } catch (_:Exception) { continue }
-            val code=when(match.groupValues[2].lowercase(java.util.Locale.ROOT)) {
-                "r","r2","ranni","ranní" -> "R"
-                "n","n2","nocni","nočni","noční" -> "N"
-                "sd" -> "SD"
-                "d" -> "D"
-                else -> "V"
-            }
-            parsed[day.toString()]=code
-        }
-        return parsed
     }
 
     private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
@@ -718,10 +689,8 @@ class MainActivity : ComponentActivity() {
         val guidance=buildString {
             append("Jeden den na řádek, např. 2026-12-14 R. R/R2 = ranní, N/N2 = noční, SD = 06–14, D = dovolená, V = volno.")
             if(uncertain.isNotEmpty()) {
-                append("\nNejasné dny v měsíci ")
-                append(uncertain.first().take(7))
-                append(" – zkontroluj a doplň ručně: ")
-                append(uncertain.sorted().joinToString(", ") { it.takeLast(2) })
+                append("\nNejasné dny (uložené směny uprav v kalendáři) ")
+                append(uncertain.sorted().joinToString(", "))
                 append(".")
             }
             if(emptyLooking.isNotEmpty()) append("\nVolna doplň až po kontrole prázdných polí na fotce.")
@@ -738,8 +707,8 @@ class MainActivity : ComponentActivity() {
         dialog.setOnShowListener {
             if(emptyLooking.isNotEmpty()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val saved=getStoredShifts().keys().asSequence().toSet()
-                val edited=parseShiftText(input.text.toString()).keys
-                val additions=optionalFreeDates(emptyLooking,saved,edited)
+                val edited=parseShiftRows(input.text.toString(),selectedDate.year)
+                val additions=optionalFreeDates(emptyLooking,saved,edited.confirmedCodes.keys + edited.uncertainCells)
                 if(additions.isEmpty()) toast("Žádná další volna k doplnění.")
                 else {
                     val previous=input.text.toString().trimEnd()
@@ -754,7 +723,7 @@ class MainActivity : ComponentActivity() {
                 var invalid:String?=null
                 for(line in lines) {
                     // Require exactly one date + shift: don't silently omit bad rows.
-                    val parsedLine=parseShiftText(line)
+                    val parsedLine=parseShiftRows(line,selectedDate.year).confirmedCodes
                     val validSyntax=Regex(
                         """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+(R2|N2|SD|[RNVD]|rann[ií]|no[cč]n[ií]|volno)$"""
                     ).matches(line)
@@ -778,18 +747,40 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         val prefs=shiftPreferences()
                         val json=shiftsForEdit() ?: return@setOnClickListener
-                        accepted.forEach { (day,code) -> json.put(day,code) }
-                        prefs.edit().putString("shifts",json.toString())
-                            .putString("shift_file_uri",uri.toString())
-                            .putString("shift_file_name",name)
-                            .putInt("shift_import_count",accepted.size).apply()
-                        DailyWidget.refresh(this@MainActivity)
-                        // Move to the first imported date so the result is visible.
-                        selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
-                        period=0
-                        refreshPeriod()
-                        dialog.dismiss()
-                        toast("Potvrzeno a uloženo "+accepted.size+" směn. Další změny uděláš v kalendáři.")
+                        val saved=json.keys().asSequence().associateWith { json.getString(it) }
+                        val changes=changedShifts(saved,accepted)
+                        if(changes.keys.any { it in uncertain }) {
+                            input.error="Nejasné uložené dny změň jednotlivě v kalendáři. Vynech řádky " +
+                                changes.keys.intersect(uncertain).joinToString()
+                            return@setOnClickListener
+                        }
+                        fun saveReviewed() {
+                            if(!dialog.isShowing || shiftsForEdit()?.toString()!=json.toString()) {
+                                toast("Rozpis se změnil. Zkontroluj ho znovu.")
+                                return
+                            }
+                            accepted.forEach { (day,code) -> json.put(day,code) }
+                            prefs.edit().putString("shifts",json.toString())
+                                .putString("shift_file_uri",uri.toString())
+                                .putString("shift_file_name",name)
+                                .putInt("shift_import_count",accepted.size).apply()
+                            DailyWidget.refresh(this@MainActivity)
+                            // Move to the first imported date so the result is visible.
+                            selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
+                            period=0
+                            refreshPeriod()
+                            dialog.dismiss()
+                            toast("Potvrzeno a uloženo "+accepted.size+" směn. Další změny uděláš v kalendáři.")
+                        }
+                        if(changes.isEmpty()) saveReviewed()
+                        else AlertDialog.Builder(this)
+                            .setTitle("Přepsat uložené směny?")
+                            .setMessage(changes.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
+                                "$day   ${saved[day]} → $code"
+                            })
+                            .setNegativeButton("Zpět k úpravám",null)
+                            .setPositiveButton("Potvrdit změny") { _,_ -> saveReviewed() }
+                            .show()
                     }
                 }
             }
