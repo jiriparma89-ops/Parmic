@@ -7,19 +7,17 @@ import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-internal fun Activity.showDinnerPlanner(prefill: (DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
-    val days = (0L..2L).map { today.plusDays(it) }
-    val stock = PantryItem.entries.associateWith { prefs.getInt(it.name, 0) }.toMutableMap()
-    val suggestions = suggestDinners(stock)
-    val plan = days.mapIndexed { i, date ->
-        val raw = prefs.getString(date.toString(), null)
-        if (raw == null) suggestions[i] else DinnerBatch.decode(raw) ?: run {
-            Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
-            return
-        }
-    }.toMutableList()
+    val plan = runCatching { WeekPlan(today, prefs.all) }.getOrNull() ?: run {
+        Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
+    val stock = plan.stock
+    var day = today
+    val fmt = DateTimeFormatter.ofPattern("d. M.")
 
     fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -30,8 +28,8 @@ internal fun Activity.showDinnerPlanner(prefill: (DinnerBatch) -> Unit) {
     fun LinearLayout.action(value: String, click: () -> Unit) {
         addView(Button(context).apply { text = value; setOnClickListener { click() } })
     }
-    fun quantities(index: Int?, update: () -> Unit) {
-        val batch = index?.let { plan[it] }
+    fun quantities(index: MealSlot?, update: () -> Unit) {
+        val batch = index?.let { plan[day][it] }
         val fields = column()
         fun number(label: String, initial: Int): EditText {
             fields.note(label)
@@ -63,7 +61,7 @@ internal fun Activity.showDinnerPlanner(prefill: (DinnerBatch) -> Unit) {
                 value
             }
             if (batch == null) stock.putAll(values)
-            else plan[requireNotNull(index)] = batch.copy(portions = requireNotNull(portions), perPlate = values)
+            else plan[day][requireNotNull(index)] = batch.copy(portions = requireNotNull(portions), perPlate = values)
             dialog.dismiss()
             update()
         }
@@ -73,50 +71,69 @@ internal fun Activity.showDinnerPlanner(prefill: (DinnerBatch) -> Unit) {
     fun savePlan() {
         val editor = prefs.edit()
         stock.forEach { (item,grams) -> editor.putInt(item.name, grams) }
-        days.forEachIndexed { i, day -> editor.putString(day.toString(), plan[i].encode()) }
+        editor.putInt("days", plan.length)
+        plan.savedMeals().forEach { (key,value) -> editor.putString(key,value) }
         editor.apply()
     }
-    val dialog = AlertDialog.Builder(this).setTitle("Tři večeře od dneška")
+    val dialog = AlertDialog.Builder(this).setTitle("Jídelníček od dneška")
         .setView(ScrollView(this).apply { addView(body) })
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Uložit plán a zásoby") { _, _ -> savePlan() }.create()
     fun render() {
         body.removeAllViews()
-        body.note("Místní návrhy podle zásob. Odhady na porci podle USDA FoodData Central bez oleje. Zkontroluj alergeny. Plán zásoby neodečítá.")
+        body.note("Návrh tří jídel denně. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
+        body.action("Počet dní • ${plan.length}") {
+            AlertDialog.Builder(this).setTitle("Kolik dní od dneška?")
+                .setItems((1..7).map { it.toString() }.toTypedArray()) { _, index ->
+                    plan.length = index + 1
+                    if (day !in plan.days) day = today
+                    render()
+                }.show()
+        }
         body.action("Upravit zásoby") { quantities(null) { render() } }
-        val missing = shoppingList(plan, stock)
-        body.note("Dokoupit na tři dny\n" + missing.entries.joinToString("\n") { (item,g) ->
+        val missing = plan.missing()
+        body.note("Dokoupit na celé období\n" + missing.entries.joinToString("\n") { (item,g) ->
             "${item.label} • $g g"
         }.ifEmpty { "Vše je doma" })
-        plan.forEachIndexed { index, batch ->
-            val date = days[index].format(DateTimeFormatter.ofPattern("d. M."))
-            body.note("\n$date • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f
+        body.action("Vybrat den • ${day.format(fmt)}") {
+            val titles = plan.days.map { date ->
+                "${date.format(fmt)} • ${plan.summary(date, DailyGoal.on(date,goals)).substringBefore('\n')}"
+            }
+            AlertDialog.Builder(this).setTitle("Denní přehled")
+                .setItems(titles.toTypedArray()) { _, index ->
+                    day = plan.days[index]
+                    render()
+                }.show()
+        }
+        body.note(plan.summary(day, DailyGoal.on(day,goals))).textSize = 17f
+        body.note("Odhady podle USDA FoodData Central bez oleje. Jde o návrh jídel, skutečný příjem najdeš v deníku.")
+        plan[day].forEach { (index, batch) ->
+            body.note("\n${index.label} • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f
             body.note(batch.perPlate.entries.joinToString("\n") { (item,g) ->
                 "${item.label} • ${g * batch.portions} g"
             })
             body.note(batch.dish.method)
             body.note("Porce ≈ ${batch.kcal} kcal • bílkoviny ${batch.protein} g • sacharidy ${batch.carbs} g • tuky ${batch.fat} g")
             body.action("Upravit gramáž a porce") { quantities(index) { render() } }
-            body.action("Vyměnit večeři") {
-                val choices = suggestDinners(stock).filter { it.dish != batch.dish }
+            body.action("Vyměnit jídlo") {
+                val choices = plan.options(index).filter { it.dish != batch.dish }
                 val titles = choices.map {
                     val lack = shoppingList(listOf(it),stock).values.sum()
                     "${it.dish.label} • chybí $lack g na porci"
                 }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Podle zásob na jednu porci")
                     .setItems(titles) { _, selected ->
-                        plan[index] = choices[selected]
+                        plan[day][index] = choices[selected]
                         render()
                     }.show()
             }
-        }
-        body.note("Předvyplnění samo nic nezapíše do deníku.")
-        body.action("Uložit plán i zásoby a předvyplnit dnešní porci") {
-            if (today == LocalDate.now()) {
-                savePlan()
-                prefill(plan.first())
-                dialog.dismiss()
-            } else Toast.makeText(this, "Změnil se den. Otevři plán znovu.", Toast.LENGTH_LONG).show()
+            if (day == today) body.action("Uložit plán i zásoby a předvyplnit jednu porci") {
+                if (today == LocalDate.now()) {
+                    savePlan()
+                    prefill(index,batch)
+                    dialog.dismiss()
+                } else Toast.makeText(this, "Změnil se den. Otevři plán znovu.", Toast.LENGTH_LONG).show()
+            }
         }
     }
     render()

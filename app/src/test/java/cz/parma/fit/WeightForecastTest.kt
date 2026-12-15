@@ -1,0 +1,36 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Test
+
+class WeightForecastTest {
+    private val today = LocalDate.of(2026, 1, 3)
+    private fun weeks(vararg means: Double) = (0..27).associate {
+        today.minusDays(it.toLong()) to means[it / 7]
+    }
+
+    @Test fun eitherDirectionWithAChangedGoal() {
+        val falling = weeks(80.0, 80.5, 81.0, 81.5)
+        assertEquals(WeightForecast.Weeks(6, 11), weightForecast(falling, today, 76.0))
+        assertEquals(WeightForecast.Unstable, weightForecast(falling, today, 84.0))
+        assertEquals(WeightForecast.Weeks(6, 11), weightForecast(weeks(80.0, 79.5, 79.0, 78.5), today, 84.0))
+        assertEquals(WeightForecast.NearTarget, weightForecast(falling, today, 80.2))
+    }
+
+    @Test fun noProjectionForSparseOrOldMeasurements() {
+        val history = weeks(80.0, 80.5, 81.0, 81.5).toMutableMap()
+        repeat(4) { history.remove(today.minusDays(7L + it)) }
+        history[today.minusDays(28)] = 82.0
+        history[today.plusDays(1)] = 79.5
+        assertEquals(WeightForecast.Sparse, weightForecast(history, today, 76.0))
+    }
+
+    @Test fun noExtrapolationOfPlateauReversalOutlierOrRapidChange() {
+        for (history in listOf(weeks(80.0, 80.0, 80.0, 80.0), weeks(80.0, 80.5, 80.1, 81.0),
+                weeks(80.0, 80.2, 80.9, 81.0), weeks(80.0, 82.0, 84.0, 86.0))) {
+            assertEquals(WeightForecast.Unstable, weightForecast(history, today, 76.0))
+        }
+        assertEquals(WeightForecast.TooFar, weightForecast(weeks(80.0, 80.5, 81.0, 81.5), today, 65.0))
+    }
+}

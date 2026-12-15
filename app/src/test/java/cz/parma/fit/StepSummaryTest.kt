@@ -41,6 +41,11 @@ class StepSummaryTest {
         assertNull(hourlySteps(listOf(midnight to 499L), zone, 500))
     }
 
+    @Test fun duplicateBucketWithMatchingTotalIsRejected() {
+        // Two readings of the same interval must not be added as independent hours.
+        assertNull(hourlySteps(listOf(midnight to 5L, midnight to 5L), zone, 10))
+    }
+
     @Test fun clockChangesDoNotLoseOrDuplicateSteps() {
         val autumn = Instant.parse("2026-10-25T00:00:00Z")
         val spring = Instant.parse("2026-03-29T00:00:00Z")
