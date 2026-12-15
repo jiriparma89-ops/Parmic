@@ -33,6 +33,12 @@ class SleepHistoryTest {
         assertNull(sessionMinutes(emptyList()))
     }
 
+    @Test fun invalidIntervalsDoNotCreateNegativeOrZeroSleep() {
+        assertNull(sessionMinutes(listOf(entry(6, 2), entry(3, 3))))
+        assertEquals(120L, sessionMinutes(listOf(entry(-5, -6), entry(2, 4), entry(9, 8))))
+        assertTrue(report(entry(6, 2), entry(3, 3)).contains("bez údajů"))
+    }
+
     @Test fun stageAndOriginComeFromActualRecord() {
         val garmin = entry(-1,6).copy(origin = "com.garmin.android.apps.connectmobile",
             phases = mapOf("REM" to Duration.ofMinutes(43)))
