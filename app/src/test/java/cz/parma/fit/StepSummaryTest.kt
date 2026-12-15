@@ -54,4 +54,19 @@ class StepSummaryTest {
         assertEquals(0, around(spring)[2])
         assertEquals(9, around(spring)[3])
     }
+
+    @Test fun repeatedSyncRebuildsTheChartAndAcceptsCorrections() {
+        val buckets = listOf(midnight to 350L, midnight.plusSeconds(3600) to 500L)
+        val before = hourlySteps(buckets, zone, 850)!!
+        repeat(3) { assertArrayEquals(before, hourlySteps(buckets, zone, 850)) }
+        assertEquals(850, before.sum())
+        assertEquals(800, hourlySteps(listOf(midnight to 800L), zone, 800)!!.sum())
+    }
+
+    @Test fun rejectOverlappingOrWrongDayBucketsEvenIfSumMatches() {
+        assertNull(hourlySteps(listOf(midnight to null, midnight to 100L), zone, 100))
+        assertNull(hourlySteps(listOf(midnight to 30L, midnight.plusSeconds(1200) to 70L), zone, 100))
+        val requested = midnight.atZone(zone).toLocalDate()
+        assertNull(hourlySteps(listOf(midnight.plusSeconds(86400) to 100L), zone, 100, requested))
+    }
 }

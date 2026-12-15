@@ -1254,7 +1254,7 @@ class MainActivity : ComponentActivity() {
                         val hours = optionalStepDetail {
                             val groups = client.aggregateGroupByDuration(AggregateGroupByDurationRequest(
                                 setOf(metric), range, Duration.ofHours(1)))
-                            hourlySteps(groups.map { it.startTime to it.result[metric] }, zone, total)
+                            hourlySteps(groups.map { it.startTime to it.result[metric] }, zone, total, selectedDate)
                         }
                         ensureActive()
                         if (hours != null) {

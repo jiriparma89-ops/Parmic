@@ -27,3 +27,10 @@ internal fun widgetSummary(
         shift
     )
 }
+
+// A query yields an absolute total, including any downward correction by Health Connect.
+// Two activities can finish in reverse order. A future cache stamp can mean a clock reset.
+internal data class WidgetSteps(val total: Long?, val readAt: Instant, val zone: String) {
+    fun refreshedBy(incoming: WidgetSteps, now: Instant): WidgetSteps =
+        if (zone == incoming.zone && readAt <= now && incoming.readAt < readAt) this else incoming
+}
