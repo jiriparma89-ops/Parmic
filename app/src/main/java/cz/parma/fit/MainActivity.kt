@@ -276,6 +276,20 @@ class MainActivity : ComponentActivity() {
         }
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
+        button("Rozpoznat suroviny na fotce v telefonu") {
+            val source = photoUri
+            if (source.isBlank()) toast("Nejdřív vyber fotografii jídla nebo obalu.")
+            else reviewFoodPhoto(Uri.parse(source)) { portion ->
+                if (source != photoUri || food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank()) {
+                    toast("Fotografie nebo rozpracované jídlo se změnilo. Nic jsem nepřepsal.")
+                } else {
+                    food.setText(portion.description)
+                    calories.setText(portion.kcal.toString())
+                    protein.setText(portion.protein.toString())
+                    toast("Před uložením zkontroluj porci a doplň případné další suroviny.")
+                }
+            }
+        }
         button("Uložit jídlo na dnešek") { saveFood() }
         button("Recepty a jídelníček na 1–7 dní") {
             showDinnerPlanner { slot, batch ->
