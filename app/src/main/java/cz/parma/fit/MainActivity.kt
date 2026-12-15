@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
     private lateinit var stepsGraph: HourlyStepsChart
+    private lateinit var widgetConsent: CheckBox
     private lateinit var stepsHeading: TextView
     private var healthRead: Job? = null
     private var selectedDate = LocalDate.now()
@@ -179,6 +180,16 @@ class MainActivity : ComponentActivity() {
         summary.setLineSpacing(dp(5).toFloat(),1f)
         button("Obnovit údaje z Health Connect") { readHealth() }
         button("Spravovat oprávnění") { grant() }
+        widgetConsent = CheckBox(this).apply {
+            text = "Zobrazovat kroky a směnu ve widgetu na ploše"
+            setTextColor(Color.WHITE)
+            isChecked = DailyWidget.enabled(this@MainActivity)
+            setOnClickListener {
+                DailyWidget.setEnabled(this@MainActivity, isChecked)
+                if (isChecked) readHealth()
+            }
+            screen.addView(this)
+        }
         button("Zkontrolovat novou verzi") { checkForUpdate(true) }
         header("Můj cíl dnes")
         goalSummary=label("").apply {
@@ -188,6 +199,7 @@ class MainActivity : ComponentActivity() {
         button("Upravit dnešní cíl") {
             editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
         }
+        button("Hmotnost a trend") { showWeightHistory() }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -238,9 +250,30 @@ class MainActivity : ComponentActivity() {
         food=field("Co jsi jedl? (např. kaiserka se sýrem)",false)
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
+        button("Najít potravinu podle EAN") {
+            showFoodLookup { portion ->
+                food.setText(portion.name)
+                calories.setText(portion.kcal)
+                protein.setText(portion.protein.orEmpty())
+                toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+            }
+        }
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Uložit jídlo na dnešek") { saveFood() }
+        button("Recepty a plán tří večeří") {
+            showDinnerPlanner { batch ->
+                if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
+                    toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
+                } else {
+                    meal.setSelection(3)
+                    food.setText(batch.dish.label + " (1 porce, odhad)")
+                    calories.setText(batch.kcal.toString())
+                    protein.setText(batch.protein.toString())
+                    toast("Zkontroluj porci a potvrď uložení jídla.")
+                }
+            }
+        }
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
@@ -250,6 +283,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        widgetConsent.isChecked = DailyWidget.enabled(this)
+        DailyWidget.refresh(this)
         if (::history.isInitialized) renderHistory()
         if (::stepsGraph.isInitialized) readHealth()
     }
@@ -338,6 +373,7 @@ class MainActivity : ComponentActivity() {
         val json=getStoredShifts()
         json.put(selectedDate.toString(),value)
         shiftPreferences().edit().putString("shifts",json.toString()).apply()
+        DailyWidget.refresh(this)
         renderShifts()
         toast("Směna uložena: "+selectedDate.format(DateTimeFormatter.ofPattern("d. M. yyyy")))
     }
@@ -346,6 +382,7 @@ class MainActivity : ComponentActivity() {
         val json=getStoredShifts()
         json.remove(selectedDate.toString())
         shiftPreferences().edit().putString("shifts",json.toString()).apply()
+        DailyWidget.refresh(this)
         renderShifts()
         toast("Směna odstraněna")
     }
@@ -702,6 +739,7 @@ class MainActivity : ComponentActivity() {
                             .putString("shift_file_uri",uri.toString())
                             .putString("shift_file_name",name)
                             .putInt("shift_import_count",accepted.size).apply()
+                        DailyWidget.refresh(this@MainActivity)
                         // Move to the first imported date so the result is visible.
                         selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
                         period=0
@@ -1065,6 +1103,7 @@ class MainActivity : ComponentActivity() {
         stepsHeading.text=stepHeading(null)
         summary.text="Načítám dostupné údaje…"
         if(HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
+            DailyWidget.hideSteps(this)
             summary.text="Health Connect není dostupný"; return
         }
         val parts=mutableListOf<String>()
@@ -1073,6 +1112,8 @@ class MainActivity : ComponentActivity() {
                 val client=HealthConnectClient.getOrCreate(this@MainActivity)
                 val granted=client.permissionController.getGrantedPermissions()
                 ensureActive()
+                val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
+                if (!canReadSteps) DailyWidget.hideSteps(this@MainActivity)
                 val zone=ZoneId.systemDefault()
                 val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
@@ -1086,10 +1127,12 @@ class MainActivity : ComponentActivity() {
                 }
                 val range=TimeRangeFilter.between(start,end)
                 val metric = StepsRecord.COUNT_TOTAL
-                val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
                 val all = if (canReadSteps) client.aggregate(AggregateRequest(setOf(metric), range)) else null
                 ensureActive()
                 val total = all?.get(metric)
+                if (canReadSteps && period == 0 && selectedDate == now.atZone(zone).toLocalDate()) {
+                    DailyWidget.record(this@MainActivity, total, now, zone)
+                }
                 stepsHeading.text = stepHeading(total)
                 parts.add("Health Connect • načteno " + stepTime(Instant.now(), zone))
                 if (!canReadSteps) {
@@ -1201,6 +1244,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 ensureActive()
                 if (e is SecurityException) {
+                    DailyWidget.hideSteps(this@MainActivity)
                     stepsHeading.text = stepHeading(null)
                     stepsGraph.visibility = View.GONE
                     summary.text = "Zkontroluj oprávnění v Health Connect."

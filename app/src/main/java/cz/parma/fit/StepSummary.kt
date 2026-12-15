@@ -26,9 +26,11 @@ internal fun hourlySteps(
 ): IntArray? {
     if (buckets.none { it.second != null } || total !in 0..Int.MAX_VALUE.toLong()) return null
     val hours = IntArray(24)
+    val seenStarts = HashSet<Instant>()
     var sum = 0L
     for ((start, count) in buckets) {
         if (count == null) continue
+        if (!seenStarts.add(start)) return null
         if (count !in 0..(total - sum)) return null
         sum += count
         hours[start.atZone(zone).hour] += count.toInt()
