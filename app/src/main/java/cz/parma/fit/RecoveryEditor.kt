@@ -1,0 +1,64 @@
+package cz.parma.fit
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.SharedPreferences
+import android.text.InputType
+import android.widget.*
+import java.time.LocalDate
+
+internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
+    CoachRecovery(
+        getString("coachPainDay", null) == day.toString(),
+        getString("coachFatigueDay", null) == day.toString(),
+        coachRange(getString("coachLow", "").orEmpty(), getString("coachHigh", "").orEmpty())
+    )
+
+internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit) {
+    val day = LocalDate.now()
+    val current = prefs.coachRecovery(day)
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        setPadding(pad, pad, pad, pad)
+    }
+    fun flag(title: String, value: Boolean) = CheckBox(this).apply {
+        text = title
+        isChecked = value
+        content.addView(this)
+    }
+    val pain = flag("Dnes mě bolí koleno", current.pain)
+    val tired = flag("Jsem unavený nebo nevyspalý", current.tired)
+    content.addView(TextView(this).apply {
+        text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro lehkou chůzi můžeš zadat své ověřené rozmezí tepu i na další dny. Pokud ho neznáš, nech obě pole prázdná. Tep se nesleduje živě."
+    })
+    fun bpm(title: String, value: Int?) = EditText(this).apply {
+        hint = title
+        inputType = InputType.TYPE_CLASS_NUMBER
+        setText(value?.toString().orEmpty())
+        content.addView(this)
+    }
+    val low = bpm("Od (tep/min)", current.target?.first)
+    val high = bpm("Do (tep/min)", current.target?.last)
+    val dialog = AlertDialog.Builder(this).setTitle("Jak se dnes cítíš?")
+        .setView(ScrollView(this).apply { addView(content) })
+        .setNegativeButton("Zrušit", null).setPositiveButton("Uložit", null).show()
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val from = low.text.toString().trim()
+        val to = high.text.toString().trim()
+        if (!validWorkoutHr(from, to)) {
+            high.error = "Zadej obě hranice od nižší po vyšší nebo obě pole vymaž."
+            return@setOnClickListener
+        }
+        if (LocalDate.now() != day) {
+            Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
+        } else {
+            prefs.edit()
+                .putString("coachPainDay", if (pain.isChecked) day.toString() else null)
+                .putString("coachFatigueDay", if (tired.isChecked) day.toString() else null)
+                .putString("coachLow", from).putString("coachHigh", to).apply()
+        }
+        dialog.dismiss()
+        refresh()
+    }
+}
