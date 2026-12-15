@@ -32,4 +32,15 @@ class WidgetSummaryTest {
         assertEquals("Krátká 06–14", summary("SD").shift)
         assertEquals("Noční 18–06", summary("N").shift)
     }
+
+    @Test fun repeatedRefreshReplacesTotalAndLateResponseCannotUndoCorrection() {
+        val first = WidgetSteps(800L, now.minusSeconds(2), zone.id)
+        val repeat = first.copy(readAt = now.minusSeconds(1))
+        val corrected = first.copy(total = 680L, readAt = now)
+        assertEquals(repeat, first.refreshedBy(repeat, now))
+        assertEquals(corrected, repeat.refreshedBy(corrected, now))
+        assertEquals(corrected, corrected.refreshedBy(first, now))
+        assertNull(first.refreshedBy(corrected.copy(total = null), now).total)
+        assertEquals(first, corrected.refreshedBy(first, first.readAt))
+    }
 }
