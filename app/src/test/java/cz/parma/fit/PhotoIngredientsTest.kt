@@ -28,3 +28,21 @@ class PhotoIngredientsTest {
     @Test(expected = IllegalArgumentException::class)
     fun refusesInvalidAmount() { PhotoPortion(mapOf(PantryItem.RICE to -1)) }
 }
+
+class PhotoMealTest {
+    @Test fun requiresExplicitPositiveWeight() {
+        for (invalid in listOf("", " ", "0", "-1", "NaN", "1e2", "0.0001", "100 g", "1,2.3"))
+            assertNull(photoGrams(invalid))
+        assertEquals(125.5, photoGrams("125,5")!!, 0.001)
+        assertEquals(250.0, photoGrams("250")!!, 0.001)
+    }
+
+    @Test fun reviewShowsFoodAndTotalWeightAndCannotBeReusedAfterChanges() {
+        val draft = PhotoMeal("photo", "Rýže", "Oběd", 260.0, 5.0, 200.0)
+        assertTrue(draft.summary().contains("Rýže"))
+        assertTrue(draft.summary().contains("200.0 g"))
+        assertNotEquals(draft, draft.copy(name = "Jogurt"))
+        assertNotEquals(draft, draft.copy(portionGrams = 300.0))
+        assertNotEquals(draft, draft.copy(uri = "other"))
+    }
+}
