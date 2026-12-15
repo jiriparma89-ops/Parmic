@@ -47,3 +47,22 @@ internal class PhotoPortion(val amounts: Map<PantryItem, Int>) {
         batch.perPlate.keys.any { it in amounts }
     }.take(2)
 }
+
+// Confirmation belongs to the exact draft shown, including corrections made after recognition.
+internal data class PhotoMeal(
+    val uri: String, val name: String, val meal: String, val kcal: Double,
+    val protein: Double?, val portionGrams: Double
+) {
+    fun summary() = buildString {
+        appendLine("$meal • $name")
+        appendLine("Celá porce $portionGrams g • $kcal kcal")
+        protein?.let { appendLine("Bílkoviny $it g") }
+        append("Zkontroluj, že hodnoty odpovídají celé porci. Úprava hmotnosti je sama nepřepočítá.")
+    }
+}
+
+internal fun photoGrams(input: String): Double? {
+    val value = input.trim().replace(',', '.')
+    if (!Regex("""[0-9]{1,5}(\.\d{1,3})?""").matches(value)) return null
+    return value.toDoubleOrNull()?.takeIf { it > 0 }
+}

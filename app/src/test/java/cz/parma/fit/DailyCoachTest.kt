@@ -19,6 +19,12 @@ class DailyCoachTest {
         assertTrue(advice("V").contains("10 min"))
     }
 
+    @Test fun legacyShiftCodesRespectRestAndWorkTimes() {
+        assertEquals(advice("N"), advice("N2"))
+        assertEquals(advice("R"), advice("R2"))
+        assertEquals(advice("V", "N"), advice("V", "N2"))
+    }
+
     @Test fun nightAndLateHourFavorRest() {
         assertTrue(advice("N").startsWith("Regenerační"))
         assertTrue(advice("D", "N", manual=true).contains("Po noční"))

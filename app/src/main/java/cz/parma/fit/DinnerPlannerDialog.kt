@@ -10,11 +10,12 @@ import java.time.format.DateTimeFormatter
 internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
-    val plan = runCatching { WeekPlan(today, prefs.all) }.getOrNull() ?: run {
+    val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
+    val intake = MealIntake.read(today, goals["foods"])
+    val plan = runCatching { WeekPlan(today, prefs.all, intake) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
-    val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
     val stock = plan.stock
     var day = today
     val fmt = DateTimeFormatter.ofPattern("d. M.")
@@ -105,9 +106,39 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
                     render()
                 }.show()
         }
-        body.note(plan.summary(day, DailyGoal.on(day,goals))).textSize = 17f
+        val goal = DailyGoal.on(day,goals)
+        body.note(plan.summary(day, goal)).textSize = 17f
+        val recorded = plan.intake(day)?.recorded.orEmpty()
+        if (recorded.isNotEmpty()) {
+            body.note("Už zapsáno • ${recorded.joinToString { it.label }}. Do plánu ani nákupu je znovu nepočítám.")
+        }
+        val remaining = goal?.kcal?.let { target -> plan.intake(day)?.let { target - it.kcal } }
+        when {
+            goal?.kcal == null -> body.note("Pro úpravu porcí nastav v přehledu denní kalorický cíl.")
+            remaining == null -> body.note("Nejdřív zkontroluj údaje v deníku.")
+            remaining <= 0 -> body.note("Cíl už je naplněn. Porce můžeš upravit ručně.")
+            plan.pending(day).isNotEmpty() -> body.action("Navrhnout jídla ze zásob • zbývá $remaining kcal") {
+                val proposal = plan.suggest(day, goal)
+                if (proposal == null) {
+                    Toast.makeText(this, "Do zůstatku se návrh nevejde. Uprav porce ručně.", Toast.LENGTH_LONG).show()
+                } else {
+                    val details = proposal.entries.joinToString("\n") { (slot, batch) ->
+                        "${slot.label} • ${batch.dish.label} • ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal"
+                    }
+                    val rest = remaining - proposal.values.sumOf { it.kcal }
+                    AlertDialog.Builder(this).setTitle("Návrh na ${day.format(fmt)}")
+                        .setMessage("$details\n\nPo jedné porci zbude asi $rest kcal. Pohyb nepřičítám. " +
+                            "Návrh nahradí nezapsaná jídla tohoto dne v rozpracovaném plánu. Počet porcí zachovám.")
+                        .setNegativeButton("Zrušit", null)
+                        .setPositiveButton("Použít v plánu") { _, _ ->
+                            plan[day].putAll(proposal)
+                            render()
+                        }.show()
+                }
+            }
+        }
         body.note("Odhady podle USDA FoodData Central bez oleje. Jde o návrh jídel, skutečný příjem najdeš v deníku.")
-        plan[day].forEach { (index, batch) ->
+        plan.pending(day).forEach { (index, batch) ->
             body.note("\n${index.label} • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f
             body.note(batch.perPlate.entries.joinToString("\n") { (item,g) ->
                 "${item.label} • ${g * batch.portions} g"

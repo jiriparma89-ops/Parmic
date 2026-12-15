@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var workoutMaxHr: EditText
     private lateinit var goalSummary: TextView
     private lateinit var history: TextView
+    private lateinit var portionWeight: EditText
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
     private lateinit var calories: EditText
@@ -105,7 +106,9 @@ class MainActivity : ComponentActivity() {
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
             photoUri=uri.toString()
-            photoLabel.text="Fotografie vybrána"
+            photoLabel.text="Fotografie vybrána • potvrď hmotnost celé porce v gramech"
+            portionWeight.text.clear()
+            portionWeight.visibility=View.VISIBLE
         }
     }
 
@@ -143,7 +146,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
-        button("Únava, bolest a vlastní tep pro chůzi") { editRecovery(shiftPreferences()) { renderCoach() } }
+        button("Upravit dnešní trénink, koleno a tep") { editRecovery(shiftPreferences()) { renderCoach() } }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -275,14 +278,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         photoLabel=label("Bez fotografie")
+        portionWeight=field("Hmotnost celé porce (g)",true).apply { visibility=View.GONE }
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Rozpoznat suroviny na fotce v telefonu") {
             val source = photoUri
             if (source.isBlank()) toast("Nejdřív vyber fotografii jídla nebo obalu.")
             else reviewFoodPhoto(Uri.parse(source)) { portion ->
-                if (source != photoUri || food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank()) {
+                if (source != photoUri || portionWeight.text.isNotBlank() || food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank()) {
                     toast("Fotografie nebo rozpracované jídlo se změnilo. Nic jsem nepřepsal.")
                 } else {
+                    portionWeight.setText(portion.amounts.values.sum().toString())
                     food.setText(portion.description)
                     calories.setText(portion.kcal.toString())
                     protein.setText(portion.protein.toString())
@@ -455,12 +460,14 @@ class MainActivity : ComponentActivity() {
         val skipped = prefs.getString("coachSkipDay", null) == today.toString()
         val manual = runCatching {
             val plans = JSONArray(prefs.getString("workouts", "[]"))
-            (0 until plans.length()).any { plans.optJSONObject(it)?.optString("day") == today.toString() }
-        }.getOrDefault(false)
+            (plans.length() - 1 downTo 0).firstNotNullOfOrNull { index ->
+                plans.optJSONObject(index)?.takeIf { it.optString("day") == today.toString() }
+            }?.let { "${it.getString("kind")} • ${it.getInt("minutes")} min" }
+        }.getOrElse { "plán nelze načíst, zkontroluj deník" }
         coachText.text = dailyAdvice(
             LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
-            skipped, manual, prefs.coachRecovery(today)
+            skipped, manual != null, prefs.coachRecovery(today), manual
         )
         coachToggle.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
     }
@@ -662,43 +669,14 @@ class MainActivity : ComponentActivity() {
             .setView(editable)
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Vyhodnotit") { _,_ ->
-                val parsed=parseShiftText(editable.text.toString())
-                if(parsed.isEmpty()) {
+                val parsed=parseShiftRows(editable.text.toString(),selectedDate.year)
+                if(parsed.confirmedCodes.isEmpty()) {
                     AlertDialog.Builder(this)
                         .setTitle("Žádné jednoznačné směny")
                         .setMessage("Nebylo možné spolehlivě spojit data a směny. Zkontroluj fotku nebo zadej směny ručně.")
                         .setPositiveButton("OK",null).show()
-                } else confirmShiftImport(parsed,name,uri)
+                } else confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=parsed.uncertainCells)
             }.show()
-    }
-
-    private fun parseShiftText(raw:String):Map<String,String> {
-        val parsed=linkedMapOf<String,String>()
-        val pattern=Regex(
-            """(?i)(?<!\d)(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]+\s*(rann[ií]|no[cč]n[ií]|volno|R2|N2|SD|[RNVD])\b"""
-        )
-        for(line in raw.lines()) {
-            val match=pattern.find(line) ?: continue
-            val dateText=match.groupValues[1].replace(" ","")
-            val day=try {
-                if(dateText.contains("-")) {
-                    val pieces=dateText.split("-").map { it.toInt() }
-                    LocalDate.of(pieces[0],pieces[1],pieces[2])
-                } else {
-                    val pieces=dateText.trimEnd('.').split(".").map { it.toInt() }
-                    LocalDate.of(pieces.getOrElse(2){selectedDate.year},pieces[1],pieces[0])
-                }
-            } catch (_:Exception) { continue }
-            val code=when(match.groupValues[2].lowercase(java.util.Locale.ROOT)) {
-                "r","r2","ranni","ranní" -> "R"
-                "n","n2","nocni","nočni","noční" -> "N"
-                "sd" -> "SD"
-                "d" -> "D"
-                else -> "V"
-            }
-            parsed[day.toString()]=code
-        }
-        return parsed
     }
 
     private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
@@ -718,10 +696,8 @@ class MainActivity : ComponentActivity() {
         val guidance=buildString {
             append("Jeden den na řádek, např. 2026-12-14 R. R/R2 = ranní, N/N2 = noční, SD = 06–14, D = dovolená, V = volno.")
             if(uncertain.isNotEmpty()) {
-                append("\nNejasné dny v měsíci ")
-                append(uncertain.first().take(7))
-                append(" – zkontroluj a doplň ručně: ")
-                append(uncertain.sorted().joinToString(", ") { it.takeLast(2) })
+                append("\nNejasné dny (uložené směny uprav v kalendáři) ")
+                append(uncertain.sorted().joinToString(", "))
                 append(".")
             }
             if(emptyLooking.isNotEmpty()) append("\nVolna doplň až po kontrole prázdných polí na fotce.")
@@ -738,8 +714,8 @@ class MainActivity : ComponentActivity() {
         dialog.setOnShowListener {
             if(emptyLooking.isNotEmpty()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val saved=getStoredShifts().keys().asSequence().toSet()
-                val edited=parseShiftText(input.text.toString()).keys
-                val additions=optionalFreeDates(emptyLooking,saved,edited)
+                val edited=parseShiftRows(input.text.toString(),selectedDate.year)
+                val additions=optionalFreeDates(emptyLooking,saved,edited.confirmedCodes.keys + edited.uncertainCells)
                 if(additions.isEmpty()) toast("Žádná další volna k doplnění.")
                 else {
                     val previous=input.text.toString().trimEnd()
@@ -754,7 +730,7 @@ class MainActivity : ComponentActivity() {
                 var invalid:String?=null
                 for(line in lines) {
                     // Require exactly one date + shift: don't silently omit bad rows.
-                    val parsedLine=parseShiftText(line)
+                    val parsedLine=parseShiftRows(line,selectedDate.year).confirmedCodes
                     val validSyntax=Regex(
                         """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+(R2|N2|SD|[RNVD]|rann[ií]|no[cč]n[ií]|volno)$"""
                     ).matches(line)
@@ -778,18 +754,40 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         val prefs=shiftPreferences()
                         val json=shiftsForEdit() ?: return@setOnClickListener
-                        accepted.forEach { (day,code) -> json.put(day,code) }
-                        prefs.edit().putString("shifts",json.toString())
-                            .putString("shift_file_uri",uri.toString())
-                            .putString("shift_file_name",name)
-                            .putInt("shift_import_count",accepted.size).apply()
-                        DailyWidget.refresh(this@MainActivity)
-                        // Move to the first imported date so the result is visible.
-                        selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
-                        period=0
-                        refreshPeriod()
-                        dialog.dismiss()
-                        toast("Potvrzeno a uloženo "+accepted.size+" směn. Další změny uděláš v kalendáři.")
+                        val saved=json.keys().asSequence().associateWith { json.getString(it) }
+                        val changes=changedShifts(saved,accepted)
+                        if(changes.keys.any { it in uncertain }) {
+                            input.error="Nejasné uložené dny změň jednotlivě v kalendáři. Vynech řádky " +
+                                changes.keys.intersect(uncertain).joinToString()
+                            return@setOnClickListener
+                        }
+                        fun saveReviewed() {
+                            if(!dialog.isShowing || shiftsForEdit()?.toString()!=json.toString()) {
+                                toast("Rozpis se změnil. Zkontroluj ho znovu.")
+                                return
+                            }
+                            accepted.forEach { (day,code) -> json.put(day,code) }
+                            prefs.edit().putString("shifts",json.toString())
+                                .putString("shift_file_uri",uri.toString())
+                                .putString("shift_file_name",name)
+                                .putInt("shift_import_count",accepted.size).apply()
+                            DailyWidget.refresh(this@MainActivity)
+                            // Move to the first imported date so the result is visible.
+                            selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
+                            period=0
+                            refreshPeriod()
+                            dialog.dismiss()
+                            toast("Potvrzeno a uloženo "+accepted.size+" směn. Další změny uděláš v kalendáři.")
+                        }
+                        if(changes.isEmpty()) saveReviewed()
+                        else AlertDialog.Builder(this)
+                            .setTitle("Přepsat uložené směny?")
+                            .setMessage(changes.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
+                                "$day   ${saved[day]} → $code"
+                            })
+                            .setNegativeButton("Zpět k úpravám",null)
+                            .setPositiveButton("Potvrdit změny") { _,_ -> saveReviewed() }
+                            .show()
                     }
                 }
             }
@@ -858,7 +856,7 @@ class MainActivity : ComponentActivity() {
             "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
     }
 
-    private fun saveFood() {
+    private fun saveFood(confirmed: PhotoMeal? = null) {
         val name=food.text.toString().trim()
         val kcal=mealNumber(calories.text.toString())
         val grams=mealNumber(protein.text.toString())
@@ -869,6 +867,23 @@ class MainActivity : ComponentActivity() {
         if (name.isBlank() || kcal==null) {
             toast("Doplň název jídla a kalorie"); return
         }
+        if (photoUri.isNotEmpty()) {
+            val weight=photoGrams(portionWeight.text.toString())
+            if (weight==null) {
+                portionWeight.error="Zadej kladnou hmotnost v g (nejvýše 5 číslic a 3 desetinná místa)."
+                portionWeight.requestFocus()
+                return
+            }
+            val draft=PhotoMeal(photoUri,name,meal.selectedItem.toString(),kcal,grams,weight)
+            if (confirmed != draft) {
+                AlertDialog.Builder(this).setTitle("Potvrď jídlo a hmotnost")
+                    .setMessage(draft.summary())
+                    .setNegativeButton("Upravit", null)
+                    .setPositiveButton("Potvrdit a uložit") { _, _ -> saveFood(draft) }
+                    .show()
+                return
+            }
+        } else if (confirmed != null) return
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             toast("Deník nelze načíst. Původní data zůstala zachována.")
@@ -882,10 +897,13 @@ class MainActivity : ComponentActivity() {
             put("protein", grams ?: 0.0) // Legacy readers require a numeric field.
             if (grams == null) put("proteinMissing", true)
             put("photo",photoUri)
+            confirmed?.let { put("portionGrams",it.portionGrams) }
         })
         prefs.edit().putString("foods",arr.toString()).apply()
         food.text.clear();calories.text.clear();protein.text.clear()
         photoUri="";photoLabel.text="Bez fotografie"
+        portionWeight.text.clear()
+        portionWeight.visibility=View.GONE
         renderHistory()
         toast("Jídlo uloženo")
     }
@@ -920,7 +938,8 @@ class MainActivity : ComponentActivity() {
             intake.add(energy)
             proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
             items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
-                x.optString("name")+" • "+(energy?.roundToInt() ?: "–")+" kcal"+
+                x.optString("name")+(if (x.has("portionGrams")) " • "+x.optString("portionGrams")+" g" else "")+
+                " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
@@ -1286,8 +1305,8 @@ class MainActivity : ComponentActivity() {
                 val midnight = today.atStartOfDay(zone).toInstant()
                 if (start <= midnight && end == now &&
                     HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-                    val recent = exercises.filter { it.endTime > midnight && it.startTime < now }
-                        .maxByOrNull { it.endTime }
+                    val todaySessions = exercises.filter { it.endTime > midnight && it.startTime < now }
+                    val recent = todaySessions.maxByOrNull { it.endTime }
                     val last = recent?.let {
                         WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
                     }
@@ -1298,7 +1317,8 @@ class MainActivity : ComponentActivity() {
                         .map { WorkoutPulse(it.time, it.beatsPerMinute) }
                     coachActivity = today to CoachActivity(now.atZone(zone).toLocalTime(),
                         recent != null, coachSleep, samples, last?.let { "${it.label} • ${it.source}" },
-                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING)
+                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+                        last?.takeIf { todaySessions.size == 1 && it.start >= midnight && it.end <= now }?.minutes)
                     renderCoach()
                 }
                 summary.text=parts.joinToString("\n")
