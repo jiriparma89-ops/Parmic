@@ -52,4 +52,5 @@ dependencies {
   implementation("androidx.health.connect:connect-client:1.1.0")
   implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
   implementation("com.google.mlkit:text-recognition:16.0.1")
+  implementation("com.google.mlkit:image-labeling:17.0.9")
 }
