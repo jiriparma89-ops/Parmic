@@ -24,10 +24,11 @@ internal data class SleepEntry(
 // Count overlapping sessions only once. This measures recorded intervals,
 // including wakefulness, not a medical estimate of time asleep.
 internal fun sessionMinutes(entries: List<SleepEntry>): Long? {
-    if (entries.isEmpty()) return null
+    val valid = entries.filter { it.start < it.end }
+    if (valid.isEmpty()) return null
     var duration = Duration.ZERO
     var until = Instant.MIN
-    for (entry in entries.sortedBy { it.start }) {
+    for (entry in valid.sortedBy { it.start }) {
         if (entry.end <= until) continue
         duration += Duration.between(maxOf(until, entry.start), entry.end)
         until = entry.end
