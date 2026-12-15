@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
+        button("Únava, bolest a vlastní tep pro chůzi") { editRecovery(shiftPreferences()) { renderCoach() } }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -445,7 +446,7 @@ class MainActivity : ComponentActivity() {
         coachText.text = dailyAdvice(
             LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
-            skipped, manual
+            skipped, manual, prefs.coachRecovery(today)
         )
         coachToggle.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
     }
@@ -1224,6 +1225,7 @@ class MainActivity : ComponentActivity() {
                     val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
                     parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
                 } else parts.add("Aktivní výdej: chybí oprávnění")
+                var coachSleep: CoachSleep? = null
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                     val first = periodStart()
                     val last = minOf(now.atZone(zone).toLocalDate(), periodEnd().minusDays(1))
@@ -1237,6 +1239,7 @@ class MainActivity : ComponentActivity() {
                             ensureActive()
                             page.records.map { it.asSleepEntry() } to page.pageToken
                         }
+                        coachSleep = mainSleep(sleep, now, zone)
                         parts.add(sleepHistory(sleep, first, last, zone, now))
                     } catch (e: CancellationException) {
                         throw e
@@ -1269,8 +1272,19 @@ class MainActivity : ComponentActivity() {
                 val midnight = today.atStartOfDay(zone).toInstant()
                 if (start <= midnight && end == now &&
                     HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
+                    val recent = exercises.filter { it.endTime > midnight && it.startTime < now }
+                        .maxByOrNull { it.endTime }
+                    val last = recent?.let {
+                        WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
+                    }
+                    val samples = if (last == null) emptyList() else heartRates.orEmpty()
+                        .filter { it.metadata.dataOrigin.packageName == last.source }
+                        .flatMap { it.samples }
+                        .filter { it.time >= last.start && it.time < last.end && it.time <= now }
+                        .map { WorkoutPulse(it.time, it.beatsPerMinute) }
                     coachActivity = today to CoachActivity(now.atZone(zone).toLocalTime(),
-                        exercises.any { it.endTime > midnight && it.startTime < now })
+                        recent != null, coachSleep, samples, last?.let { "${it.label} • ${it.source}" },
+                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING)
                     renderCoach()
                 }
                 summary.text=parts.joinToString("\n")

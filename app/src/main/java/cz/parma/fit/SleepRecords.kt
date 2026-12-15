@@ -5,6 +5,7 @@ import java.time.Duration
 
 internal fun SleepSessionRecord.asSleepEntry(): SleepEntry {
     val phases = linkedMapOf<String, Duration>()
+    var awake = Duration.ZERO
     for (segment in stages) {
         val label = when (segment.stage) {
             SleepSessionRecord.STAGE_TYPE_LIGHT -> "Lehký"
@@ -17,7 +18,12 @@ internal fun SleepSessionRecord.asSleepEntry(): SleepEntry {
             else -> continue
         }
         val duration = Duration.between(segment.startTime, segment.endTime)
+        when (segment.stage) {
+            SleepSessionRecord.STAGE_TYPE_AWAKE,
+            SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+            SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> awake += duration
+        }
         phases[label] = (phases[label] ?: Duration.ZERO) + duration
     }
-    return SleepEntry(startTime, endTime, metadata.dataOrigin.packageName, metadata.lastModifiedTime, phases)
+    return SleepEntry(startTime, endTime, metadata.dataOrigin.packageName, metadata.lastModifiedTime, phases, awake)
 }
