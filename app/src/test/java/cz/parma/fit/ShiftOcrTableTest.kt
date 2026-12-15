@@ -75,4 +75,21 @@ class ShiftOcrTableTest {
         assertTrue(result.uncertainCells.intersect(result.emptyLookingCells).isEmpty())
         assertTrue(result.uncertainCells.intersect(result.confirmedCodes.keys).isEmpty())
     }
+    @Test fun duplicateOrReversedHeaderDaysRequireManualReview() {
+        val duplicate=table()+token(12,"12",5f).copy(x=365f)
+        assertNull(parseShiftOcrTable(duplicate,"Prosinec 2026",fallback))
+        val reversed=table().map {
+            if(it.y==5f && it.word=="12") it.copy(word="13")
+            else if(it.y==5f && it.word=="13") it.copy(word="12")
+            else it
+        }
+        assertNull(parseShiftOcrTable(reversed,"Prosinec 2026",fallback))
+    }
+
+    @Test fun missingHeaderDayDoesNotPreventReviewOfOtherDates() {
+        val marks=table().filterNot { it.y==5f && it.word=="6" }
+        val result=parseShiftOcrTable(marks,"Prosinec 2026",fallback)!!
+        assertEquals("SD",result.confirmedCodes["2026-12-04"])
+        assertFalse("2026-12-06" in result.emptyLookingCells)
+    }
 }

@@ -66,9 +66,11 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
         val row=dates.filter {
             kotlin.math.abs(it.second.y-candidate.second.y)<candidate.second.h*.85f
         }.sortedBy { it.second.x }
-        val unique=row.distinctBy { it.first }
-        val increasing=unique.zipWithNext().count { (a,b) -> b.first==a.first+1 }
-        if(increasing>=8 && unique.size>best.size) best=unique
+        // A duplicated or reversed day label makes the column mapping ambiguous.
+        // Fall back to manual review rather than attaching shifts to the wrong date.
+        if(row.zipWithNext().any { (a,b) -> b.first<=a.first }) continue
+        val increasing=row.zipWithNext().count { (a,b) -> b.first==a.first+1 }
+        if(increasing>=8 && row.size>best.size) best=row
     }
     if(best.size<10) return null
     val days=best.sortedBy { it.second.x }
