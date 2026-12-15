@@ -1,0 +1,60 @@
+package cz.parma.fit
+
+import kotlin.math.roundToInt
+
+// Rounded reference estimates per 100 g, USDA FoodData Central, SR Legacy.
+// Weights refer to the prepared ingredients named here. No added oil.
+internal enum class PantryItem(val label: String, val energy: Int, val protein: Double, val carbs: Double, val fat: Double) {
+    RICE("Vařená bílá rýže", 130, 2.7, 28.2, 0.3),
+    CHICKPEAS("Vařená cizrna", 164, 8.9, 27.4, 2.6),
+    TOMATO("Rajčata", 18, 0.9, 3.9, 0.2),
+    POTATO("Vařené brambory", 87, 1.9, 20.1, 0.1),
+    CUCUMBER("Okurka", 15, 0.7, 3.6, 0.1),
+    YOGURT("Bílý plnotučný jogurt (mléko)", 61, 3.5, 4.7, 3.3)
+}
+
+internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
+    BOWL("Rýžová miska", "Rajčata nakrájej. Smíchej s teplou rýží a cizrnou.",
+        mapOf(PantryItem.RICE to 160, PantryItem.CHICKPEAS to 120, PantryItem.TOMATO to 100)),
+    SALAD("Cizrnový salát", "Nakrájej zeleninu, vmíchej cizrnu a spoj jogurtem.",
+        mapOf(PantryItem.CHICKPEAS to 160, PantryItem.TOMATO to 120,
+            PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 80)),
+    POTATOES("Brambory s okurkovým dipem", "Nastrouhej okurku a vmíchej do jogurtu. Podávej s bramborami a cizrnou.",
+        mapOf(PantryItem.POTATO to 200, PantryItem.CUCUMBER to 100,
+            PantryItem.YOGURT to 100, PantryItem.CHICKPEAS to 100))
+}
+
+internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
+    init {
+        require(portions in 1..12 && perPlate.keys == dish.grams.keys && perPlate.values.all { it in 1..5000 })
+    }
+
+    private fun nutrient(value: (PantryItem) -> Double) =
+        perPlate.entries.sumOf { (item,g) -> value(item) * g / 100 }.roundToInt()
+
+    val kcal get() = nutrient { it.energy.toDouble() }
+    val protein get() = nutrient { it.protein }
+    val carbs get() = nutrient { it.carbs }
+    val fat get() = nutrient { it.fat }
+
+    fun encode() = listOf(dish.name, portions.toString(), dish.grams.keys.joinToString(",") { perPlate.getValue(it).toString() }).joinToString("|")
+
+    companion object {
+        fun decode(raw: String): DinnerBatch? = runCatching {
+            val fields = raw.split('|')
+            require(fields.size == 3)
+            val dish = Dinner.valueOf(fields[0])
+            val amounts = fields[2].split(',').map(String::toInt)
+            require(amounts.size == dish.grams.size)
+            DinnerBatch(dish, fields[1].toInt(), dish.grams.keys.zip(amounts).toMap())
+        }.getOrNull()
+    }
+}
+
+internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
+    PantryItem.entries.associateWith { item ->
+        plan.sumOf { (it.perPlate[item] ?: 0) * it.portions } - (stock[item] ?: 0)
+    }.filterValues { it > 0 }
+
+internal fun suggestDinners(stock: Map<PantryItem,Int>) = Dinner.entries.map { DinnerBatch(it) }
+    .sortedBy { shoppingList(listOf(it), stock).values.sum() }
