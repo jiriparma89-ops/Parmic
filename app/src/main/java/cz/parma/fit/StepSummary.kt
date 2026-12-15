@@ -22,15 +22,20 @@ internal fun stepTime(time: Instant, zone: ZoneId): String =
 internal fun hourlySteps(
     buckets: List<Pair<Instant, Long?>>,
     zone: ZoneId,
-    total: Long
+    total: Long,
+    day: java.time.LocalDate? = buckets.firstOrNull()?.first?.atZone(zone)?.toLocalDate()
 ): IntArray? {
     if (buckets.none { it.second != null } || total !in 0..Int.MAX_VALUE.toLong()) return null
+    val midnight = day?.atStartOfDay(zone)?.toInstant() ?: return null
     val hours = IntArray(24)
     val seenStarts = HashSet<Instant>()
     var sum = 0L
     for ((start, count) in buckets) {
+        // One-hour duration groups start at day start + N elapsed hours.
+        // Reject overlaps, repeated missing buckets and spillover from another day.
+        if (start.atZone(zone).toLocalDate() != day || !seenStarts.add(start)) return null
+        if (start.nano != midnight.nano || (start.epochSecond - midnight.epochSecond) % 3600 != 0L) return null
         if (count == null) continue
-        if (!seenStarts.add(start)) return null
         if (count !in 0..(total - sum)) return null
         sum += count
         hours[start.atZone(zone).hour] += count.toInt()

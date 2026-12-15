@@ -33,6 +33,12 @@ class SleepHistoryTest {
         assertNull(sessionMinutes(emptyList()))
     }
 
+    @Test fun invalidIntervalsDoNotCreateNegativeOrZeroSleep() {
+        assertNull(sessionMinutes(listOf(entry(6, 2), entry(3, 3))))
+        assertEquals(120L, sessionMinutes(listOf(entry(-5, -6), entry(2, 4), entry(9, 8))))
+        assertTrue(report(entry(6, 2), entry(3, 3)).contains("bez údajů"))
+    }
+
     @Test fun stageAndOriginComeFromActualRecord() {
         val garmin = entry(-1,6).copy(origin = "com.garmin.android.apps.connectmobile",
             phases = mapOf("REM" to Duration.ofMinutes(43)))
@@ -48,5 +54,19 @@ class SleepHistoryTest {
         val date = end.atZone(zone).toLocalDate()
         assertTrue(sleepHistory(listOf(SleepEntry(start,end,"phone",end)), date,date,zone,end)
             .contains("29.3. 7:00"))
+    }
+
+    @Test fun missingOrBrokenSleepNeverAppearsAsZeroOnCardOrChart() {
+        val fragment = entry(0,1).copy(end=midnight.plusSeconds(45))
+        val impossible = entry(2,3).copy(awake=java.time.Duration.ofHours(2))
+        val now = midnight.plusSeconds(18*3600)
+        for (records in listOf(emptyList(), listOf(fragment, impossible), listOf(entry(-24,-18)))) {
+            val history = sleepHistory(records,day,day,zone,now)
+            assertTrue(history.contains("bez údajů"))
+            assertFalse(history.contains("0 h 0 min"))
+            assertFalse(history.contains("14.12. 0:00"))
+            assertNull(mainSleep(records,now,zone))
+        }
+        assertEquals(420L, sessionMinutes(listOf(entry(-1,6),fragment,impossible)))
     }
 }

@@ -37,8 +37,13 @@ class DailyWidget : AppWidgetProvider() {
 
         fun record(context: Context, total: Long?, readAt: Instant, zone: ZoneId) {
             if (!enabled(context) || ids(context).isEmpty()) return
-            cache(context).edit().putLong("steps", total ?: -1L)
-                .putLong("stamp", readAt.toEpochMilli()).putString("zone", zone.id).apply()
+            val prefs = cache(context)
+            val previous = WidgetSteps(prefs.getLong("steps", -1L).takeIf { it >= 0 },
+                Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null).orEmpty())
+            val latest = previous.refreshedBy(WidgetSteps(total, readAt, zone.id), Instant.now())
+            if (latest == previous) return
+            prefs.edit().putLong("steps", latest.total ?: -1L)
+                .putLong("stamp", latest.readAt.toEpochMilli()).putString("zone", latest.zone).apply()
             refresh(context)
         }
 

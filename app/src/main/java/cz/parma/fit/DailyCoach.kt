@@ -1,6 +1,8 @@
 package cz.parma.fit
 
 import java.time.LocalTime
+import java.time.LocalDate
+import java.time.Duration
 import java.time.format.DateTimeFormatter
 
 internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolean,
@@ -16,7 +18,8 @@ internal fun dailyAdvice(
     now: LocalTime, shift: String, previous: String, goal: GoalKind?,
     activity: CoachActivity?, skipped: Boolean, manual: Boolean,
     recovery: CoachRecovery = CoachRecovery(),
-    manualSummary: String? = null
+    manualSummary: String? = null,
+    today: LocalDate = LocalDate.now()
 ): GuidedPlan {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
@@ -61,7 +64,22 @@ internal fun dailyAdvice(
         "V", "D" -> LocalTime.of(10, 0)
         else -> null
     }
-    if (now >= LocalTime.of(20, 0)) return rest("Je večer. Zátěž nemusíš dohánět.")
+    // Evaluate the proposed start, including an upcoming shift end. A plan for
+    // just after midnight belongs to the same evening, not the next evening.
+    val moment = today.atTime(now)
+    val bedtime = recovery.bedtime?.takeIf {
+        it >= moment.minusHours(1) && it <= moment.plusDays(1)
+    }
+    val startTime = maxOf(now, earliest ?: now)
+    val untilSleep = bedtime?.let {
+        Duration.between(today.atTime(startTime), it).toMinutes()
+    }
+    val sleepPlan = bedtime?.let {
+        "Plánovaný spánek " + (if (it.toLocalDate() > today) "zítra " else "") + it.format(clock) + "."
+    } ?: "Čas spánku není zadaný."
+    if (untilSleep != null && untilSleep <= 30)
+        return rest("$sleepPlan Před spaním už trénink nezařazuji.")
+
     val reason = when (todayShift) {
         "R" -> "ranní do 18 h"
         "SD" -> "krátká směna do 14 h"
@@ -81,11 +99,13 @@ internal fun dailyAdvice(
         else -> CoachMode.WALK
     }
     val reduce = when {
+        untilSleep != null && untilSleep <= 90 -> "před spaním"
         earliest == null || activity?.activityKnown != true || sleep == null || previous.isBlank() -> "kvůli chybějícím údajům"
         walked -> "po krátké chůzi"
         recovery.shorter -> "na tvé přání"
         sleep.upperMinutes < 420 -> "záznam spánku pod 7 h"
         todayShift == "R" -> "po dlouhé směně"
+        bedtime == null && now.hour >= 20 -> "na lehkou večerní variantu"
         else -> null
     }
     val mainMinutes = when {
@@ -103,6 +123,6 @@ internal fun dailyAdvice(
     val reminder = if (manual) "V deníku už máš vlastní plán • ${manualSummary ?: "viz deník"}. Tento návrh ho nahrazuje jen pro cvičení. Nekombinuj je.\n" else ""
     return GuidedPlan("$start • ${mode.title} ${mainMinutes + 6} min",
         guidedSteps(mode, mainMinutes, pace),
-        "${reminder}$reason • $goalText$adjustment.\n$source$feedback\n$sleepText\n" +
+        "${reminder}$reason • $goalText$adjustment. $sleepPlan\n$source$feedback\n$sleepText\n" +
             "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.")
 }

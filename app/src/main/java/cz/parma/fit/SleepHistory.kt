@@ -14,6 +14,11 @@ internal data class SleepEntry(
     val phases: Map<String, Duration> = emptyMap(),
     val awake: Duration = Duration.ZERO
 ) {
+    // Sub-minute fragments round to zero at the resolution used in the diary.
+    val usable: Boolean get() {
+        val span = Duration.between(start, end)
+        return span.toMinutes() > 0 && !awake.isNegative && awake <= span
+    }
     val source: String get() = when (origin) {
         "com.garmin.android.apps.connectmobile" -> "Garmin Connect"
         "" -> "neznámý zdroj"
@@ -24,10 +29,11 @@ internal data class SleepEntry(
 // Count overlapping sessions only once. This measures recorded intervals,
 // including wakefulness, not a medical estimate of time asleep.
 internal fun sessionMinutes(entries: List<SleepEntry>): Long? {
-    if (entries.isEmpty()) return null
+    val valid = entries.filter { it.usable }
+    if (valid.isEmpty()) return null
     var duration = Duration.ZERO
     var until = Instant.MIN
-    for (entry in entries.sortedBy { it.start }) {
+    for (entry in valid.sortedBy { it.start }) {
         if (entry.end <= until) continue
         duration += Duration.between(maxOf(until, entry.start), entry.end)
         until = entry.end
@@ -40,7 +46,7 @@ private fun length(minutes: Long) = "${minutes / 60} h ${minutes % 60} min"
 internal fun sleepHistory(
     entries: List<SleepEntry>, first: LocalDate, last: LocalDate, zone: ZoneId, now: Instant
 ): String {
-    val days = entries.filter { it.start < it.end && it.end <= now }
+    val days = entries.filter { it.usable && it.end <= now }
         .groupBy { it.end.atZone(zone).toLocalDate() }
     val selected = days.filterKeys { it in first..last }.values.flatten()
     val clock = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(zone)
