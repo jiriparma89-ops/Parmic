@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
         button("Upravit dnešní cíl") {
             editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
         }
+        button("Kontrola historie před a po aktualizaci") { historyDialog() }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -231,6 +232,7 @@ class MainActivity : ComponentActivity() {
         renderHistory()
         readHealth()
         checkForUpdate(false)
+        if (savedInstanceState == null) historyDialog(automatic = true)
     }
 
     override fun onResume() {
@@ -304,9 +306,10 @@ class MainActivity : ComponentActivity() {
     }
     private fun shiftPreferences()=getSharedPreferences("parma_fit",MODE_PRIVATE)
 
-    private fun getStoredShifts():JSONObject {
-        val raw=shiftPreferences().getString("shifts","{}") ?: "{}"
-        return try { JSONObject(raw) } catch (_:Exception) { JSONObject() }
+    private fun readShifts() = runCatching { checkedShifts(shiftPreferences().all["shifts"]) }.getOrNull()
+    private fun getStoredShifts() = readShifts() ?: JSONObject()
+    private fun shiftsForEdit() = readShifts().also {
+        if (it == null) toast("Rozpis nelze přečíst. Původní data zůstala zachována.")
     }
 
     private fun shiftLabel(code:String)=when(code) {
@@ -320,7 +323,7 @@ class MainActivity : ComponentActivity() {
 
     private fun saveShift() {
         val value=when(shiftKind.selectedItemPosition) { 0 -> "R"; 1 -> "N"; 2 -> "V"; 3 -> "SD"; else -> "D" }
-        val json=getStoredShifts()
+        val json=shiftsForEdit() ?: return
         json.put(selectedDate.toString(),value)
         shiftPreferences().edit().putString("shifts",json.toString()).apply()
         renderShifts()
@@ -328,7 +331,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteShift() {
-        val json=getStoredShifts()
+        val json=shiftsForEdit() ?: return
         json.remove(selectedDate.toString())
         shiftPreferences().edit().putString("shifts",json.toString()).apply()
         renderShifts()
@@ -659,7 +662,7 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         val prefs=shiftPreferences()
-                        val json=getStoredShifts()
+                        val json=shiftsForEdit() ?: return@setOnClickListener
                         accepted.forEach { (day,code) -> json.put(day,code) }
                         prefs.edit().putString("shifts",json.toString())
                             .putString("shift_file_uri",uri.toString())
@@ -993,8 +996,14 @@ class MainActivity : ComponentActivity() {
                     setDataAndType(uri,"application/vnd.android.package-archive")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(install)
-                toast("Potvrď instalaci v Androidu.")
+                historyDialog {
+                    try {
+                        startActivity(install)
+                        toast("Potvrď instalaci v Androidu.")
+                    } catch (_: Exception) {
+                        toast("Instalaci nelze otevřít. Původní aplikaci neodinstalovávej.")
+                    }
+                }
             } catch(e:Exception) {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Aktualizaci se nepodařilo nainstalovat")
