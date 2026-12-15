@@ -1,0 +1,29 @@
+package cz.parma.fit
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+internal data class WidgetSummary(val date: String, val steps: String, val time: String, val shift: String)
+
+internal fun widgetSummary(
+    now: Instant, zone: ZoneId, code: String?, total: Long, readAt: Instant, readZone: String?
+): WidgetSummary {
+    val day = now.atZone(zone).toLocalDate()
+    val stamp = readAt.atZone(zone)
+    val available = readZone == zone.id && total >= 0 && readAt <= now && stamp.toLocalDate() == day
+    val shift = when (code) {
+        "R", "R2" -> "Ranní 06–18"
+        "N", "N2" -> "Noční 18–06"
+        "SD" -> "Krátká 06–14"
+        "D" -> "Dovolená"
+        "V" -> "Volno"
+        else -> "Směna nezadaná"
+    }
+    return WidgetSummary(
+        "Parmic • " + day.format(DateTimeFormatter.ofPattern("d. M. yyyy")),
+        if (available) "$total kroků" else "Kroky bez údajů",
+        if (available) "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm")) else "Otevři denní přehled",
+        shift
+    )
+}
