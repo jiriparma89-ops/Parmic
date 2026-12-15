@@ -152,3 +152,15 @@ A – release/Preview P0; B – Garmin, tep, spánek a důvěryhodnost; C – p�
 
 - #4 a #5 ve vývoji na větvi `cloud/goals`. Ruční denní rozpočet, změna cíle a přepočet po uložení jídla čekají na ověření v telefonu.
 - **N17 – návrh ke schválení, P2, odhad 1 den vývoje a testů.** Při zápisu jídla v historickém přehledu krátce nabídnout „Přejít na dnešek“. Uživatel hned uvidí, kam se jídlo uložilo. Rizikem je nechtěná změna zobrazeného období. Přijetí vyžaduje, aby bez klepnutí zůstalo období stejné, po klepnutí se otevřel dnešní den a v obou případech vznikl jediný záznam. Zatím bez implementace.
+
+### N18 – Kontrola po aktualizaci (14. 12. 2026)
+
+**Návrh k posouzení, P1.** Před aktualizací uložit lokálně souhrn počtů jídel, směn, plánů a vážení. Po prvním spuštění nabídnout porovnání a stav dříve udělených oprávnění. Přínosem je včasné odhalení problému s načtením historie. Odhad 1–2 dny vývoje a testů.
+
+Rizika zahrnují falešný poplach při změně dat mezi kontrolami a odhalení citlivých informací na zamčeném telefonu. Výsledek proto zobrazit jen v aplikaci. Shoda počtů sama nepotvrzuje shodu obsahu.
+
+Kritéria přijetí:
+
+- Porovnat dvě různé verze Preview se stejným podpisem na zkušebním telefonu.
+- Rozlišit prázdný deník, nečitelná data, chybějící výchozí stav a odebrané oprávnění.
+- Žádné automatické mazání, opravy ani přenos souhrnu mimo telefon. Výsledek lze zavřít.
