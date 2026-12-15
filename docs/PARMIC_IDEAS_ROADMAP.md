@@ -155,7 +155,7 @@ A – release/Preview P0; B – Garmin, tep, spánek a důvěryhodnost; C – p�
 
 ### N18 – Kontrola po aktualizaci (14. 12. 2026)
 
-**Návrh k posouzení, P1.** Před aktualizací uložit lokálně souhrn počtů jídel, směn, plánů a vážení. Po prvním spuštění nabídnout porovnání a stav dříve udělených oprávnění. Přínosem je včasné odhalení problému s načtením historie. Odhad 1–2 dny vývoje a testů.
+**Schváleno vlastníkem, P1. Ověření na telefonu čeká.** Kontrola je pouze pro čtení. Před aktualizací uložit lokálně souhrn počtů jídel, směn, plánů a vážení. Po prvním spuštění nabídnout porovnání a stav dříve udělených oprávnění. Přínosem je včasné odhalení problému s načtením historie. Odhad 1–2 dny vývoje a testů.
 
 Rizika zahrnují falešný poplach při změně dat mezi kontrolami a odhalení citlivých informací na zamčeném telefonu. Výsledek proto zobrazit jen v aplikaci. Shoda počtů sama nepotvrzuje shodu obsahu.
 
@@ -164,3 +164,9 @@ Kritéria přijetí:
 - Porovnat dvě různé verze Preview se stejným podpisem na zkušebním telefonu.
 - Rozlišit prázdný deník, nečitelná data, chybějící výchozí stav a odebrané oprávnění.
 - Žádné automatické mazání, opravy ani přenos souhrnu mimo telefon. Výsledek lze zavřít.
+
+### N19 – Soukromí v přepínači aplikací (15. 12. 2026)
+
+**Návrh k posouzení, P2, odhad 1–2 dny včetně testů.** Uživatel si může zvolit neutrální náhled Parmic v seznamu posledních aplikací. Při ukazování telefonu tak neodhalí například hmotnost nebo náhled rozpisu. Návrh nezahrnuje změnu widgetu.
+
+Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit přepnutí z obrazovky vážení, fotografie a trenéra, návrat bez ztráty rozepsaného záznamu a zachování možnosti pořídit běžný snímek obrazovky. Na zařízeních bez podpory neslibovat skrytí. Zatím bez implementace.
