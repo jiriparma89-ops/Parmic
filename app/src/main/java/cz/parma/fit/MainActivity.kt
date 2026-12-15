@@ -277,12 +277,12 @@ class MainActivity : ComponentActivity() {
         photoLabel=label("Bez fotografie")
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Uložit jídlo na dnešek") { saveFood() }
-        button("Recepty a plán tří večeří") {
-            showDinnerPlanner { batch ->
+        button("Recepty a jídelníček na 1–7 dní") {
+            showDinnerPlanner { slot, batch ->
                 if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                     toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
                 } else {
-                    meal.setSelection(3)
+                    meal.setSelection(slot.diaryIndex)
                     food.setText(batch.dish.label + " (1 porce, odhad)")
                     calories.setText(batch.kcal.toString())
                     protein.setText(batch.protein.toString())
