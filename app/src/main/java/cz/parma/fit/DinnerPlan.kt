@@ -10,7 +10,9 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     TOMATO("Rajčata", 18, 0.9, 3.9, 0.2),
     POTATO("Vařené brambory", 87, 1.9, 20.1, 0.1),
     CUCUMBER("Okurka", 15, 0.7, 3.6, 0.1),
-    YOGURT("Bílý plnotučný jogurt (mléko)", 61, 3.5, 4.7, 3.3)
+    YOGURT("Bílý plnotučný jogurt (mléko)", 61, 3.5, 4.7, 3.3),
+    OATS("Ovesné vločky (oves)", 379, 13.2, 67.7, 6.5),
+    BANANA("Banán bez slupky", 89, 1.1, 22.8, 0.3)
 }
 
 internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
@@ -21,7 +23,11 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
             PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 80)),
     POTATOES("Brambory s okurkovým dipem", "Nastrouhej okurku a vmíchej do jogurtu. Podávej s bramborami a cizrnou.",
         mapOf(PantryItem.POTATO to 200, PantryItem.CUCUMBER to 100,
-            PantryItem.YOGURT to 100, PantryItem.CHICKPEAS to 100))
+            PantryItem.YOGURT to 100, PantryItem.CHICKPEAS to 100)),
+    OAT_BOWL("Vločky s jogurtem a banánem", "Vločky vmíchej do jogurtu, nech v chladu změknout a přidej plátky banánu.",
+        mapOf(PantryItem.OATS to 70, PantryItem.YOGURT to 180, PantryItem.BANANA to 100)),
+    FRUIT_YOGURT("Banánová rýže", "Uvařenou rýži nech krátce zchladnout a hned promíchej s rozmačkaným banánem a jogurtem.",
+        mapOf(PantryItem.RICE to 180, PantryItem.BANANA to 120, PantryItem.YOGURT to 150))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -56,5 +62,5 @@ internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
         plan.sumOf { (it.perPlate[item] ?: 0) * it.portions } - (stock[item] ?: 0)
     }.filterValues { it > 0 }
 
-internal fun suggestDinners(stock: Map<PantryItem,Int>) = Dinner.entries.map { DinnerBatch(it) }
+internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }
