@@ -2,6 +2,8 @@ package cz.parma.fit
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 internal data class CoachSleep(val upperMinutes: Long, val source: String)
@@ -10,7 +12,7 @@ internal data class CoachSleep(val upperMinutes: Long, val source: String)
 // Use one main session to avoid adding overlapping sources or treating a nap as a full night.
 internal fun mainSleep(records: List<SleepEntry>, now: Instant, zone: ZoneId): CoachSleep? {
     val day = now.atZone(zone).toLocalDate()
-    return records.filter { it.start < it.end && it.end <= now && it.end.atZone(zone).toLocalDate() == day }
+    return records.filter { it.usable && it.end <= now && it.end.atZone(zone).toLocalDate() == day }
         .maxWithOrNull(compareBy<SleepEntry> { Duration.between(it.start, it.end) }.thenBy { it.modified })
         ?.let {
             val upper = Duration.between(it.start, it.end) - it.awake
@@ -30,8 +32,15 @@ internal data class CoachRecovery(
     val tired: Boolean = false,
     val target: IntRange? = null,
     val mode: CoachMode = CoachMode.AUTO,
-    val shorter: Boolean = false
+    val shorter: Boolean = false,
+    val bedtime: LocalDateTime? = null
 )
+
+// One occurrence, never an inferred recurring schedule.
+internal fun nextBedtime(now: LocalDateTime, time: LocalTime): LocalDateTime {
+    val selected = now.toLocalDate().atTime(time)
+    return if (selected.isBefore(now.withSecond(0).withNano(0))) selected.plusDays(1) else selected
+}
 
 internal fun coachRange(low: String, high: String): IntRange? {
     if (low.isBlank() || !validWorkoutHr(low, high)) return null

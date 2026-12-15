@@ -1,11 +1,15 @@
 package cz.parma.fit
 
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.SharedPreferences
 import android.text.InputType
 import android.widget.*
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
     CoachRecovery(
@@ -13,7 +17,8 @@ internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
         getString("coachFatigueDay", null) == day.toString(),
         coachRange(getString("coachLow", "").orEmpty(), getString("coachHigh", "").orEmpty()),
         CoachMode.entries.find { getString("coachMode", null) == "$day:${it.name}" } ?: CoachMode.AUTO,
-        getString("coachShortDay", null) == day.toString()
+        getString("coachShortDay", null) == day.toString(),
+        getString("coachBedtime", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
     )
 
 internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit) {
@@ -44,6 +49,29 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
     content.addView(TextView(this).apply {
         text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro lehkou chůzi můžeš zadat své ověřené rozmezí tepu i na další dny. Pokud ho neznáš, nech obě pole prázdná. Tep se nesleduje živě."
     })
+    var bedtime = current.bedtime?.takeIf { it >= LocalDateTime.now().minusHours(1) }
+    val format = DateTimeFormatter.ofPattern("d. M. HH:mm")
+    val sleep = Button(this)
+    val clear = Button(this).apply { text = "Zrušit čas spánku" }
+    fun displayBedtime() {
+        sleep.text = bedtime?.let { "Plánovaný spánek • ${it.format(format)}" }
+            ?: "Kdy půjdu spát? (volitelné)"
+        clear.visibility = if (bedtime == null) android.view.View.GONE else android.view.View.VISIBLE
+    }
+    sleep.setOnClickListener {
+        val initial = bedtime?.toLocalTime() ?: LocalTime.now()
+        TimePickerDialog(this, { _, h, m ->
+            bedtime = nextBedtime(LocalDateTime.now(), LocalTime.of(h, m))
+            displayBedtime()
+        }, initial.hour, initial.minute, true).show()
+    }
+    clear.setOnClickListener { bedtime = null; displayBedtime() }
+    content.addView(sleep)
+    content.addView(clear)
+    content.addView(TextView(this).apply {
+        text = "Čas platí jednorázově. Dřívější hodina znamená zítra. Do 90 minut před spaním plán zkrátím, posledních 30 minut doporučím klid."
+    })
+    displayBedtime()
     fun bpm(title: String, value: Int?) = EditText(this).apply {
         hint = title
         inputType = InputType.TYPE_CLASS_NUMBER
@@ -66,6 +94,7 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
             Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
         } else {
             prefs.edit()
+                .putString("coachBedtime", bedtime?.toString())
                 .putString("coachMode", "$day:${CoachMode.entries[mode.selectedItemPosition].name}")
                 .putString("coachShortDay", if (shorter.isChecked) day.toString() else null)
                 .putString("coachPainDay", if (pain.isChecked) day.toString() else null)

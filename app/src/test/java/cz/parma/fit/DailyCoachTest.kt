@@ -25,10 +25,10 @@ class DailyCoachTest {
         assertEquals(advice("V", "N"), advice("V", "N2"))
     }
 
-    @Test fun nightAndLateHourFavorRest() {
+    @Test fun nightShiftFavorsRestButFreeEveningRemainsAvailable() {
         assertTrue(advice("N").startsWith("Regenerační"))
         assertTrue(advice("D", "N", manual=true).contains("Po noční"))
-        assertTrue(advice(now=LocalTime.of(20,0)).startsWith("Regenerační"))
+        assertTrue(advice(now=LocalTime.of(20,0)).contains("Pás"))
     }
 
     @Test fun activityMeansRestAndMissingInputsGiveLightPlan() {

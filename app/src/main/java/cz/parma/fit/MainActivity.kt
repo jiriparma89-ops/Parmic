@@ -324,8 +324,21 @@ class MainActivity : ComponentActivity() {
         refreshPeriod()
     }
 
+    private val refreshClock = object : Runnable {
+        override fun run() {
+            if (coachDay != LocalDate.now()) refreshToday() else renderCoach()
+            screen.postDelayed(this, 60_000L)
+        }
+    }
+
+    override fun onPause() {
+        screen.removeCallbacks(refreshClock)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        screen.postDelayed(refreshClock, 60_000L)
         widgetConsent.isChecked = DailyWidget.enabled(this)
         DailyWidget.refresh(this)
         if (::history.isInitialized) renderHistory()
@@ -447,11 +460,13 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var todayCard: TodayCard
     private var coachActivity: Pair<LocalDate, CoachActivity>? = null
+    private var coachDay = LocalDate.now()
     private var coachRead: Job? = null
 
     private fun refreshToday() {
         coachRead?.cancel()
         val day = LocalDate.now()
+        coachDay = day
         renderCoach()
         coachRead = lifecycleScope.launch {
             val result = try {
@@ -479,7 +494,7 @@ class MainActivity : ComponentActivity() {
         val plan = dailyAdvice(
             LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
-            skipped, manual != null, prefs.coachRecovery(today), manual
+            skipped, manual != null, prefs.coachRecovery(today), manual, today
         )
         todayCard.show(today, plan, skipped)
     }

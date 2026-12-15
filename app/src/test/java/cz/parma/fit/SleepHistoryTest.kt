@@ -55,4 +55,18 @@ class SleepHistoryTest {
         assertTrue(sleepHistory(listOf(SleepEntry(start,end,"phone",end)), date,date,zone,end)
             .contains("29.3. 7:00"))
     }
+
+    @Test fun missingOrBrokenSleepNeverAppearsAsZeroOnCardOrChart() {
+        val fragment = entry(0,1).copy(end=midnight.plusSeconds(45))
+        val impossible = entry(2,3).copy(awake=java.time.Duration.ofHours(2))
+        val now = midnight.plusSeconds(18*3600)
+        for (records in listOf(emptyList(), listOf(fragment, impossible), listOf(entry(-24,-18)))) {
+            val history = sleepHistory(records,day,day,zone,now)
+            assertTrue(history.contains("bez údajů"))
+            assertFalse(history.contains("0 h 0 min"))
+            assertFalse(history.contains("14.12. 0:00"))
+            assertNull(mainSleep(records,now,zone))
+        }
+        assertEquals(420L, sessionMinutes(listOf(entry(-1,6),fragment,impossible)))
+    }
 }
