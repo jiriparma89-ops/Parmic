@@ -30,13 +30,17 @@ private fun Context.previousCounts(): HistoryCheck? {
     if (!prefs.contains("version")) return null
     fun count(key: String) = prefs.getInt(key,-1).also { require(it >= 0) }
     return HistoryCheck(prefs.getLong("version",0L),count("foods"),count("shifts"),
-        count("plans"),count("weights"),prefs.getStringSet("permissions",null)?.toSet())
+        count("plans"),count("weights"),prefs.getStringSet("permissions",null)?.toSet(),
+        listOf("foods","shifts","plans","weights").mapNotNull { key ->
+            prefs.getString("sha256.$key", null)?.let { key to it }
+        }.toMap())
 }
 
 // Only reached on an explicit tap. No access to editors for diary or health stores.
 private fun Context.saveCheck(check: HistoryCheck): Boolean {
     require(check.readable)
     return getSharedPreferences(CHECKS, Context.MODE_PRIVATE).edit()
+        .apply { check.fingerprints.forEach { (key, value) -> putString("sha256.$key", value) } }
         .putLong("version",check.version)
         .putInt("foods",requireNotNull(check.meals))
         .putInt("shifts",requireNotNull(check.shifts))
@@ -56,7 +60,7 @@ internal fun ComponentActivity.historyDialog(automatic: Boolean = false, install
             if (before.isFailure) appendLine("Uložený souhrn nelze přečíst.")
             append(now.report(before.getOrNull()))
             if (!automatic && now.readable && before.isSuccess) {
-                append("\n\nPřed aktualizací můžeš uložit aktuální počty a seznam oprávnění pouze do telefonu. Nový souhrn nahradí předchozí. Není to záloha.")
+                append("\n\nPřed aktualizací můžeš uložit počty, otisky dat a seznam oprávnění pouze do telefonu. Nový souhrn nahradí předchozí. Není to záloha.")
             }
         }
         val builder = AlertDialog.Builder(this@historyDialog)

@@ -14,7 +14,7 @@ class HistoryCheckTest {
         val records = diary.toMutableMap()
         val values = weights.toMutableMap()
         val after = historyCheck(9,records,values,old.permissions)
-        assertEquals(HistoryCheck(9,1,1,1,1,old.permissions),after)
+        assertEquals(old.copy(version=9),after)
         val report = after.report(old)
         assertTrue(report.contains("stejný počet"))
         assertFalse(report.contains("85.4"))
@@ -57,5 +57,19 @@ class HistoryCheckTest {
         assertTrue(changed.contains("READ_SLEEP"))
         assertFalse(changed.contains("READ_STEPS"))
         assertTrue(old.copy(permissions=null).report(old).contains("nelze načíst"))
+    }
+
+    @Test fun sameCountsDoNotHideReplacements() {
+        val changed = diary.mapValues { it.value.replace("test","other").replace("SD","D") }
+        val now = historyCheck(11, changed, mapOf(date to "85.5"), old.permissions)
+        assertEquals(4, now.report(old).lines().count { "změna uložených dat" in it })
+        assertEquals(4, now.report(now).lines().count { "shodný obsah" in it })
+        assertFalse(now.report(old).contains("85.5"))
+    }
+
+    @Test fun countsFromOlderPreviewCannotConfirmContent() {
+        val report = old.report(old.copy(fingerprints = emptyMap()))
+        assertEquals(4, report.lines().count { "obsah nelze porovnat" in it })
+        assertFalse("shodný obsah" in report)
     }
 }
