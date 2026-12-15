@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var workoutMaxHr: EditText
     private lateinit var goalSummary: TextView
     private lateinit var history: TextView
+    private lateinit var portionWeight: EditText
     private lateinit var photoLabel: TextView
     private lateinit var food: EditText
     private lateinit var calories: EditText
@@ -105,7 +106,9 @@ class MainActivity : ComponentActivity() {
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
             photoUri=uri.toString()
-            photoLabel.text="Fotografie vybrána"
+            photoLabel.text="Fotografie vybrána • potvrď hmotnost celé porce v gramech"
+            portionWeight.text.clear()
+            portionWeight.visibility=View.VISIBLE
         }
     }
 
@@ -275,14 +278,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         photoLabel=label("Bez fotografie")
+        portionWeight=field("Hmotnost celé porce (g)",true).apply { visibility=View.GONE }
         button("Vybrat fotografii jídla") { photoLauncher.launch(arrayOf("image/*")) }
         button("Rozpoznat suroviny na fotce v telefonu") {
             val source = photoUri
             if (source.isBlank()) toast("Nejdřív vyber fotografii jídla nebo obalu.")
             else reviewFoodPhoto(Uri.parse(source)) { portion ->
-                if (source != photoUri || food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank()) {
+                if (source != photoUri || portionWeight.text.isNotBlank() || food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank()) {
                     toast("Fotografie nebo rozpracované jídlo se změnilo. Nic jsem nepřepsal.")
                 } else {
+                    portionWeight.setText(portion.amounts.values.sum().toString())
                     food.setText(portion.description)
                     calories.setText(portion.kcal.toString())
                     protein.setText(portion.protein.toString())
@@ -858,7 +863,7 @@ class MainActivity : ComponentActivity() {
             "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
     }
 
-    private fun saveFood() {
+    private fun saveFood(confirmed: PhotoMeal? = null) {
         val name=food.text.toString().trim()
         val kcal=mealNumber(calories.text.toString())
         val grams=mealNumber(protein.text.toString())
@@ -869,6 +874,23 @@ class MainActivity : ComponentActivity() {
         if (name.isBlank() || kcal==null) {
             toast("Doplň název jídla a kalorie"); return
         }
+        if (photoUri.isNotEmpty()) {
+            val weight=photoGrams(portionWeight.text.toString())
+            if (weight==null) {
+                portionWeight.error="Zadej kladnou hmotnost v g (nejvýše 5 číslic a 3 desetinná místa)."
+                portionWeight.requestFocus()
+                return
+            }
+            val draft=PhotoMeal(photoUri,name,meal.selectedItem.toString(),kcal,grams,weight)
+            if (confirmed != draft) {
+                AlertDialog.Builder(this).setTitle("Potvrď jídlo a hmotnost")
+                    .setMessage(draft.summary())
+                    .setNegativeButton("Upravit", null)
+                    .setPositiveButton("Potvrdit a uložit") { _, _ -> saveFood(draft) }
+                    .show()
+                return
+            }
+        } else if (confirmed != null) return
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             toast("Deník nelze načíst. Původní data zůstala zachována.")
@@ -882,10 +904,13 @@ class MainActivity : ComponentActivity() {
             put("protein", grams ?: 0.0) // Legacy readers require a numeric field.
             if (grams == null) put("proteinMissing", true)
             put("photo",photoUri)
+            confirmed?.let { put("portionGrams",it.portionGrams) }
         })
         prefs.edit().putString("foods",arr.toString()).apply()
         food.text.clear();calories.text.clear();protein.text.clear()
         photoUri="";photoLabel.text="Bez fotografie"
+        portionWeight.text.clear()
+        portionWeight.visibility=View.GONE
         renderHistory()
         toast("Jídlo uloženo")
     }
@@ -920,7 +945,8 @@ class MainActivity : ComponentActivity() {
             intake.add(energy)
             proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
             items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
-                x.optString("name")+" • "+(energy?.roundToInt() ?: "–")+" kcal"+
+                x.optString("name")+(if (x.has("portionGrams")) " • "+x.optString("portionGrams")+" g" else "")+
+                " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
