@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 // Only the running session owns this snapshot. Neither a refresh nor midnight rebuilds it.
+@ConsistentCopyVisibility
 internal data class GuidedSession private constructor(
     val plan: GuidedPlan,
     val day: LocalDate,
