@@ -24,23 +24,34 @@ private suspend fun <T> coachSource(read: suspend () -> T): T? = try {
     null
 }
 
+private fun List<WorkoutSession>.todaySessions(midnight: Instant, now: Instant) =
+    filter { it.start < it.end && it.end > midnight && it.start < now }
+        .distinct().sortedWith(compareBy<WorkoutSession> { it.end }.thenBy { it.start }
+            .thenBy { it.source }.thenBy { it.type })
+
 internal fun coachSnapshot(
     now: Instant, zone: ZoneId, sleep: CoachSleep?, sessions: List<WorkoutSession>?,
     samples: List<Pair<String, WorkoutPulse>>
 ): CoachActivity? {
     if (sessions == null && sleep == null) return null
     val midnight = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
-    val today = sessions.orEmpty().filter { it.start < it.end && it.end > midnight && it.start < now }
-    val last = today.maxByOrNull { it.end }
-    val pulse = if (last == null || last.source.isBlank()) emptyList() else samples.mapNotNull { (origin, sample) ->
-        sample.takeIf { origin == last.source && it.time >= last.start && it.time < last.end && it.time <= now }
-    }.distinct()
+    val today = sessions.orEmpty().todaySessions(midnight, now)
+    val byOrigin = samples.asSequence()
+        .filter { (origin, sample) -> origin.isNotBlank() && sample.time <= now && sample.bpm in 1L..300L }
+        .distinct().sortedBy { it.second.time }.groupBy({ it.first }, { it.second })
+    val records = today.map { session ->
+        val pulse = byOrigin[session.source].orEmpty().filter {
+            it.time >= session.start && it.time < session.end
+        }
+        CoachRecord(session, pulse, session.start >= midnight && session.end <= now)
+    }
+    val last = records.lastOrNull()?.session
     return CoachActivity(
-        now.atZone(zone).toLocalTime(), last != null, sleep, pulse,
+        now.atZone(zone).toLocalTime(), last != null, sleep, records.lastOrNull()?.pulse.orEmpty(),
         last?.let { "${it.label} • ${it.source.ifBlank { "neznámý zdroj" }}" },
         last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
-        last?.takeIf { today.size == 1 && it.start >= midnight && it.end <= now }?.minutes,
-        activityKnown = sessions != null
+        records.singleOrNull()?.takeIf { it.completed }?.session?.minutes,
+        activityKnown = sessions != null, records = records
     )
 }
 
@@ -69,9 +80,10 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
             } to page.pageToken
         }
     } else null
-    val last = sessions?.filter { it.start < it.end && it.end > midnight && it.start < now }?.maxByOrNull { it.end }
-    val samples = if (last != null && HealthPermission.getReadPermission(HeartRateRecord::class) in granted) coachSource {
-        val interval = TimeRangeFilter.between(last.start, minOf(last.end, now))
+    // One paged request for the entire exercise window, never one query per activity.
+    val today = sessions.orEmpty().todaySessions(midnight, now)
+    val samples = if (today.isNotEmpty() && HealthPermission.getReadPermission(HeartRateRecord::class) in granted) coachSource {
+        val interval = TimeRangeFilter.between(today.minOf { it.start }, minOf(today.last().end, now))
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, interval, pageToken = token))
             currentCoroutineContext().ensureActive()

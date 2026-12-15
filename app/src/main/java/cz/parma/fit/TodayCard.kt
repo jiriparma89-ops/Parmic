@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.time.LocalDate
 import java.util.Locale
 
@@ -60,16 +61,50 @@ internal class TodayCard(
     private val discard = action("Ukončit bez potvrzení") { finish(discarded = true) }
     private val details = line(16)
     private val note = line(14, Color.rgb(199,212,222))
+    private var review: CoachResult? = null
+    private val pairButton = action("Ověřit aktivitu") { reviewActivity() }
+
+    fun decision(key: String) = storage.getString(key, null)
+
+    private fun reviewActivity() {
+        val result = review ?: return
+        val day = shownDay
+        val options = result.options
+        val labels = options.map { it.label } + "Nezapočítat žádnou"
+        AlertDialog.Builder(context).setTitle("Která aktivita nahradila trénink?")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val latest = review
+                if (day != LocalDate.now() || active != null || latest?.decisionKey != result.decisionKey ||
+                    latest.options != options) {
+                    Toast.makeText(context, "Údaje se změnily. Zkontroluj je znovu.", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                val choice = options.getOrNull(index)?.key ?: options.declineKey()
+                storage.edit().putString(result.decisionKey, choice).apply()
+                refresh()
+            }.setNegativeButton("Zrušit", null).show()
+    }
+
     private val editButton = action("Upravit") { edit() }
     private val restButton = action("Dnes odpočívat") { skip() }
 
-    fun show(day: LocalDate, plan: GuidedPlan, skipped: Boolean) {
+    fun show(day: LocalDate, result: CoachResult, skipped: Boolean) {
+        val seen = storage.getString("observedDay", null) == day.toString()
+        if (!seen && result.importText.isNotEmpty() && active == null)
+            storage.edit().putString("observedDay", day.toString()).apply()
+        val plan = if (seen && result.importText.isEmpty() && result.plan.steps.isNotEmpty())
+            GuidedPlan("Ověř dnešní zátěž", emptyList(),
+                "Dříve načtená aktivita teď chybí. Obnov Health Connect, aby se trénink neopakoval.")
+        else result.plan
         shown = plan
         shownDay = day
         val session = active
         val unreadable = session == null && storage.contains("running")
         val done = storage.getString("done", null) == day.toString()
         val idle = session == null && !unreadable && !done
+        review = result.takeIf { session == null && !unreadable && it.options.isNotEmpty() }
+        pairButton.visibility = if (review != null) VISIBLE else GONE
+        pairButton.text = if (result.credit > 0) "Upravit započtení" else "Ověřit aktivitu"
         val visiblePlan = session?.plan ?: plan
         title.text = when {
             session != null -> "Rozjetý trénink • " + visiblePlan.title.substringAfter(" • ")
@@ -79,7 +114,11 @@ internal class TodayCard(
         }
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
-        note.text = if (idle || session != null) visiblePlan.note else ""
+        note.text = when {
+            idle || session != null -> visiblePlan.note
+            done -> result.importText
+            else -> ""
+        }
         clock.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
         primary.text = "Začít"

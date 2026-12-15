@@ -11,7 +11,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val latestLabel: String? = null,
     val walking: Boolean = false,
     val singleCompletedMinutes: Long? = null,
-    val activityKnown: Boolean = true
+    val activityKnown: Boolean = true,
+    val records: List<CoachRecord> = emptyList()
 )
 
 internal fun dailyAdvice(
@@ -24,7 +25,7 @@ internal fun dailyAdvice(
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
         "Health Connect v ${it.readAt.format(clock)} • " +
-            if (it.hasActivity) "aktivita zaznamenána" else "zatím bez záznamu"
+            if (it.hasActivity || it.records.isNotEmpty()) "aktivita zaznamenána" else "zatím bez záznamu"
     } ?: "Dnešní aktivity nejsou ověřené."
     val sleep = activity?.sleep
     val sleepText = sleep?.let {
@@ -92,12 +93,7 @@ internal fun dailyAdvice(
         now > earliest -> "teď"
         else -> earliest.format(clock)
     }
-    val mode = when {
-        chosen -> recovery.mode
-        todayShift == "R" -> CoachMode.STRENGTH
-        shift == "SD" -> CoachMode.BIKE
-        else -> CoachMode.WALK
-    }
+    val mode = trainingMode(todayShift, recovery)
     val reduce = when {
         untilSleep != null && untilSleep <= 90 -> "před spaním"
         earliest == null || activity?.activityKnown != true || sleep == null || previous.isBlank() -> "kvůli chybějícím údajům"
@@ -125,4 +121,18 @@ internal fun dailyAdvice(
         guidedSteps(mode, mainMinutes, pace),
         "${reminder}$reason • $goalText$adjustment. $sleepPlan\n$source$feedback\n$sleepText\n" +
             "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.")
+}
+
+// Build the same proposal the user would see before importing workouts, keeping
+// sleep, pain, shifts and fatigue intact. Only the matching layer applies this load.
+internal fun coachForToday(
+    day: LocalDate, now: LocalTime, zone: java.time.ZoneId, shift: String, previous: String,
+    goal: GoalKind?, activity: CoachActivity?, skipped: Boolean, recovery: CoachRecovery,
+    manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>, decision: (String) -> String?
+): CoachResult {
+    val baseline = if (activity?.records.isNullOrEmpty()) activity
+        else activity?.copy(hasActivity = false, latestLabel = null)
+    val proposed = dailyAdvice(now, shift, previous, goal, baseline, skipped,
+        manual != null, recovery, manual, day)
+    return reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)
 }
