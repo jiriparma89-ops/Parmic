@@ -8,7 +8,7 @@ class CoachRecoveryTest {
     private val now = Instant.parse("2026-12-15T10:00:00Z")
     private val morning = LocalTime.of(10, 0)
     private fun advice(state: CoachRecovery, activity: CoachActivity = CoachActivity(morning, false)) =
-        dailyAdvice(morning, "V", "R", GoalKind.FITNESS, activity, false, false, state)
+        dailyAdvice(morning, "V", "R", GoalKind.FITNESS, activity, false, false, state).summary
 
     @Test fun onlyMainSleepEndingTodayDiscountsAwakeIntervals() {
         val record = SleepEntry(now.minusSeconds(36000), now.minusSeconds(10800), "watch", now,
