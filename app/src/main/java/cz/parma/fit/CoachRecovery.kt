@@ -18,10 +18,19 @@ internal fun mainSleep(records: List<SleepEntry>, now: Instant, zone: ZoneId): C
         }
 }
 
+internal enum class CoachMode(val title: String, val movement: String) {
+    AUTO("Automaticky", ""),
+    WALK("Pás • chůze po rovině", "na pásu bez sklonu"),
+    BIKE("Kolo • spinning", "vsedě s minimálním odporem, pouze bez bolesti"),
+    STRENGTH("Posilování vsedě", "vsedě střídavě stáhni lopatky a povol, s pauzami")
+}
+
 internal data class CoachRecovery(
     val pain: Boolean = false,
     val tired: Boolean = false,
-    val target: IntRange? = null
+    val target: IntRange? = null,
+    val mode: CoachMode = CoachMode.AUTO,
+    val shorter: Boolean = false
 )
 
 internal fun coachRange(low: String, high: String): IntRange? {

@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
-        button("Únava, bolest a vlastní tep pro chůzi") { editRecovery(shiftPreferences()) { renderCoach() } }
+        button("Upravit dnešní trénink, koleno a tep") { editRecovery(shiftPreferences()) { renderCoach() } }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -460,12 +460,14 @@ class MainActivity : ComponentActivity() {
         val skipped = prefs.getString("coachSkipDay", null) == today.toString()
         val manual = runCatching {
             val plans = JSONArray(prefs.getString("workouts", "[]"))
-            (0 until plans.length()).any { plans.optJSONObject(it)?.optString("day") == today.toString() }
-        }.getOrDefault(false)
+            (plans.length() - 1 downTo 0).firstNotNullOfOrNull { index ->
+                plans.optJSONObject(index)?.takeIf { it.optString("day") == today.toString() }
+            }?.let { "${it.getString("kind")} • ${it.getInt("minutes")} min" }
+        }.getOrElse { "plán nelze načíst, zkontroluj deník" }
         coachText.text = dailyAdvice(
             LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
-            skipped, manual, prefs.coachRecovery(today)
+            skipped, manual != null, prefs.coachRecovery(today), manual
         )
         coachToggle.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
     }
@@ -1303,8 +1305,8 @@ class MainActivity : ComponentActivity() {
                 val midnight = today.atStartOfDay(zone).toInstant()
                 if (start <= midnight && end == now &&
                     HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-                    val recent = exercises.filter { it.endTime > midnight && it.startTime < now }
-                        .maxByOrNull { it.endTime }
+                    val todaySessions = exercises.filter { it.endTime > midnight && it.startTime < now }
+                    val recent = todaySessions.maxByOrNull { it.endTime }
                     val last = recent?.let {
                         WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
                     }
@@ -1315,7 +1317,8 @@ class MainActivity : ComponentActivity() {
                         .map { WorkoutPulse(it.time, it.beatsPerMinute) }
                     coachActivity = today to CoachActivity(now.atZone(zone).toLocalTime(),
                         recent != null, coachSleep, samples, last?.let { "${it.label} • ${it.source}" },
-                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING)
+                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+                        last?.takeIf { todaySessions.size == 1 && it.start >= midnight && it.end <= now }?.minutes)
                     renderCoach()
                 }
                 summary.text=parts.joinToString("\n")
