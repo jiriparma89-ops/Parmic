@@ -1134,16 +1134,27 @@ class MainActivity : ComponentActivity() {
                     parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
                 } else parts.add("Aktivní výdej: chybí oprávnění")
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
-                    val sleep=healthPages { token ->
-                        val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
-                        ensureActive()
-                        page.records to page.pageToken
+                    val first = periodStart()
+                    val last = minOf(now.atZone(zone).toLocalDate(), periodEnd().minusDays(1))
+                    // Include the night preceding the earliest wake day.
+                    val from = minOf(first, last.minusDays(6)).minusDays(1).atStartOfDay(zone).toInstant()
+                    val sleepRange = TimeRangeFilter.between(from, end)
+                    try {
+                        val sleep = healthPages { token ->
+                            val page = client.readRecords(ReadRecordsRequest(
+                                SleepSessionRecord::class, sleepRange, pageToken = token))
+                            ensureActive()
+                            page.records.map { it.asSleepEntry() } to page.pageToken
+                        }
+                        parts.add(sleepHistory(sleep, first, last, zone, now))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: SecurityException) {
+                        parts.add("Spánek: zkontroluj oprávnění k historii.")
+                    } catch (_: Exception) {
+                        parts.add("Spánek: historii se nepodařilo načíst.")
                     }
-                    val minutes=sleep.sumOf {
-                        val s=maxOf(start,it.startTime);val e=minOf(end,it.endTime)
-                        if(e>s) Duration.between(s,e).toMinutes() else 0L
-                    }
-                    parts.add(sleepLabel(minutes.takeIf { sleep.isNotEmpty() }))
+                    ensureActive()
                 } else parts.add("Spánek: chybí oprávnění")
                 val exercises=if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
                     healthPages { token ->
