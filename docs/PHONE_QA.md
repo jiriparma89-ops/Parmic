@@ -28,7 +28,7 @@ Při ztrátě dat, rozdílu podpisů, nevysvětleném přepsání historie nebo 
 | S2 | Zopakujte import s dvojím číslem 12, poté s prohozenými 12 a 13 a nakonec bez čísla 6. | Nejednoznačná hlavička nevede k tichému posunu směn. Chybějící den se automaticky nedoplní. Po opětovném otevření sedí měsíc i data. |
 | H1 | Připravte spánek od 22 h do 6 h a druhou relaci od 10 h do 12 h v den probuzení. Vložte kopii první relace z dalšího zdroje. | Na dni probuzení je 10 hodin zaznamenaných intervalů včetně bdění. Předchozí večer se nezapočte podruhé. Zdroj posledního záznamu odpovídá druhé relaci. |
 | H2 | Otevřete den se skutečnými fázemi, např. 40 minut REM, pak den bez fází. Porovnejte sedm dní včetně chybějícího dne. | Uvedené fáze odpovídají zdroji. Chybějící fáze se nedopočítávají. Den bez záznamu se odlišuje od nuly. Změna záznamu se nevydává za čas synchronizace hodinek. |
-| T1 | Dopoledne nastavte včera V, dnes postupně R, SD, D, V, N. Povolte čtení aktivit a použijte den bez aktivity či plánu. Pak nastavte včera N a dnes V. | R dovolí lehký pohyb nejdřív v 19 h, SD v 15 h, D a V v 10 h. Před noční a po ní má přednost odpočinek. Doporučení obsahuje důvod. |
+| T1 | Před 10 h bez únavy, bolesti nebo krátkého záznamu spánku nastavte včera V, dnes postupně R, SD, D, V, N. Povolte čtení aktivit a použijte den bez aktivity či plánu. Pak nastavte včera N a dnes V. | R dovolí lehký pohyb nejdřív v 19 h, SD v 15 h, D a V v 10 h. Před noční a po ní má přednost odpočinek. Doporučení obsahuje důvod. |
 | T2 | Uložte vlastní plán. Zvolte „Dnes odpočívat“, obnovte aplikaci a vraťte doporučení. Zaznamenejte dnešní aktivitu, obnovte údaje a poté odeberte přístup k aktivitám. | Odmítnutí přežije restart bez smazání plánu. Po aktivitě se další zátěž nepřidá. Bez oprávnění je stav výslovně neověřený. Plán se nevydává za splněný trénink. |
 | T3 | Připravte dvě stejně možné aktivity pro jediný plán a vzorky tepu z jiného zdroje. Poté zopakujte s jedinou odpovídající aktivitou a tepem ze stejného zdroje. | Nejednoznačná shoda se nepotvrdí automaticky. Cizí tep se nepřipojí. U jediné shody ověřte délku a průměr jen ze vzorků během aktivity. |
 
@@ -45,7 +45,7 @@ Při ztrátě dat, rozdílu podpisů, nevysvětleném přepsání historie nebo 
 
 ## Třetí etapa
 
-Pro N18 použijte Preview 0.6.3 (9) a následně 0.6.4 (10). V první verzi před instalací nové klepněte na **Kontrola historie před a po aktualizaci → Uložit souhrn**. V druhé verzi porovnejte výsledek i původní záznamy. Při přechodu přímo z 0.6.2 žádný souhrn ještě neexistuje. Bez výchozího souhrnu nelze zachování dat automaticky vyhodnotit.
+Pro N18 použijte [Preview 0.6.3 (9)](https://github.com/jiriparma89-ops/Parmic/actions/runs/49439619390) a následně [0.6.4 (10)](https://github.com/jiriparma89-ops/Parmic/actions/runs/49439783419). V první verzi před instalací nové klepněte na **Kontrola historie před a po aktualizaci → Uložit souhrn**. V druhé verzi porovnejte výsledek i původní záznamy. Při přechodu přímo z 0.6.2 žádný souhrn ještě neexistuje. Bez výchozího souhrnu nelze zachování dat automaticky vyhodnotit.
 
 | ID | Postup | Očekávaný výsledek |
 |---|---|---|
@@ -53,7 +53,7 @@ Pro N18 použijte Preview 0.6.3 (9) a následně 0.6.4 (10). V první verzi pře
 | M2 | Upravte oběd sedmého dne a uložte. Zkraťte plán na jeden den, uložte a vraťte sedm dní. | Uložený sedmý den se neztratil. Nákup počítá všechny porce vybraných dnů, denní souhrn jen jednu porci každého jídla. |
 | V2 | Zadejte čtyři měření v každém ze čtyř týdnů. Ověřte rovnoměrný pohyb k cíli a poté změňte směr cíle. | U stabilního trendu v povoleném rozsahu je vidět interval týdnů. Při pohybu od cíle odhad chybí, měření zůstávají. |
 | G4 | Přepněte na měsíc, klepněte na den grafu, otočte telefon a stiskněte Dnes. | Otevře se správný den, volba přežije otočení, Dnes vrátí denní přehled. |
-| T3 | Nastavte vlastní rozmezí pro chůzi, zapněte únavu a pak bolest kolene. Porovnejte synchronizované vzorky se zdrojem. | Únava či bolest vede k odpočinku. Podíl vzorků v rozmezí není vydáván za dobu v zóně ani za živý tep. |
+| T4 | Nastavte vlastní rozmezí pro chůzi, zapněte únavu a pak bolest kolene. Porovnejte synchronizované vzorky se zdrojem. | Únava či bolest vede k odpočinku. Podíl vzorků v rozmezí není vydáván za dobu v zóně ani za živý tep. |
 
 ## Záznam jednoho pokusu
 
