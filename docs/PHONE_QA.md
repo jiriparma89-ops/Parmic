@@ -38,10 +38,22 @@ Při ztrátě dat, rozdílu podpisů, nevysvětleném přepsání historie nebo 
 |---|---|---|
 | E1 | Rozepsané jídlo ponechte v editoru. Spusťte skener, zrušte jej, poté načtěte EAN a zavřete dialog bez odeslání. Vyzkoušejte také ruční vstup 4006381333932. | Skener pouze vyplní kód. Před potvrzením nevznikne dotaz na Open Food Facts. Chybná kontrolní číslice se odmítne. Deník a rozepsané jídlo zůstanou beze změny. Síťovou část posuzujte podle testovacího protokolu požadavků. |
 | E2 | Ručně zadejte platný EAN z obalu. Odešlete jej nejprve offline a pak online. U výrobku s údaji na 100 g ověřte 150 g. | Po chybě lze pokračovat ručně. Výsledek uvádí zdroj a odpovídá 1,5násobku hodnot na 100 g po zaokrouhlení. Chybějící údaje či rozdíly proti etiketě zkontrolujte před uložením. Pouhé předvyplnění nezapíše jídlo. |
-| M1 | Při rozepsaném jídle nastavte 100 g vařené rýže v zásobách, jednu večeři s rýží po 150 g ve dvou porcích a zbývající dvě bez rýže. Poté změňte počet porcí na jednu. | Nákup rýže klesne z 200 g na 50 g. Zásoba zůstane 100 g. Rozepsané jídlo i deník jsou beze změny. |
+| M1 | Při rozepsaném jídle nastavte 100 g vařené rýže v zásobách, plán na tři dny, jednu večeři s rýží po 150 g ve dvou porcích a všechna ostatní jídla bez rýže. Poté změňte počet porcí na jednu. | Nákup rýže klesne z 200 g na 50 g. Zásoba zůstane 100 g. Rozepsané jídlo i deník jsou beze změny. |
 | V1 | Zadejte za tři různé dny minulého sedmidenního období 80 kg a za dva dny aktuálního 79,5 kg. Přidejte třetí den s 79,5 kg a opravte jej na 79,8 kg. | Nejprve chybějí data pro trend. Po opravě jsou průměry 80 a 79,6 kg. Oprava nezaloží duplicitní měření. |
 | W1 | Přidejte widget před souhlasem, povolte jej v aplikaci, načtěte dnešek a upravte směnu. Otevřete včerejšek a vraťte se na plochu. | Bez souhlasu se data nezobrazí. Po povolení je vidět dnešní datum, směna, počet kroků a čas čtení. Včerejší údaj nenahradí dnešní. |
 | W2 | Odeberte přístup ke krokům a vraťte se do aplikace. Na testovacím telefonu ověřte po obnovení také změnu místního dne a pásma. Vypněte zobrazení na ploše. | Po obnovení nezůstanou neplatné kroky označené za dnešní. Po vypnutí widget skryje kroky i směnu. |
+
+## Třetí etapa
+
+Pro N18 použijte Preview 0.6.3 (9) a následně 0.6.4 (10). V první verzi před instalací nové klepněte na **Kontrola historie před a po aktualizaci → Uložit souhrn**. V druhé verzi porovnejte výsledek i původní záznamy. Při přechodu přímo z 0.6.2 žádný souhrn ještě neexistuje. Bez výchozího souhrnu nelze zachování dat automaticky vyhodnotit.
+
+| ID | Postup | Očekávaný výsledek |
+|---|---|---|
+| F1 | Vyberte fotku obalu s textem „ovesné vločky“. Otevřete kontrolu surovin, zrušte ji a pak zkuste 50 g. | Rozpoznání v telefonu neodešle fotografii. Zobrazené shody ověřte, gramáž se neodhadne sama. Zrušení nic nezapíše. |
+| M2 | Upravte oběd sedmého dne a uložte. Zkraťte plán na jeden den, uložte a vraťte sedm dní. | Uložený sedmý den se neztratil. Nákup počítá všechny porce vybraných dnů, denní souhrn jen jednu porci každého jídla. |
+| V2 | Zadejte čtyři měření v každém ze čtyř týdnů. Ověřte rovnoměrný pohyb k cíli a poté změňte směr cíle. | U stabilního trendu v povoleném rozsahu je vidět interval týdnů. Při pohybu od cíle odhad chybí, měření zůstávají. |
+| G4 | Přepněte na měsíc, klepněte na den grafu, otočte telefon a stiskněte Dnes. | Otevře se správný den, volba přežije otočení, Dnes vrátí denní přehled. |
+| T3 | Nastavte vlastní rozmezí pro chůzi, zapněte únavu a pak bolest kolene. Porovnejte synchronizované vzorky se zdrojem. | Únava či bolest vede k odpočinku. Podíl vzorků v rozmezí není vydáván za dobu v zóně ani za živý tep. |
 
 ## Záznam jednoho pokusu
 

@@ -164,3 +164,9 @@ Kritéria přijetí:
 - Porovnat dvě různé verze Preview se stejným podpisem na zkušebním telefonu.
 - Rozlišit prázdný deník, nečitelná data, chybějící výchozí stav a odebrané oprávnění.
 - Žádné automatické mazání, opravy ani přenos souhrnu mimo telefon. Výsledek lze zavřít.
+
+### N19 – Soukromí v přepínači aplikací (15. 12. 2026)
+
+**Návrh k posouzení, P2, odhad 1–2 dny včetně testů.** Uživatel si může zvolit neutrální náhled Parmic v seznamu posledních aplikací. Při ukazování telefonu tak neodhalí například hmotnost nebo náhled rozpisu. Návrh nezahrnuje změnu widgetu.
+
+Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit přepnutí z obrazovky vážení, fotografie a trenéra, návrat bez ztráty rozepsaného záznamu a zachování možnosti pořídit běžný snímek obrazovky. Na zařízeních bez podpory neslibovat skrytí. Zatím bez implementace.
