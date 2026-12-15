@@ -47,6 +47,7 @@ android {
 }
 dependencies {
   testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20250107")
   implementation("androidx.activity:activity-ktx:1.10.1")
   implementation("androidx.core:core:1.16.0")
   implementation("androidx.health.connect:connect-client:1.1.0")
