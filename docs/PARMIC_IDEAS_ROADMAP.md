@@ -155,7 +155,7 @@ A – release/Preview P0; B – Garmin, tep, spánek a důvěryhodnost; C – p�
 
 ### N18 – Kontrola po aktualizaci (14. 12. 2026)
 
-**Návrh k posouzení, P1.** Před aktualizací uložit lokálně souhrn počtů jídel, směn, plánů a vážení. Po prvním spuštění nabídnout porovnání a stav dříve udělených oprávnění. Přínosem je včasné odhalení problému s načtením historie. Odhad 1–2 dny vývoje a testů.
+**Schváleno vlastníkem, P1. Ověření na telefonu čeká.** Kontrola je pouze pro čtení. Před aktualizací uložit lokálně souhrn počtů jídel, směn, plánů a vážení. Po prvním spuštění nabídnout porovnání a stav dříve udělených oprávnění. Přínosem je včasné odhalení problému s načtením historie. Odhad 1–2 dny vývoje a testů.
 
 Rizika zahrnují falešný poplach při změně dat mezi kontrolami a odhalení citlivých informací na zamčeném telefonu. Výsledek proto zobrazit jen v aplikaci. Shoda počtů sama nepotvrzuje shodu obsahu.
 
