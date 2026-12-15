@@ -32,4 +32,28 @@ class CoachHealthTest {
         val overnight = yesterday.copy(end = now.minusSeconds(3500))
         assertNull(coachSnapshot(now, zone, null, listOf(overnight, walk), samples)!!.singleCompletedMinutes)
     }
+
+    @Test fun repeatedImportKeepsEachSessionAndItsOwnPulseOnlyOnce() {
+        val bike = WorkoutSession(now.minusSeconds(1500), walk.start,
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING, "watch")
+        val early = WorkoutPulse(bike.start, 115)
+        val later = WorkoutPulse(walk.start, 95)
+        val samples = listOf("watch" to later, "watch" to early, "watch" to early,
+            "phone" to early.copy(bpm = 145), "watch" to early.copy(bpm = 0))
+        val data = coachSnapshot(now, zone, null, listOf(walk, bike, walk, bike), samples)!!
+        assertEquals(listOf(CoachRecord(bike, listOf(early), true),
+            CoachRecord(walk, listOf(later), true)), data.records)
+        assertEquals(data, coachSnapshot(now, zone, null, listOf(bike, walk), samples.reversed()))
+        assertEquals(listOf(later), data.latestPulse)
+        assertNull(data.singleCompletedMinutes)
+    }
+
+    @Test fun partialSessionsStayVisibleButCannotCompleteToday() {
+        val overnight = walk.copy(start = now.minusSeconds(4000))
+        val ongoing = walk.copy(end = now.plusSeconds(60))
+        val data = coachSnapshot(now, zone, null, listOf(overnight, ongoing), emptyList())!!
+        assertEquals(2, data.records.size)
+        assertTrue(data.records.none { it.completed })
+        assertTrue(data.records.all { it.pulse.isEmpty() })
+    }
 }
