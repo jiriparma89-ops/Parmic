@@ -123,6 +123,20 @@ class MainActivity : ComponentActivity() {
         scroll.addView(screen)
         setContentView(scroll)
         header("PARMA FIT")
+        coachText = label("").apply {
+            background = panel()
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        coachToggle = Button(this).apply {
+            setOnClickListener {
+                val prefs = shiftPreferences()
+                val day = LocalDate.now().toString()
+                val skip = prefs.getString("coachSkipDay", null) != day
+                prefs.edit().putString("coachSkipDay", if (skip) day else null).apply()
+                renderCoach()
+            }
+            screen.addView(this)
+        }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -171,7 +185,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(16),dp(12),dp(16),dp(12))
         }
         button("Upravit dnešní cíl") {
-            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory() }
+            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
         }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
@@ -348,7 +362,29 @@ class MainActivity : ComponentActivity() {
         } catch (_:Exception) { toast("Podklad nelze otevřít. Nahraj ho prosím znovu.") }
     }
 
+    private lateinit var coachText: TextView
+    private lateinit var coachToggle: Button
+    private var coachActivity: Pair<LocalDate, CoachActivity>? = null
+
+    private fun renderCoach() {
+        val today = LocalDate.now()
+        val prefs = shiftPreferences()
+        val shifts = getStoredShifts()
+        val skipped = prefs.getString("coachSkipDay", null) == today.toString()
+        val manual = runCatching {
+            val plans = JSONArray(prefs.getString("workouts", "[]"))
+            (0 until plans.length()).any { plans.optJSONObject(it)?.optString("day") == today.toString() }
+        }.getOrDefault(false)
+        coachText.text = dailyAdvice(
+            LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
+            DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
+            skipped, manual
+        )
+        coachToggle.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
+    }
+
     private fun renderShifts() {
+        renderCoach()
         if(!::shiftHistory.isInitialized || !::shiftCalendar.isInitialized) return
         val prefs=shiftPreferences()
         val json=getStoredShifts()
@@ -1021,6 +1057,8 @@ class MainActivity : ComponentActivity() {
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
+        coachActivity = null
+        renderCoach()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
         stepsGraph.visibility=View.GONE
         stepsHeading.text=stepHeading(null)
@@ -1124,6 +1162,14 @@ class MainActivity : ComponentActivity() {
                 } else null
                 ensureActive()
                 renderWorkouts(exercises,heartRates)
+                val today = now.atZone(zone).toLocalDate()
+                val midnight = today.atStartOfDay(zone).toInstant()
+                if (start <= midnight && end == now &&
+                    HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
+                    coachActivity = today to CoachActivity(now.atZone(zone).toLocalTime(),
+                        exercises.any { it.endTime > midnight && it.startTime < now })
+                    renderCoach()
+                }
                 summary.text=parts.joinToString("\n")
             } catch (e: CancellationException) {
                 throw e
