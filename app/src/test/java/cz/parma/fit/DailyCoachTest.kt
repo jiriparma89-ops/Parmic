@@ -7,9 +7,9 @@ import org.junit.Test
 class DailyCoachTest {
     private val morning = LocalTime.of(8, 0)
     private fun advice(shift: String = "V", previous: String = "R", goal: GoalKind? = null,
-                       activity: CoachActivity? = CoachActivity(morning, false), skipped: Boolean = false,
+                       activity: CoachActivity? = CoachActivity(morning, false, CoachSleep(460,"watch")), skipped: Boolean = false,
                        manual: Boolean = false, now: LocalTime = morning) =
-        dailyAdvice(now, shift, previous, goal, activity, skipped, manual)
+        dailyAdvice(now, shift, previous, goal, activity, skipped, manual).summary
 
     @Test fun shiftControlsAvailability() {
         assertTrue(advice("SD").contains("15:00"))
@@ -31,10 +31,10 @@ class DailyCoachTest {
         assertTrue(advice(now=LocalTime.of(20,0)).startsWith("Regenerační"))
     }
 
-    @Test fun activityOrUnavailableInputsDoNotAddExercise() {
+    @Test fun activityMeansRestAndMissingInputsGiveLightPlan() {
         assertTrue(advice(activity=CoachActivity(morning,true)).contains("další trénink nepřidávám"))
-        assertTrue(advice(activity=null).startsWith("Regenerační"))
-        assertTrue(advice("").startsWith("Regenerační"))
+        assertTrue(advice(activity=null).contains("velmi lehce"))
+        assertTrue(advice("").contains("směna chybí"))
     }
 
     @Test fun explicitChoiceAndManualPlanTakePrecedence() {

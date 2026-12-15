@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
     )
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { granted -> if (granted.isEmpty()) toast("Oprávnění nebyla udělena") else readHealth() }
+    ) { granted -> if (granted.isEmpty()) toast("Oprávnění nebyla udělena") else { refreshToday(); readHealth() } }
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
@@ -132,21 +132,16 @@ class MainActivity : ComponentActivity() {
         scroll.addView(screen)
         setContentView(scroll)
         header("PARMA FIT")
-        coachText = label("").apply {
-            background = panel()
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        coachToggle = Button(this).apply {
-            setOnClickListener {
+        todayCard = TodayCard(this, ::renderCoach,
+            edit = { editRecovery(shiftPreferences(), ::renderCoach) },
+            skip = {
                 val prefs = shiftPreferences()
                 val day = LocalDate.now().toString()
                 val skip = prefs.getString("coachSkipDay", null) != day
                 prefs.edit().putString("coachSkipDay", if (skip) day else null).apply()
                 renderCoach()
-            }
-            screen.addView(this)
-        }
-        button("Upravit dnešní trénink, koleno a tep") { editRecovery(shiftPreferences()) { renderCoach() } }
+            })
+        screen.addView(todayCard)
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -196,7 +191,7 @@ class MainActivity : ComponentActivity() {
         summary.setPadding(dp(16),dp(16),dp(16),dp(16))
         summary.background=panel()
         summary.setLineSpacing(dp(5).toFloat(),1f)
-        button("Obnovit údaje z Health Connect") { readHealth() }
+        button("Obnovit údaje z Health Connect") { refreshToday(); readHealth() }
         button("Spravovat oprávnění") { grant() }
         widgetConsent = CheckBox(this).apply {
             text = "Zobrazovat kroky a směnu ve widgetu na ploše"
@@ -334,6 +329,7 @@ class MainActivity : ComponentActivity() {
         widgetConsent.isChecked = DailyWidget.enabled(this)
         DailyWidget.refresh(this)
         if (::history.isInitialized) renderHistory()
+        refreshToday()
         if (::stepsGraph.isInitialized) readHealth()
     }
 
@@ -449,9 +445,25 @@ class MainActivity : ComponentActivity() {
         } catch (_:Exception) { toast("Podklad nelze otevřít. Nahraj ho prosím znovu.") }
     }
 
-    private lateinit var coachText: TextView
-    private lateinit var coachToggle: Button
+    private lateinit var todayCard: TodayCard
     private var coachActivity: Pair<LocalDate, CoachActivity>? = null
+    private var coachRead: Job? = null
+
+    private fun refreshToday() {
+        coachRead?.cancel()
+        val day = LocalDate.now()
+        renderCoach()
+        coachRead = lifecycleScope.launch {
+            val result = try {
+                readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+            ensureActive()
+            coachActivity = result?.let { day to it }
+            renderCoach()
+        }
+    }
 
     private fun renderCoach() {
         val today = LocalDate.now()
@@ -464,12 +476,12 @@ class MainActivity : ComponentActivity() {
                 plans.optJSONObject(index)?.takeIf { it.optString("day") == today.toString() }
             }?.let { "${it.getString("kind")} • ${it.getInt("minutes")} min" }
         }.getOrElse { "plán nelze načíst, zkontroluj deník" }
-        coachText.text = dailyAdvice(
+        val plan = dailyAdvice(
             LocalTime.now(), shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, coachActivity?.takeIf { it.first == today }?.second,
             skipped, manual != null, prefs.coachRecovery(today), manual
         )
-        coachToggle.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
+        todayCard.show(today, plan, skipped)
     }
 
     private fun renderShifts() {
@@ -1165,7 +1177,6 @@ class MainActivity : ComponentActivity() {
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
-        coachActivity = null
         renderCoach()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
         periodChart.visibility=View.GONE
@@ -1258,7 +1269,6 @@ class MainActivity : ComponentActivity() {
                     val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
                     parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
                 } else parts.add("Aktivní výdej: chybí oprávnění")
-                var coachSleep: CoachSleep? = null
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                     val first = periodStart()
                     val last = minOf(now.atZone(zone).toLocalDate(), periodEnd().minusDays(1))
@@ -1272,7 +1282,6 @@ class MainActivity : ComponentActivity() {
                             ensureActive()
                             page.records.map { it.asSleepEntry() } to page.pageToken
                         }
-                        coachSleep = mainSleep(sleep, now, zone)
                         parts.add(sleepHistory(sleep, first, last, zone, now))
                     } catch (e: CancellationException) {
                         throw e
@@ -1301,26 +1310,6 @@ class MainActivity : ComponentActivity() {
                 } else null
                 ensureActive()
                 renderWorkouts(exercises,heartRates)
-                val today = now.atZone(zone).toLocalDate()
-                val midnight = today.atStartOfDay(zone).toInstant()
-                if (start <= midnight && end == now &&
-                    HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-                    val todaySessions = exercises.filter { it.endTime > midnight && it.startTime < now }
-                    val recent = todaySessions.maxByOrNull { it.endTime }
-                    val last = recent?.let {
-                        WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
-                    }
-                    val samples = if (last == null) emptyList() else heartRates.orEmpty()
-                        .filter { it.metadata.dataOrigin.packageName == last.source }
-                        .flatMap { it.samples }
-                        .filter { it.time >= last.start && it.time < last.end && it.time <= now }
-                        .map { WorkoutPulse(it.time, it.beatsPerMinute) }
-                    coachActivity = today to CoachActivity(now.atZone(zone).toLocalTime(),
-                        recent != null, coachSleep, samples, last?.let { "${it.label} • ${it.source}" },
-                        last?.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
-                        last?.takeIf { todaySessions.size == 1 && it.start >= midnight && it.end <= now }?.minutes)
-                    renderCoach()
-                }
                 summary.text=parts.joinToString("\n")
             } catch (e: CancellationException) {
                 throw e

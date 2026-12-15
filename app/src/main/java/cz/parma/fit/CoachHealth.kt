@@ -16,7 +16,7 @@ import kotlinx.coroutines.ensureActive
 
 // A failed source must not erase a warning from another source, e.g. a short night.
 private suspend fun <T> coachSource(read: suspend () -> T): T? = try {
-    read().also { currentCoroutineContext().ensureActive() }
+    kotlinx.coroutines.withTimeoutOrNull(2500L) { read() }.also { currentCoroutineContext().ensureActive() }
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {

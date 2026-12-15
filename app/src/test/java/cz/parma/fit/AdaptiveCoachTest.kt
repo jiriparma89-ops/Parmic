@@ -13,7 +13,7 @@ class AdaptiveCoachTest {
             WorkoutPulse(Instant.EPOCH.plusSeconds(60), 110)))
     private val state = CoachRecovery(target = 90..110)
     private fun text(data: CoachActivity? = fresh, shift: String = "V", recovery: CoachRecovery = state) =
-        dailyAdvice(morning, shift, "V", GoalKind.FITNESS, data, false, false, recovery)
+        dailyAdvice(morning, shift, "V", GoalKind.FITNESS, data, false, false, recovery).summary
 
     @Test fun shiftSelectsOneActivityAndDoesNotReuseWalkingTargetForBike() {
         assertTrue(text().contains("Pás • chůze po rovině 12 min"))
@@ -49,7 +49,7 @@ class AdaptiveCoachTest {
     }
 
     @Test fun savedChoiceVisibleOnDashboard() {
-        val saved = dailyAdvice(morning, "V", "R", null, fresh, false, true, state, "Spinning • 16 min")
+        val saved = dailyAdvice(morning, "V", "R", null, fresh, false, true, state, "Spinning • 16 min").summary
         assertTrue(saved.contains("Spinning • 16 min"))
     }
 }
