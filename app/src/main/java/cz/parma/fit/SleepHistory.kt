@@ -11,7 +11,8 @@ internal data class SleepEntry(
     val end: Instant,
     val origin: String,
     val modified: Instant,
-    val phases: Map<String, Duration> = emptyMap()
+    val phases: Map<String, Duration> = emptyMap(),
+    val awake: Duration = Duration.ZERO
 ) {
     val source: String get() = when (origin) {
         "com.garmin.android.apps.connectmobile" -> "Garmin Connect"
