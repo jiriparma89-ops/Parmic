@@ -1,0 +1,72 @@
+package cz.parma.fit
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+// Only the running session owns this snapshot. Neither a refresh nor midnight rebuilds it.
+internal data class GuidedSession private constructor(
+    val plan: GuidedPlan,
+    val day: LocalDate,
+    private val savedMillis: Long,
+    private val since: Long?,
+    private val boot: Int
+) {
+    val paused get() = since == null
+    private val duration = plan.steps.sumOf { it.seconds.toLong() } * 1000
+
+    init {
+        require(plan.steps.isNotEmpty() && plan.steps.all { it.seconds > 0 })
+        require(duration / 1000 <= Int.MAX_VALUE && savedMillis in 0..duration)
+        require(since == null || since >= 0)
+    }
+
+    private fun elapsedMillis(now: Long): Long {
+        val anchor = since ?: return savedMillis
+        if (now <= anchor) return savedMillis
+        return savedMillis + (now - anchor).coerceAtMost(duration - savedMillis)
+    }
+
+    fun elapsed(now: Long) = (elapsedMillis(now) / 1000).toInt()
+
+    fun toggle(now: Long) = if (paused) copy(since = now)
+        else copy(savedMillis = elapsedMillis(now), since = null)
+
+    fun encode(): String = JSONObject().apply {
+        put("version", 1)
+        put("day", day.toString())
+        put("boot", boot)
+        put("saved", savedMillis)
+        put("since", since ?: -1L)
+        put("title", plan.title)
+        put("note", plan.note)
+        val rows = JSONArray()
+        plan.steps.forEach { step ->
+            rows.put(JSONObject().put("title", step.title)
+                .put("seconds", step.seconds).put("description", step.description))
+        }
+        put("steps", rows)
+    }.toString()
+
+    companion object {
+        fun start(plan: GuidedPlan, day: LocalDate, now: Long, boot: Int = 0) =
+            GuidedSession(plan.copy(steps = plan.steps.toList()), day, 0, now, boot)
+
+        fun decode(raw: String, boot: Int = 0): GuidedSession? = runCatching {
+            val obj = JSONObject(raw)
+            require(obj.getInt("version") == 1)
+            val rows = obj.getJSONArray("steps")
+            val steps = List(rows.length()) { i ->
+                val row = rows.getJSONObject(i)
+                GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"))
+            }
+            val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"))
+            val since = obj.getLong("since")
+            require(since >= -1L)
+            // elapsedRealtime is valid only on the same boot. Never count shutdown as exercise.
+            val sameBoot = obj.getInt("boot") == boot
+            GuidedSession(plan, LocalDate.parse(obj.getString("day")), obj.getLong("saved"),
+                since.takeIf { sameBoot && it >= 0 }, boot)
+        }.getOrNull()
+    }
+}
