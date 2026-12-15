@@ -11,7 +11,9 @@ internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
     CoachRecovery(
         getString("coachPainDay", null) == day.toString(),
         getString("coachFatigueDay", null) == day.toString(),
-        coachRange(getString("coachLow", "").orEmpty(), getString("coachHigh", "").orEmpty())
+        coachRange(getString("coachLow", "").orEmpty(), getString("coachHigh", "").orEmpty()),
+        CoachMode.entries.find { getString("coachMode", null) == "$day:${it.name}" } ?: CoachMode.AUTO,
+        getString("coachShortDay", null) == day.toString()
     )
 
 internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit) {
@@ -27,6 +29,16 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
         isChecked = value
         content.addView(this)
     }
+    content.addView(TextView(this).apply {
+        text = "Dnešní návrh • změna platí jen dnes. Deník se nemění. Při doporučeném odpočinku má přednost regenerace."
+    })
+    val mode = Spinner(this).apply {
+        adapter = ArrayAdapter(this@editRecovery, android.R.layout.simple_spinner_dropdown_item,
+            CoachMode.entries.map { it.title })
+        setSelection(current.mode.ordinal)
+        content.addView(this)
+    }
+    val shorter = flag("Zkrátit nejvýše na 8 minut", current.shorter)
     val pain = flag("Dnes mě bolí koleno", current.pain)
     val tired = flag("Jsem unavený nebo nevyspalý", current.tired)
     content.addView(TextView(this).apply {
@@ -54,6 +66,8 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
             Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
         } else {
             prefs.edit()
+                .putString("coachMode", "$day:${CoachMode.entries[mode.selectedItemPosition].name}")
+                .putString("coachShortDay", if (shorter.isChecked) day.toString() else null)
                 .putString("coachPainDay", if (pain.isChecked) day.toString() else null)
                 .putString("coachFatigueDay", if (tired.isChecked) day.toString() else null)
                 .putString("coachLow", from).putString("coachHigh", to).apply()
