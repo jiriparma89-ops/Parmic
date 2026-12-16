@@ -53,6 +53,7 @@ internal class TodayCard(
         line(15, cyan).text = "Dnešní trénink"
     }
     private val title = line(20).apply { setTypeface(null, Typeface.BOLD) }
+    private val historyReason = line(16, cyan)
     private val clock = line(18, cyan)
     private val primary = action("Začít") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
@@ -112,6 +113,8 @@ internal class TodayCard(
             done -> "Dnešní trénink je dokončený. Odpočívej."
             else -> plan.title
         }
+        historyReason.text = result.historyReason
+        historyReason.visibility = if (idle && plan === result.plan && result.historyReason != null) VISIBLE else GONE
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
         note.text = when {

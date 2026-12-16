@@ -12,7 +12,8 @@ internal fun List<MatchOption>.declineKey() = "no." + map { it.key }.sorted().jo
 
 internal data class CoachResult(
     val plan: GuidedPlan, val options: List<MatchOption> = emptyList(),
-    val decisionKey: String = "", val credit: Long = 0, val importText: String = ""
+    val decisionKey: String = "", val credit: Long = 0, val importText: String = "",
+    val historyReason: String? = null
 )
 
 internal fun trainingMode(shift: String, recovery: CoachRecovery) = when {

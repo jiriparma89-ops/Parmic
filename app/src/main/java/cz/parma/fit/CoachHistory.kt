@@ -1,12 +1,17 @@
 package cz.parma.fit
 
+import androidx.health.connect.client.records.ExerciseSessionRecord as Session
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 // An absent day is unknown. Today's exercise stays exclusively in coachSnapshot.
-internal data class CoachHistory(val minutes: Map<LocalDate, Long>, val sleep: Map<LocalDate, Long>)
+internal data class CoachHistory(
+    val minutes: Map<LocalDate, Long>,
+    val sleep: Map<LocalDate, Long>,
+    val yesterdayCycling: Boolean = false
+)
 
 internal fun coachHistory(
     now: Instant, zone: ZoneId, sessions: List<WorkoutSession>?, sleep: List<SleepEntry>?
@@ -18,7 +23,7 @@ internal fun coachHistory(
     // Union the timeline before grouping. Even two sources whose records end
     // on opposite sides of midnight cannot claim the same instant twice.
     val totals = mutableMapOf<LocalDate, Duration>()
-    var coveredUntil = Instant.MIN
+    var coveredUntil = first
     val completed = sessions.orEmpty()
         .filter { it.start < it.end && it.end > first && it.end <= midnight }
         .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
@@ -40,5 +45,10 @@ internal fun coachHistory(
             // Use the last observed wake time as cutoff for that local day.
             mainSleep(entries, entries.maxOf { it.end }, zone)?.let { day to it.upperMinutes }
         }.toMap()
-    return CoachHistory(minutes, nights)
+    val yesterday = today.minusDays(1)
+    val recent = completed.filter { it.end > yesterday.atStartOfDay(zone).toInstant() }
+    val cycling = recent.isNotEmpty() && recent.all {
+        it.type == Session.EXERCISE_TYPE_BIKING || it.type == Session.EXERCISE_TYPE_BIKING_STATIONARY
+    }
+    return CoachHistory(minutes, nights, cycling)
 }

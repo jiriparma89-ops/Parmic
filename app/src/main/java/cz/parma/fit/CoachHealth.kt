@@ -62,16 +62,21 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
     val midnight = day.atStartOfDay(zone).toInstant()
     if (now.atZone(zone).toLocalDate() != day || now <= midnight) return null
     val granted = coachSource { client.permissionController.getGrantedPermissions() } ?: return null
-    val range = TimeRangeFilter.between(day.minusDays(1).atStartOfDay(zone).toInstant(), now)
-    val sleep = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) coachSource {
-        val records = healthPages { token ->
+    // Include a leading day for sessions that cross into the first day.
+    // Heart-rate reads remain limited to the exercise window for today's card.
+    suspend fun <T> readWeek(load: suspend (TimeRangeFilter) -> T): T? {
+        fun range(days: Long) = TimeRangeFilter.between(day.minusDays(days).atStartOfDay(zone).toInstant(), now)
+        // If a longer query fails, retain the previous Preview's daily read.
+        return coachSource { load(range(8)) } ?: coachSource { load(range(1)) }
+    }
+    val nights = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) readWeek { range ->
+        healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
             currentCoroutineContext().ensureActive()
             page.records.map { it.asSleepEntry() } to page.pageToken
         }
-        mainSleep(records, now, zone)
     } else null
-    val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) coachSource {
+    val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) readWeek { range ->
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
             currentCoroutineContext().ensureActive()
@@ -92,5 +97,17 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
             } to page.pageToken
         }
     } else null
-    return coachSnapshot(now, zone, sleep, sessions, samples.orEmpty())
+    return coachWeekSnapshot(now, zone, nights, sessions, samples.orEmpty())
+}
+
+internal fun coachWeekSnapshot(
+    now: Instant, zone: ZoneId, nights: List<SleepEntry>?, sessions: List<WorkoutSession>?,
+    samples: List<Pair<String, WorkoutPulse>>
+): CoachActivity? {
+    val history = coachHistory(now, zone, sessions, nights)
+    val sleep = nights?.let { mainSleep(it, now, zone) }
+    val snapshot = coachSnapshot(now, zone, sleep, sessions, samples)
+        ?: if (history.sleep.isEmpty()) return null
+        else CoachActivity(now.atZone(zone).toLocalTime(), false, activityKnown = false)
+    return snapshot.copy(history = history)
 }

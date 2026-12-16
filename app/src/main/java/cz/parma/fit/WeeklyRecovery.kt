@@ -1,0 +1,51 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+
+internal enum class WeekAdjustment { LIGHT, REST }
+internal data class WeekAdvice(val adjustment: WeekAdjustment, val reason: String)
+
+// Planning heuristics, not a medical score. Only observed load can reduce the plan.
+// Workouts and shifts end their lookback yesterday, sleep uses today's wake day.
+internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<LocalDate, String>): WeekAdvice? {
+    val weights = listOf(1.0, .65, .45, .35, .25, .20, .15)
+    val yesterday = day.minusDays(1)
+    val workout = weights.mapIndexedNotNull { i, weight ->
+        history?.minutes?.get(yesterday.minusDays(i.toLong()))?.let { it.coerceAtMost(90L) * weight }
+    }
+    val shortSleep = weights.mapIndexedNotNull { i, weight ->
+        history?.sleep?.get(day.minusDays(i.toLong()))?.takeIf { it < 420L }
+            ?.let { (420L - it).coerceAtMost(90L) * weight }
+    }
+    val work = weights.mapIndexedNotNull { i, weight ->
+        when (shifts[yesterday.minusDays(i.toLong())]) {
+            "N", "N2" -> 55 * weight
+            "R", "R2" -> 15 * weight
+            "SD" -> 5 * weight
+            else -> null
+        }
+    }
+    fun night(daysAgo: Long) = shifts[day.minusDays(daysAgo)] in setOf("N", "N2")
+    val consecutive = (1L..6L).firstOrNull { night(it) && night(it + 1) }
+    if (consecutive == 1L) return WeekAdvice(WeekAdjustment.REST,
+        "Po sérii nočních směn dej dnes přednost spánku.")
+    val total = workout.sum() + shortSleep.sum() + work.sum()
+    if (total < 60) return null
+    val rest = total >= 135
+    val recent = history?.minutes?.get(yesterday)
+    val shortNight = history?.sleep?.get(day)?.let { it < 420 } == true
+    val cycling = history?.yesterdayCycling == true && recent != null && recent >= 30
+    val reason = when {
+        consecutive != null && consecutive <= 3 -> "Po sérii nočních směn"
+        cycling && shortNight -> "Po včerejším kole a krátkém spánku"
+        cycling -> "Po včerejší jízdě na kole ($recent min)"
+        recent != null && recent >= 30 && shortNight -> "Po včerejší zátěži a krátkém spánku"
+        recent != null && recent >= 45 -> "Po včerejších $recent minutách pohybu"
+        shortSleep.sum() >= 45 && shortSleep.size >= 2 -> "Po několika krátkých spáncích"
+        shortNight -> "Po krátkém spánku"
+        work.sum() >= 40 -> "Kvůli směnám a zátěži z posledních dnů"
+        else -> "Kvůli zátěži z posledních sedmi dnů"
+    }
+    return if (rest) WeekAdvice(WeekAdjustment.REST, "$reason dnes doporučuji odpočinek.")
+        else WeekAdvice(WeekAdjustment.LIGHT, "$reason je dnes plán lehčí.")
+}
