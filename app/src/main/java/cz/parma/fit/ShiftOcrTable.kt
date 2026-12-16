@@ -106,6 +106,8 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
     for((day,_) in days) {
         if(day>month.lengthOfMonth()) continue
         val date=month.withDayOfMonth(day).toString()
+        // A missing OCR date label is not evidence of a free day. Include it
+        // in manual review instead of silently omitting it from the month.
         if(day !in cells) {
             emptyLooking.add(date)
             continue
@@ -115,6 +117,11 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
         if(code!=null) recognized[date]=code else uncertain.add(date)
     }
     if(recognized.size<3) return null
+    // Only gaps inside the visible header are known to be missing labels.
+    val visibleDays=days.map { it.first }.toSet()
+    for(day in days.first().first..minOf(days.last().first,month.lengthOfMonth())) {
+        if(day !in visibleDays) uncertain.add(month.withDayOfMonth(day).toString())
+    }
     return ShiftTableResult(recognized,emptyLooking,uncertain)
 }
 
