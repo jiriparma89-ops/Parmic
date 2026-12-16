@@ -1,0 +1,44 @@
+package cz.parma.fit
+
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+// An absent day is unknown. Today's exercise stays exclusively in coachSnapshot.
+internal data class CoachHistory(val minutes: Map<LocalDate, Long>, val sleep: Map<LocalDate, Long>)
+
+internal fun coachHistory(
+    now: Instant, zone: ZoneId, sessions: List<WorkoutSession>?, sleep: List<SleepEntry>?
+): CoachHistory {
+    val today = now.atZone(zone).toLocalDate()
+    val midnight = today.atStartOfDay(zone).toInstant()
+    val first = today.minusDays(7).atStartOfDay(zone).toInstant()
+
+    // Union the timeline before grouping. Even two sources whose records end
+    // on opposite sides of midnight cannot claim the same instant twice.
+    val totals = mutableMapOf<LocalDate, Duration>()
+    var coveredUntil = Instant.MIN
+    val completed = sessions.orEmpty()
+        .filter { it.start < it.end && it.end > first && it.end <= midnight }
+        .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
+    for (record in completed) {
+        if (record.end <= coveredUntil) continue
+        val added = Duration.between(maxOf(record.start, coveredUntil), record.end)
+        // The end is exclusive. A ride ending exactly at midnight belongs to yesterday.
+        val day = record.end.minusNanos(1).atZone(zone).toLocalDate()
+        totals[day] = (totals[day] ?: Duration.ZERO) + added
+        coveredUntil = record.end
+    }
+    val minutes = totals.mapValues { it.value.toMinutes() }.filterValues { it > 0 }
+
+    val nights = sleep.orEmpty()
+        .filter { it.usable && it.end <= now }
+        .groupBy { it.end.atZone(zone).toLocalDate() }
+        .filterKeys { it >= today.minusDays(6) }
+        .mapNotNull { (day, entries) ->
+            // Use the last observed wake time as cutoff for that local day.
+            mainSleep(entries, entries.maxOf { it.end }, zone)?.let { day to it.upperMinutes }
+        }.toMap()
+    return CoachHistory(minutes, nights)
+}
