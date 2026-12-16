@@ -91,5 +91,16 @@ class ShiftOcrTableTest {
         val result=parseShiftOcrTable(marks,"Prosinec 2026",fallback)!!
         assertEquals("SD",result.confirmedCodes["2026-12-04"])
         assertFalse("2026-12-06" in result.emptyLookingCells)
+        assertTrue("2026-12-06" in result.uncertainCells)
+        assertFalse("2026-12-06" in result.confirmedCodes)
+    }
+
+    @Test fun croppedHeaderDoesNotInventDatesOutsideVisibleRange() {
+        val result=parseShiftOcrTable(table(2..28),"Prosinec 2026",fallback)!!
+        for(day in listOf("2026-12-01","2026-12-29","2026-12-30","2026-12-31")) {
+            assertFalse(day in result.uncertainCells)
+            assertFalse(day in result.emptyLookingCells)
+            assertFalse(day in result.confirmedCodes)
+        }
     }
 }
