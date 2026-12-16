@@ -12,7 +12,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val walking: Boolean = false,
     val singleCompletedMinutes: Long? = null,
     val activityKnown: Boolean = true,
-    val records: List<CoachRecord> = emptyList()
+    val records: List<CoachRecord> = emptyList(),
+    val history: CoachHistory? = null
 )
 
 internal fun dailyAdvice(
@@ -20,7 +21,8 @@ internal fun dailyAdvice(
     activity: CoachActivity?, skipped: Boolean, manual: Boolean,
     recovery: CoachRecovery = CoachRecovery(),
     manualSummary: String? = null,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
+    lighten: Boolean = false
 ): GuidedPlan {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
@@ -98,6 +100,7 @@ internal fun dailyAdvice(
         untilSleep != null && untilSleep <= 90 -> "před spaním"
         earliest == null || activity?.activityKnown != true || sleep == null || previous.isBlank() -> "kvůli chybějícím údajům"
         walked -> "po krátké chůzi"
+        lighten -> "podle historie"
         recovery.shorter -> "na tvé přání"
         sleep.upperMinutes < 420 -> "záznam spánku pod 7 h"
         todayShift == "R" -> "po dlouhé směně"
@@ -128,11 +131,28 @@ internal fun dailyAdvice(
 internal fun coachForToday(
     day: LocalDate, now: LocalTime, zone: java.time.ZoneId, shift: String, previous: String,
     goal: GoalKind?, activity: CoachActivity?, skipped: Boolean, recovery: CoachRecovery,
-    manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>, decision: (String) -> String?
+    manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>,
+    pastShifts: Map<LocalDate, String> = emptyMap(), decision: (String) -> String?
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
-    val proposed = dailyAdvice(now, shift, previous, goal, baseline, skipped,
+    val week = weeklyRecovery(day, activity?.history, pastShifts)
+    val afterNight = previous == "N" || previous == "N2"
+    val initial = dailyAdvice(now, shift, previous, goal, baseline, skipped,
         manual != null, recovery, manual, day)
-    return reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)
+    // Keep safety decisions, user choices and real-time restrictions authoritative.
+    val adjust = week?.takeIf {
+        !recovery.pain && !recovery.tired && !skipped &&
+            (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST))
+    }
+    val proposed = when (adjust?.adjustment) {
+        WeekAdjustment.REST -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
+            if (afterNight) initial.note else "Dnes vynech další zátěž a dej přednost regeneraci.")
+        WeekAdjustment.LIGHT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
+            manual != null, recovery, manual, day, lighten = true)
+        null -> initial
+    }
+    val result = reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)
+    return if (result.plan.steps == proposed.steps && adjust != null)
+        result.copy(historyReason = adjust.reason) else result
 }

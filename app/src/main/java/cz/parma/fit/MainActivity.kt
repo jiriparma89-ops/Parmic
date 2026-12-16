@@ -500,7 +500,10 @@ class MainActivity : ComponentActivity() {
         val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
-            manual, targets, todayCard::decision)
+            manual, targets, (1L..7L).mapNotNull { offset ->
+                val date = today.minusDays(offset)
+                shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
+            }.toMap(), todayCard::decision)
         todayCard.show(today, result, skipped)
     }
 
