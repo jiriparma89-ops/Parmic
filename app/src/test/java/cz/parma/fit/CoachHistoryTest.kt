@@ -36,7 +36,18 @@ class CoachHistoryTest {
 
     @Test fun overlapsAcrossWakeDatesCountOnce() {
         val sessions = listOf(session(-1500,-1450), session(-1470,-1410))
-        assertEquals(90L,coachHistory(now,zone,sessions,null).minutes.values.sum())
+        val history = coachHistory(now,zone,sessions,null)
+        assertEquals(mapOf(day.minusDays(2) to 60L, day.minusDays(1) to 30L), history.minutes)
+        assertEquals(history, coachHistory(now,zone,sessions.reversed(),null))
+    }
+
+    @Test fun springClockChangeUsesActualElapsedMinutes() {
+        val dstDay = LocalDate.of(2026, 3, 29)
+        val start = dstDay.minusDays(1).atTime(23,30).atZone(zone).toInstant()
+        val end = dstDay.atTime(3,30).atZone(zone).toInstant()
+        val ride = WorkoutSession(start,end,1,"watch")
+        val history = coachHistory(dstDay.plusDays(1).atTime(12,0).atZone(zone).toInstant(),zone,listOf(ride),null)
+        assertEquals(mapOf(dstDay.minusDays(1) to 30L, dstDay to 150L),history.minutes)
     }
 
     @Test fun differentWindowForCompletedDaysAndNightsAndNoMissingZeroes() {
