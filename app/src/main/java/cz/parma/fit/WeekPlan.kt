@@ -47,6 +47,21 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             .map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it), stock).values.sum() }
         else suggestDinners(stock)
 
+    // Reserve all other pending meals before comparing replacements for this slot.
+    fun replacementOptions(day: LocalDate, slot: MealSlot): List<Pair<DinnerBatch, Int>> {
+        val current = this[day].getValue(slot)
+        val others = days.flatMap { date ->
+            pending(date).filterKeys { date != day || it != slot }.values
+        }
+        val remaining = stock.mapValues { (item, grams) ->
+            (grams - others.sumOf { (it.perPlate[item] ?: 0) * it.portions }).coerceAtLeast(0)
+        }
+        return options(slot).filter { it.dish != current.dish }
+            .map { it.copy(portions = current.portions) }
+            .map { it to shoppingList(listOf(it), remaining).values.sum() }
+            .sortedBy { it.second }
+    }
+
     fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)
 
     fun savedMeals(): Map<String,String> = buildMap {
