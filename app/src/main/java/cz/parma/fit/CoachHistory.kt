@@ -29,10 +29,15 @@ internal fun coachHistory(
         .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
     for (record in completed) {
         if (record.end <= coveredUntil) continue
-        val added = Duration.between(maxOf(record.start, coveredUntil), record.end)
-        // The end is exclusive. A ride ending exactly at midnight belongs to yesterday.
-        val day = record.end.minusNanos(1).atZone(zone).toLocalDate()
-        totals[day] = (totals[day] ?: Duration.ZERO) + added
+        // Split unique time at local midnight, including DST days.
+        var cursor = maxOf(record.start, coveredUntil)
+        while (cursor < record.end) {
+            val day = cursor.atZone(zone).toLocalDate()
+            val boundary = day.plusDays(1).atStartOfDay(zone).toInstant()
+            val end = minOf(boundary, record.end)
+            totals[day] = (totals[day] ?: Duration.ZERO) + Duration.between(cursor, end)
+            cursor = end
+        }
         coveredUntil = record.end
     }
     val minutes = totals.mapValues { it.value.toMinutes() }.filterValues { it > 0 }
