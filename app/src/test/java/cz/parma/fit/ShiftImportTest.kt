@@ -11,6 +11,13 @@ class ShiftImportTest {
         assertEquals((1..5).map { "2026-12-0$it" }.toSet(), result.uncertainCells)
     }
 
+    @Test fun dateOnlyRowsRequireReviewAndNeverOverwriteReadableDuplicates() {
+        val result = parseShiftRows("1.12.\n2026-12-02\n3.12.2026\n4.12. R\n4.12.\n5.12.\n5.12. SD\n6.12. D\n7.12. SD", 2026)
+        assertEquals((1..5).map { "2026-12-0$it" }.toSet(), result.uncertainCells)
+        assertTrue(result.emptyLookingCells.isEmpty())
+        assertEquals(mapOf("2026-12-06" to "D", "2026-12-07" to "SD"), result.confirmedCodes)
+    }
+
     @Test fun duplicatesNeverWinEvenIfLastCodeIsReadable() {
         val result = parseShiftRows("1.12. N\n2026-12-01 D\n1.12. R\n2.12. ?\n2.12. R", 2026)
         assertEquals(setOf("2026-12-01", "2026-12-02"), result.uncertainCells)
