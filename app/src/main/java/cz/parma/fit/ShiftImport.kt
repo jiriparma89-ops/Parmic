@@ -6,7 +6,7 @@ import java.util.Locale
 // The fallback OCR path can receive whole lines containing ambiguous marks.
 // Only accept one complete pair per line, never a prefix like "D" from "D?".
 private val shiftLine = Regex(
-    """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s*[,;:\t \-]\s*(.*)$"""
+    """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)(?:\s*[,;:\t \-]\s*(.*))?$"""
 )
 
 internal fun parseShiftRows(raw: String, year: Int): ShiftTableResult {
