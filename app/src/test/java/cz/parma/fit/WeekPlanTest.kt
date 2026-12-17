@@ -46,6 +46,26 @@ class WeekPlanTest {
         assertEquals(plan.savedMeals(),WeekPlan(today,plan.savedMeals()).savedMeals())
     }
 
+    @Test fun replacementReservesOtherMealsAndKeepsBatchSize() {
+        val plan = WeekPlan(today,mapOf("days" to 2))
+        val slot = MealSlot.DINNER
+        plan[today][slot] = DinnerBatch(Dinner.SALAD, 3)
+        val others = plan.days.flatMap { date ->
+            plan.pending(date).filterKeys { date != today || it != slot }.values
+        }
+        val candidate = DinnerBatch(Dinner.BOWL, 3)
+        plan.stock.putAll(PantryItem.entries.associateWith { item ->
+            (others + candidate).sumOf { (it.perPlate[item] ?: 0) * it.portions }
+        })
+        val before = plan.savedMeals()
+        val choices = plan.replacementOptions(today, slot)
+        assertEquals(candidate to 0, choices.first())
+        assertTrue(choices.all { it.first.portions == 3 })
+        assertEquals(before, plan.savedMeals())
+        plan.stock[PantryItem.RICE] = plan.stock.getValue(PantryItem.RICE) - 100
+        assertEquals(100, plan.replacementOptions(today,slot).first { it.first.dish == Dinner.BOWL }.second)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun invalidSavedMealIsNotReplacedBySuggestion() {
         WeekPlan(today,mapOf(today.toString() to "corrupt"))

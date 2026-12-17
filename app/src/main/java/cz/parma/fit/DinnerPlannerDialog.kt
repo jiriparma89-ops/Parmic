@@ -147,14 +147,13 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
             body.note("Porce ≈ ${batch.kcal} kcal • bílkoviny ${batch.protein} g • sacharidy ${batch.carbs} g • tuky ${batch.fat} g")
             body.action("Upravit gramáž a porce") { quantities(index) { render() } }
             body.action("Vyměnit jídlo") {
-                val choices = plan.options(index).filter { it.dish != batch.dish }
-                val titles = choices.map {
-                    val lack = shoppingList(listOf(it),stock).values.sum()
-                    "${it.dish.label} • chybí $lack g na porci"
+                val choices = plan.replacementOptions(day,index)
+                val titles = choices.map { (candidate, lack) ->
+                    "${candidate.dish.label} • ${candidate.portions} porcí • chybí $lack g"
                 }.toTypedArray()
-                AlertDialog.Builder(this).setTitle("Podle zásob na jednu porci")
+                AlertDialog.Builder(this).setTitle("Po rezervaci ostatních jídel")
                     .setItems(titles) { _, selected ->
-                        plan[day][index] = choices[selected]
+                        plan[day][index] = choices[selected].first
                         render()
                     }.show()
             }
