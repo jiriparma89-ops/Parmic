@@ -76,5 +76,18 @@ internal fun sleepHistory(
             day.format(date) + " " + (minutes?.let { "${it/60}:${(it%60).toString().padStart(2, '0')}" } ?: "–")
         }
     }
+    val month = (29L downTo 0L).map { last.minusDays(it) }
+    val observed = month.mapNotNull { sessionMinutes(days[it].orEmpty()) }
+    lines += "30 dní podle probuzení • dostupné dny: ${observed.size}/30"
+    if (observed.isNotEmpty()) {
+        lines += "Průměr dostupných dnů (včetně bdění): " + length(observed.sum() / observed.size)
+    }
+    lines += month.chunked(5).joinToString("\n") { dates ->
+        dates.joinToString("   ") { date ->
+            val minutes = sessionMinutes(days[date].orEmpty())
+            day.format(date) + " " + (minutes?.let { "${it/60}:${(it%60).toString().padStart(2, '0')}" } ?: "–")
+        }
+    }
+    lines += "– bez dostupných údajů (může jít i o omezení historie Health Connect)."
     return lines.joinToString("\n")
 }
