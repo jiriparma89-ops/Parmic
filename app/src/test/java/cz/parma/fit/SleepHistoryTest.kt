@@ -24,6 +24,16 @@ class SleepHistoryTest {
         assertFalse(text.contains("Garmin"))
     }
 
+    @Test fun thirtyDayHistoryUsesOnlyAvailableWakeDays() {
+        val text = report(entry(-29*24-2, -29*24+6), entry(-2,6), entry(-30*24-2,-30*24+6))
+        assertTrue(text.contains("dostupné dny: 2/30"))
+        assertTrue(text.contains("Průměr dostupných dnů (včetně bdění): 8 h 0 min"))
+        assertTrue(text.contains("15.11. 8:00"))
+        assertFalse(text.contains("14.11. 8:00"))
+        assertTrue(report().contains("dostupné dny: 0/30"))
+        assertFalse(report().contains("Průměr dostupných dnů"))
+    }
+
     @Test fun exactMidnightBelongsToNewDay() {
         assertTrue(report(entry(-4,0)).contains("14.12. 4:00"))
     }

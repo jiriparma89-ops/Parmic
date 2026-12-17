@@ -1296,7 +1296,7 @@ class MainActivity : ComponentActivity() {
                     val first = periodStart()
                     val last = minOf(now.atZone(zone).toLocalDate(), periodEnd().minusDays(1))
                     // Include the night preceding the earliest wake day.
-                    val from = minOf(first, last.minusDays(6)).minusDays(1).atStartOfDay(zone).toInstant()
+                    val from = minOf(first, last.minusDays(29)).minusDays(1).atStartOfDay(zone).toInstant()
                     val sleepRange = TimeRangeFilter.between(from, end)
                     try {
                         val sleep = healthPages { token ->
