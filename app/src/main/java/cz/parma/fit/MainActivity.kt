@@ -619,8 +619,6 @@ class MainActivity : ComponentActivity() {
 
     private fun importShiftFile(uri:Uri) {
         try {
-            // Keep access to the chosen document without uploading private shift data.
-            try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
             var name="Rozpis směn"
             contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
                 if(cursor.moveToFirst()) name=cursor.getString(0) ?: name
@@ -628,14 +626,11 @@ class MainActivity : ComponentActivity() {
             val mime=contentResolver.getType(uri) ?: ""
             val textFile=mime.startsWith("text/") || name.endsWith(".csv",true) || name.endsWith(".txt",true)
             if(mime.startsWith("image/")) {
-                shiftPreferences().edit().putString("shift_file_uri",uri.toString())
-                    .putString("shift_file_name",name).apply()
-                shiftPreferences().edit().remove("shift_import_count").apply()
-                renderShifts()
                 recognizeShiftPhoto(uri)
                 return
             }
             if(!textFile) {
+                keepShiftDocument(uri)
                 shiftPreferences().edit().putString("shift_file_uri",uri.toString())
                     .putString("shift_file_name",name).apply()
                 shiftPreferences().edit().remove("shift_import_count").apply()
@@ -649,22 +644,30 @@ class MainActivity : ComponentActivity() {
         } catch(e:Exception) { toast("Soubor se nepodařilo načíst: "+(e.message ?: "")) }
     }
 
+    private fun keepShiftDocument(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            toast("Přístup k podkladu může po zavření aplikace vypršet.")
+        }
+    }
+
     private fun recognizeShiftPhoto(uri:Uri) {
+        val month = selectedDate
         try {
             val img=InputImage.fromFilePath(this,uri)
             val client=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             client.process(img).addOnSuccessListener { result ->
                 client.close()
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
                 if(result.text.isBlank()) {
-                    AlertDialog.Builder(this).setTitle("Směny se nepodařilo rozpoznat")
-                        .setMessage("Fotografie je uložená jako podklad. Zkus ostřejší snímek nebo doplň směny klepnutím na dny v kalendáři.")
-                        .setPositiveButton("Rozumím",null).show()
+                    previewShiftImport("", "Fotografie rozpisu", uri, month.year)
                 } else {
-                    val detected=parseShiftTable(result)
+                    val detected=parseShiftTable(result, month)
                     if(detected!=null) {
                         confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells)
                     } else {
-                        previewShiftImport(result.text,"Fotografie rozpisu",uri)
+                        previewShiftImport(result.text,"Fotografie rozpisu",uri,month.year)
                     }
                 }
             }.addOnFailureListener { error ->
@@ -676,7 +679,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text):ShiftTableResult? {
+    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text, month:LocalDate):ShiftTableResult? {
         val tokens=recognized.textBlocks.flatMap { block ->
             block.lines.flatMap { line ->
                 line.elements.mapNotNull { item ->
@@ -687,10 +690,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return parseShiftOcrTable(tokens,recognized.text,selectedDate)
+        return parseShiftOcrTable(tokens,recognized.text,month)
     }
 
-    private fun previewShiftImport(raw:String,name:String,uri:Uri) {
+    private fun previewShiftImport(raw:String,name:String,uri:Uri,year:Int=selectedDate.year) {
         val editable=EditText(this).apply {
             setText(raw)
             minLines=5
@@ -699,19 +702,23 @@ class MainActivity : ComponentActivity() {
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setPadding(dp(20),dp(10),dp(20),dp(10))
         }
-        AlertDialog.Builder(this).setTitle("Zkontroluj přečtené směny")
-            .setMessage("Oprav rozpoznaný text. Podporovaný formát: 14.12.2026 R nebo 2026-12-15 N. R = ranní, N = noční, V = volno. Z tabulkových fotek mohou chybět dny.")
+        val uncertain = parseShiftRows(raw,year).uncertainCells
+        val review = AlertDialog.Builder(this)
+            .setTitle(if (raw.isBlank()) "Žádné čitelné směny" else "Zkontroluj přečtené směny")
+            .setMessage("Nic se zatím neuložilo. Oprav nebo doplň jeden den na řádek, např. 14.12.$year SD. D je dovolená, SD končí ve 14:00, V je volno. Nejasné uložené dny měň jen v kalendáři.")
             .setView(editable)
             .setNegativeButton("Zrušit",null)
-            .setPositiveButton("Vyhodnotit") { _,_ ->
-                val parsed=parseShiftRows(editable.text.toString(),selectedDate.year)
-                if(parsed.confirmedCodes.isEmpty()) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Žádné jednoznačné směny")
-                        .setMessage("Nebylo možné spolehlivě spojit data a směny. Zkontroluj fotku nebo zadej směny ručně.")
-                        .setPositiveButton("OK",null).show()
-                } else confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=parsed.uncertainCells)
-            }.show()
+            .setPositiveButton("Vyhodnotit",null).show()
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val parsed = parseShiftRows(editable.text.toString(), year)
+            if (parsed.confirmedCodes.isEmpty()) {
+                editable.error = "Chybí jednoznačná směna. Oprav kódy a duplicitní data, nebo import zruš."
+                editable.requestFocus()
+            } else {
+                review.dismiss()
+                confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=uncertain + parsed.uncertainCells)
+            }
+        }
     }
 
     private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
@@ -791,9 +798,10 @@ class MainActivity : ComponentActivity() {
                         val json=shiftsForEdit() ?: return@setOnClickListener
                         val saved=json.keys().asSequence().associateWith { json.getString(it) }
                         val changes=changedShifts(saved,accepted)
-                        if(changes.keys.any { it in uncertain }) {
+                        val blocked = protectedShiftChanges(saved, accepted, uncertain, emptyLooking)
+                        if(blocked.isNotEmpty()) {
                             input.error="Nejasné uložené dny změň jednotlivě v kalendáři. Vynech řádky " +
-                                changes.keys.intersect(uncertain).joinToString()
+                                blocked.joinToString()
                             return@setOnClickListener
                         }
                         fun saveReviewed() {
@@ -801,6 +809,7 @@ class MainActivity : ComponentActivity() {
                                 toast("Rozpis se změnil. Zkontroluj ho znovu.")
                                 return
                             }
+                            keepShiftDocument(uri)
                             accepted.forEach { (day,code) -> json.put(day,code) }
                             prefs.edit().putString("shifts",json.toString())
                                 .putString("shift_file_uri",uri.toString())

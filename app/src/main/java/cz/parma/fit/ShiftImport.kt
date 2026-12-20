@@ -37,3 +37,7 @@ internal fun parseShiftRows(raw: String, year: Int): ShiftTableResult {
 
 internal fun changedShifts(saved: Map<String, String>, proposed: Map<String, String>) =
     proposed.filter { (day, code) -> day in saved && saved[day] != code }
+
+internal fun protectedShiftChanges(
+    saved: Map<String,String>, proposed: Map<String,String>, uncertain: Set<String>, emptyLooking: Set<String>
+): Set<String> = changedShifts(saved,proposed).keys.intersect(uncertain + emptyLooking)
