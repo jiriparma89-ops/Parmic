@@ -1,52 +1,61 @@
 package cz.parma.fit
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.floor
+import kotlin.math.roundToInt
 
-// Fixed calendar positions preserve visible gaps on days without a measurement.
-internal class WeightChart(context: Context, history: Map<LocalDate, Double>, today: LocalDate) : View(context) {
-    private val first = today.minusDays(27)
-    private val points = (0..27).mapNotNull { i -> history[first.plusDays(i.toLong())]?.let { i to it } }
-    private val density = resources.displayMetrics.density
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * density }
-    private val date = DateTimeFormatter.ofPattern("d. M.")
-    private val end = today.format(date)
+// Each date gets a full-size, focusable column, including dates without data.
+internal class WeightChart(context: Context) : HorizontalScrollView(context) {
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-    init {
-        if (points.isEmpty()) visibility = GONE
-        else contentDescription = "Hmotnost za 28 dní. Počet měření: ${points.size}. Hodnoty jsou v seznamu pod grafem."
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (points.isEmpty()) return
-        val low = floor(points.minOf { it.second } - 0.2).coerceAtLeast(0.0)
-        val high = ceil(points.maxOf { it.second } + 0.2)
-        val left = pen.measureText("1000 kg  ")
-        val right = width - 6 * density
-        val top = 14 * density
-        val bottom = height - 24 * density
-        if (right <= left || top >= bottom) return
-        pen.color = Color.DKGRAY
-        canvas.drawText(first.format(date), left, height - 4 * density, pen)
-        canvas.drawText(end, right - pen.measureText(end), height - 4 * density, pen)
-        for ((value, y) in listOf(high to top, low to bottom)) {
-            canvas.drawText(String.format(Locale.ROOT, "%.0f kg", value), 0f, y + 4 * density, pen)
-            canvas.drawLine(left, y, right, y, pen)
+    fun display(days: List<WeightDay>, openDay: (LocalDate) -> Unit) {
+        removeAllViews()
+        val row = LinearLayout(context)
+        val shortDate = DateTimeFormatter.ofPattern("d. M.")
+        val values = days.mapNotNull { it.kg }
+        val low = values.minOrNull() ?: 0.0
+        val range = (values.maxOrNull() ?: low) - low
+        for ((date, kg) in days) {
+            val value = kg?.let { it.toString().removeSuffix(".0").replace('.', ',') }
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumWidth = dp(58)
+                setPadding(dp(6),dp(6),dp(6),dp(6))
+                contentDescription = "Otevřít den ${date.format(weightCalendarDate)} • " +
+                    (value?.let { "$it kg" } ?: "bez vážení")
+                setOnClickListener { openDay(date) }
+                isFocusable = true
+            }
+            fun caption(label: String) = TextView(context).apply {
+                text = label
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            column.addView(caption(value ?: "–"))
+            val dot = View(context).apply {
+                if (kg != null) background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(0, 149, 171))
+                }
+            }
+            val offset = if (kg == null || range == 0.0) dp(30)
+                else (dp(60) * (1 - (kg - low) / range)).roundToInt()
+            column.addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)).apply {
+                topMargin = dp(4) + offset
+                bottomMargin = dp(4) + dp(60) - offset
+            })
+            column.addView(caption(date.format(shortDate)))
+            row.addView(column)
         }
-        pen.color = Color.rgb(0, 100, 130)
-        for ((day, kg) in points) {
-            val x = left + day * (right - left) / 27f
-            val y = bottom - ((kg - low) / (high - low)).toFloat() * (bottom - top)
-            canvas.drawCircle(x, y, 3.5f * density, pen)
-        }
+        addView(row)
+        post { scrollTo(row.width, 0) }
     }
 }

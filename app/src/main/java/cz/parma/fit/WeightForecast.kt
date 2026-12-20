@@ -7,17 +7,20 @@ import kotlin.math.floor
 
 internal sealed class WeightForecast {
     object Sparse : WeightForecast()
+    object InvalidTarget : WeightForecast()
     object Unstable : WeightForecast()
     object NearTarget : WeightForecast()
     object TooFar : WeightForecast()
     data class Weeks(val from: Int, val to: Int) : WeightForecast()
 
     fun explanation(): String = when (this) {
-        Sparse -> "Pro odhad potřebujeme aspoň 4 vážení v každém ze 4 posledních sedmidenních období."
+        InvalidTarget -> "Cílová hmotnost není platná. Oprav nastavení cíle."
+        Sparse -> "Odhad není dostupný. Potřebujeme aspoň 4 vážení v každém ze 4 posledních sedmidenních období."
         Unstable -> "Týdenní průměry se nepřibližují k cíli dostatečně rovnoměrně. Odhad zatím neuvádíme."
         NearTarget -> "Poslední týdenní průměr je do 0,2 kg od cíle. Běžné kolísání může být větší."
         TooFar -> "Výhled by přesáhl půl roku. Na tak dlouho tempo neodhadujeme."
-        is Weeks -> "Orientačně za $from–$to týdnů, pokud bude pokračovat tempo posledních 4 týdnů. " +
+        is Weeks -> (if (from == to) "Orientačně během prvního týdne" else "Orientačně za $from–$to týdnů") +
+            ", pokud bude pokračovat tempo posledních 4 týdnů. " +
             "Rozmezí vychází z nejrychlejší a nejpomalejší změny týdenních průměrů s rezervou 25 %. " +
             "Je to ilustrace možného vývoje, ne doporučení ani záruka."
     }
@@ -25,8 +28,9 @@ internal sealed class WeightForecast {
 
 // Conservative scenarios, not a statistical confidence interval or a prescribed rate.
 internal fun weightForecast(history: Map<LocalDate, Double>, today: LocalDate, targetKg: Double): WeightForecast {
+    if (!targetKg.isFinite() || targetKg <= 0.0 || targetKg >= 1000.0) return WeightForecast.InvalidTarget
     val means = (0..3).map { week ->
-        val sample = (0..6).mapNotNull { day -> history[today.minusDays(week * 7L + day)] }
+        val sample = (0..6).mapNotNull { day -> history[today.minusDays(week * 7L + day)]?.takeIf { it.isFinite() && it > 0.0 && it < 1000.0 } }
         if (sample.size < 4) return WeightForecast.Sparse
         sample.average()
     }
@@ -38,6 +42,6 @@ internal fun weightForecast(history: Map<LocalDate, Double>, today: LocalDate, t
     if (slow < 0.05 || fast > slow * 2 || fast > means.first() * 0.01) return WeightForecast.Unstable
     val upper = ceil(abs(gap) / (slow * 0.75)).toInt()
     if (upper > 26) return WeightForecast.TooFar
-    val lower = floor(abs(gap) / (fast * 1.25)).toInt()
+    val lower = floor(abs(gap) / (fast * 1.25)).toInt().coerceAtLeast(1)
     return WeightForecast.Weeks(lower, upper)
 }

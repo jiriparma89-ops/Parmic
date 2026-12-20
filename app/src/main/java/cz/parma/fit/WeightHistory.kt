@@ -28,8 +28,19 @@ internal data class WeightTrend(val previousKg: Double, val recentKg: Double) {
 
 internal fun weightTrend(history: Map<LocalDate, Double>, today: LocalDate): WeightTrend? {
     fun mean(end: LocalDate): Double? {
-        val days = (0L..6L).mapNotNull { history[end.minusDays(it)] }
+        val days = (0L..6L).mapNotNull { history[end.minusDays(it)]?.takeIf { kg -> kg.isFinite() && kg > 0 && kg < 1000 } }
         return days.takeIf { it.size >= 3 }?.average()
     }
     return WeightTrend(mean(today.minusDays(7)) ?: return null, mean(today) ?: return null)
+}
+
+internal val weightCalendarDate = java.time.format.DateTimeFormatter.ofPattern("d. M. yyyy")
+internal data class WeightDay(val date: LocalDate, val kg: Double?)
+
+internal fun weightDays(history: Map<LocalDate, Double>, today: LocalDate, count: Int): List<WeightDay> {
+    require(count == 7 || count == 28)
+    return (count - 1 downTo 0).map { offset ->
+        val date = today.minusDays(offset.toLong())
+        WeightDay(date, history[date]?.takeIf { it.isFinite() && it > 0 && it < 1000 })
+    }
 }
