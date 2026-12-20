@@ -101,7 +101,11 @@ class MainActivity : ComponentActivity() {
     )
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { granted -> if (granted.isEmpty()) toast("Oprávnění nebyla udělena") else { refreshToday(); readHealth() } }
+    ) { granted ->
+        if (granted.isEmpty()) toast("Oprávnění nebyla udělena")
+        refreshToday()
+        readHealth()
+    }
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
@@ -467,6 +471,7 @@ class MainActivity : ComponentActivity() {
         coachRead?.cancel()
         val day = LocalDate.now()
         coachDay = day
+        coachActivity = null
         renderCoach()
         coachRead = lifecycleScope.launch {
             val result = try {
@@ -875,7 +880,7 @@ class MainActivity : ComponentActivity() {
         val time = DateTimeFormatter.ofPattern("d. M. HH:mm")
         fun describe(session: WorkoutSession): String {
             val pulse = if (pulses == null) "tep nedostupný"
-                else session.pulseText(pulses[session.source].orEmpty())
+                else session.pulseText(session.uniquePulse(sessions, pulses[session.source].orEmpty()))
             return "${session.start.atZone(zone).format(time)} • ${session.label} • ${session.minutes} min\n" +
                 "${session.source} • $pulse"
         }
@@ -1200,6 +1205,10 @@ class MainActivity : ComponentActivity() {
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
+        val ticket = DailyWidget.stepReads.begin()
+        fun denySteps() = DailyWidget.stepReads.accept(ticket, false) {
+            DailyWidget.hideSteps(this@MainActivity)
+        }
         renderCoach()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
         periodChart.visibility=View.GONE
@@ -1207,7 +1216,7 @@ class MainActivity : ComponentActivity() {
         stepsHeading.text=stepHeading(null)
         summary.text="Načítám dostupné údaje…"
         if(HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
-            DailyWidget.hideSteps(this)
+            denySteps()
             summary.text="Health Connect není dostupný"; return
         }
         val parts=mutableListOf<String>()
@@ -1217,7 +1226,7 @@ class MainActivity : ComponentActivity() {
                 val granted=client.permissionController.getGrantedPermissions()
                 ensureActive()
                 val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
-                if (!canReadSteps) DailyWidget.hideSteps(this@MainActivity)
+                if (!canReadSteps) denySteps()
                 val zone=ZoneId.systemDefault()
                 val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
@@ -1235,7 +1244,13 @@ class MainActivity : ComponentActivity() {
                 ensureActive()
                 val total = all?.get(metric)
                 if (canReadSteps && period == 0 && selectedDate == now.atZone(zone).toLocalDate()) {
-                    DailyWidget.record(this@MainActivity, total, now, zone)
+                    val stillAllowed = HealthPermission.getReadPermission(StepsRecord::class) in
+                        client.permissionController.getGrantedPermissions()
+                    ensureActive()
+                    if (!stillAllowed) throw SecurityException()
+                    DailyWidget.stepReads.accept(ticket, stillAllowed) {
+                        DailyWidget.record(this@MainActivity, total, now, zone)
+                    }
                 }
                 stepsHeading.text = stepHeading(total)
                 parts.add("Health Connect • načteno " + stepTime(Instant.now(), zone))
@@ -1268,10 +1283,15 @@ class MainActivity : ComponentActivity() {
                             ascendingOrder = false, pageSize = 1)).records.firstOrNull()
                     }
                     ensureActive()
+                    if (period == 0 && selectedDate == now.atZone(zone).toLocalDate()) {
+                        parts.add(stepRecency(latest?.endTime, now))
+                    }
                     if (latest != null) {
                         parts.add("Nejnovější záznam kroků začíná " +
                             stepTime(latest.startTime, zone) + " (" + latest.metadata.dataOrigin.packageName + ")")
-                    } else parts.add("Čas záznamu kroků není dostupný.")
+                    } else if (period != 0 || selectedDate != now.atZone(zone).toLocalDate()) {
+                        parts.add("Čas záznamu kroků není dostupný.")
+                    }
                     parts.add("Čas načtení není čas synchronizace hodinek. Součet závisí na prioritách zdrojů v Health Connect.")
                     if (period == 0) {
                         val hours = optionalStepDetail {
@@ -1322,8 +1342,11 @@ class MainActivity : ComponentActivity() {
                         page.records to page.pageToken
                     }
                 } else emptyList()
+                val uniqueExercises = exercises.distinctBy {
+                    WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
+                }
                 parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
-                    "Aktivity: "+exercises.size else "Aktivity: chybí oprávnění")
+                    "Aktivity: "+uniqueExercises.size else "Aktivity: chybí oprávnění")
                 val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
                     healthPages { token ->
                         val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
@@ -1332,14 +1355,14 @@ class MainActivity : ComponentActivity() {
                     }
                 } else null
                 ensureActive()
-                renderWorkouts(exercises,heartRates)
+                renderWorkouts(uniqueExercises,heartRates)
                 summary.text=parts.joinToString("\n")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ensureActive()
                 if (e is SecurityException) {
-                    DailyWidget.hideSteps(this@MainActivity)
+                    denySteps()
                     stepsHeading.text = stepHeading(null)
                     stepsGraph.visibility = View.GONE
                     periodChart.visibility = View.GONE

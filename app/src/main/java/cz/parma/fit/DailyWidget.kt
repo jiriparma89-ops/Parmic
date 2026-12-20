@@ -18,10 +18,12 @@ class DailyWidget : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         // Only the disposable widget cache. Never touch the diary or shift preferences.
+        stepReads.begin()
         cache(context).edit().clear().apply()
     }
 
     companion object {
+        internal val stepReads = StepReadOrder()
         private fun cache(context: Context) =
             context.getSharedPreferences("daily_widget", Context.MODE_PRIVATE)
 
@@ -31,6 +33,7 @@ class DailyWidget : AppWidgetProvider() {
         fun enabled(context: Context) = cache(context).getBoolean("enabled", false)
 
         fun setEnabled(context: Context, enabled: Boolean) {
+            stepReads.begin()
             cache(context).edit().clear().putBoolean("enabled", enabled).apply()
             refresh(context)
         }

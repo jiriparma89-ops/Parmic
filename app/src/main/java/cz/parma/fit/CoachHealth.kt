@@ -40,9 +40,7 @@ internal fun coachSnapshot(
         .filter { (origin, sample) -> origin.isNotBlank() && sample.time <= now && sample.bpm in 1L..300L }
         .distinct().sortedBy { it.second.time }.groupBy({ it.first }, { it.second })
     val records = today.map { session ->
-        val pulse = byOrigin[session.source].orEmpty().filter {
-            it.time >= session.start && it.time < session.end
-        }
+        val pulse = session.uniquePulse(today, byOrigin[session.source].orEmpty())
         CoachRecord(session, pulse, session.start >= midnight && session.end <= now)
     }
     val last = records.lastOrNull()?.session

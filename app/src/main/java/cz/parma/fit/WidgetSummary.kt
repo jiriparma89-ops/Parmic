@@ -23,7 +23,12 @@ internal fun widgetSummary(
     return WidgetSummary(
         "Parmic • " + day.format(DateTimeFormatter.ofPattern("d. M. yyyy")),
         if (available) "$total kroků" else "Kroky bez údajů",
-        if (available) "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm")) else "Otevři denní přehled",
+        when {
+            !available -> "Otevři denní přehled"
+            java.time.Duration.between(readAt, now).toMinutes() >= 60 ->
+                "Starší údaj • načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
+            else -> "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
+        },
         shift
     )
 }
