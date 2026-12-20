@@ -25,14 +25,21 @@ internal fun coachHistory(
     val totals = mutableMapOf<LocalDate, Duration>()
     var coveredUntil = first
     val completed = sessions.orEmpty()
-        .filter { it.start < it.end && it.end > first && it.end <= midnight }
+        .filter { it.start < it.end && it.start < midnight && it.end > first && it.end <= now }
+        // A completed session extending into today contributes only its earlier part here.
+        .map { if (it.end > midnight) it.copy(end = midnight) else it }
         .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
     for (record in completed) {
         if (record.end <= coveredUntil) continue
-        val added = Duration.between(maxOf(record.start, coveredUntil), record.end)
-        // The end is exclusive. A ride ending exactly at midnight belongs to yesterday.
-        val day = record.end.minusNanos(1).atZone(zone).toLocalDate()
-        totals[day] = (totals[day] ?: Duration.ZERO) + added
+        // Split unique time at local midnight, including DST days.
+        var cursor = maxOf(record.start, coveredUntil)
+        while (cursor < record.end) {
+            val day = cursor.atZone(zone).toLocalDate()
+            val boundary = day.plusDays(1).atStartOfDay(zone).toInstant()
+            val end = minOf(boundary, record.end)
+            totals[day] = (totals[day] ?: Duration.ZERO) + Duration.between(cursor, end)
+            cursor = end
+        }
         coveredUntil = record.end
     }
     val minutes = totals.mapValues { it.value.toMinutes() }.filterValues { it > 0 }

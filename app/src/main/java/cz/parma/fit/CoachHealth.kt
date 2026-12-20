@@ -107,5 +107,17 @@ internal fun coachWeekSnapshot(
     val snapshot = coachSnapshot(now, zone, sleep, sessions, samples)
         ?: if (history.sleep.isEmpty()) return null
         else CoachActivity(now.atZone(zone).toLocalTime(), false, activityKnown = false)
-    return snapshot.copy(history = history)
+    val midnight = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
+    val records = snapshot.records.map { record ->
+        val session = record.session
+        if (session.start >= midnight || session.end > now) record
+        else record.copy(
+            session = session.copy(start = midnight),
+            pulse = record.pulse.filter { it.time >= midnight },
+            completed = true,
+            overnightStart = session.start
+        )
+    }
+    return snapshot.copy(history = history, records = records,
+        latestPulse = records.lastOrNull()?.pulse.orEmpty())
 }

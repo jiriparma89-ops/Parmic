@@ -6,7 +6,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.security.MessageDigest
 
-internal data class CoachRecord(val session: WorkoutSession, val pulse: List<WorkoutPulse>, val completed: Boolean)
+internal data class CoachRecord(val session: WorkoutSession, val pulse: List<WorkoutPulse>, val completed: Boolean,
+    val overnightStart: java.time.Instant? = null)
 internal data class MatchOption(val key: String, val label: String)
 internal fun List<MatchOption>.declineKey() = "no." + map { it.key }.sorted().joinToString(".")
 
@@ -34,7 +35,8 @@ private fun CoachRecord.describe(zone: ZoneId): String {
         "" -> "neznámý zdroj"
         else -> session.source
     }
-    return "${session.label} • ${session.minutes} min • $origin\n" +
+    val part = if (overnightStart != null) "Dnešní část • " else ""
+    return "$part${session.label} • ${session.minutes} min • $origin\n" +
         "${clock.format(session.start)}–${clock.format(session.end)} • ${session.pulseText(pulse)}"
 }
 
@@ -68,7 +70,10 @@ internal fun reconcileToday(
     }
     val matches = suggestWorkouts(listOf(plan), records.map { it.session }, zone)
     val exact = matches[0]?.takeIf { it.source.isNotBlank() && complete.count { r -> plan.accepts(r.session.type) } == 1 }
-    val options = complete.map { MatchOption(it.session.fingerprint(), it.describe(zone)) }
+    val options = complete.map {
+        val original = it.session.copy(start = it.overnightStart ?: it.session.start)
+        MatchOption(original.fingerprint(), it.describe(zone))
+    }
     val key = "pair.$day.$kind"
     val selected = decision(key)
     val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
@@ -76,13 +81,14 @@ internal fun reconcileToday(
     val chosen = when {
         confirmed != null -> complete[confirmed]
         selected != null -> null
-        else -> complete.singleOrNull { it.session == exact }
+        else -> complete.singleOrNull { it.overnightStart == null && it.session == exact }
     }
     if (chosen == null) {
         val why = when {
             selected != null && !declined -> "Údaje se změnily. Zkontroluj znovu předchozí volbu."
             declined -> "Párování odmítnuto. Nic není započítáno."
             complete.size > 1 -> "Více možných záznamů. Vyber jeden, souběžné zdroje nesčítám."
+            complete.single().overnightStart != null -> "Aktivita začala včera. Potvrď pouze dnešní část."
             else -> "Typ, délka nebo zdroj se neshodují jednoznačně. Zatím nic nezapočítávám."
         }
         val text = "$before\n${options.last().label}\n$why\nKvůli zaznamenané zátěži další trénink nepřidávám."
