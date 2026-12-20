@@ -213,7 +213,12 @@ class MainActivity : ComponentActivity() {
             editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
         }
         button("Kontrola historie před a po aktualizaci") { historyDialog() }
-        button("Hmotnost a trend") { showWeightHistory() }
+        button("Hmotnost a trend") {
+            showWeightHistory { day ->
+                openDashboardDay(day)
+                scroll.post { scroll.smoothScrollTo(0, dateRow.top) }
+            }
+        }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
