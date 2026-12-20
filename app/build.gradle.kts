@@ -2,7 +2,23 @@ plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
 }
+val releaseSigningConfigured = listOf(
+  "PARMIC_KEYSTORE_PATH", "PARMIC_KEYSTORE_PASSWORD",
+  "PARMIC_KEY_ALIAS", "PARMIC_KEY_PASSWORD"
+).all { !System.getenv(it).isNullOrBlank() }
+
 android {
+  if (releaseSigningConfigured) {
+    signingConfigs {
+      create("parmicRelease") {
+        storeFile = file(System.getenv("PARMIC_KEYSTORE_PATH"))
+        storePassword = System.getenv("PARMIC_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("PARMIC_KEY_ALIAS")
+        keyPassword = System.getenv("PARMIC_KEY_PASSWORD")
+      }
+    }
+    buildTypes.getByName("release").signingConfig = signingConfigs.getByName("parmicRelease")
+  }
   namespace = "cz.parma.fit"
   compileSdk = 36
   defaultConfig {
