@@ -43,9 +43,11 @@ internal class PhotoPortion(val amounts: Map<PantryItem, Int>) {
     val carbs = nutrient { it.carbs }
     val fat = nutrient { it.fat }
 
-    fun recipes() = suggestDinners(amounts).filter { batch ->
+    // Photo suggestions include breakfast recipes as well as dinners.
+    // Rank complete recipes first, then by missing grams; never infer stock.
+    fun recipes() = Dinner.entries.map { DinnerBatch(it) }.filter { batch ->
         batch.perPlate.keys.any { it in amounts }
-    }.take(2)
+    }.sortedBy { shoppingList(listOf(it), amounts).values.sum() }.take(2)
 }
 
 // Confirmation belongs to the exact draft shown, including corrections made after recognition.

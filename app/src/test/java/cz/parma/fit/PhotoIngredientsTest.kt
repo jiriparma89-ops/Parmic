@@ -19,7 +19,17 @@ class PhotoIngredientsTest {
         val portion = PhotoPortion(mapOf(PantryItem.RICE to 200, PantryItem.TOMATO to 50))
         assertEquals(269, portion.kcal)
         assertEquals(6, portion.protein)
-        assertEquals(listOf(Dinner.BOWL, Dinner.SALAD), portion.recipes().map { it.dish })
+        assertEquals(listOf(Dinner.BOWL, Dinner.FRUIT_YOGURT), portion.recipes().map { it.dish })
+    }
+
+    @Test fun breakfastIngredientsProduceAvailableRecipeFirst() {
+        val stock = Dinner.OAT_BOWL.grams
+        val portion = PhotoPortion(stock)
+        val recipes = portion.recipes()
+        assertEquals(Dinner.OAT_BOWL, recipes.first().dish)
+        assertTrue(shoppingList(recipes.take(1), stock).isEmpty())
+        assertTrue(recipes.all { batch -> batch.perPlate.keys.any { it in stock } })
+        assertEquals(Dinner.OAT_BOWL.grams, stock)
     }
 
     @Test(expected = IllegalArgumentException::class)
