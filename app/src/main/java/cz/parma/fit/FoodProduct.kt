@@ -1,5 +1,6 @@
 package cz.parma.fit
 
+import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -35,4 +36,23 @@ internal class FoodProduct(val name: String, val kcal: Double, val protein: Doub
 internal fun foodProduct(name: String, kcal: Double?, protein: Double?): FoodProduct? {
     if (name.isBlank() || kcal == null || kcal !in 0.0..1000.0) return null
     return FoodProduct(name.trim(), kcal, protein?.takeIf { it in 0.0..100.0 })
+}
+
+// Only a valid response for the requested product may proceed to the unit dialog.
+internal fun lookupResponse(code: String, result: JSONObject): FoodProduct? {
+    if (!validEan(code) || result.optInt("status", 0) != 1) return null
+    val product = result.optJSONObject("product") ?: return null
+    val returned = (result.opt("code") ?: product.opt("code")) as? String ?: return null
+    if (returned != code) return null
+    val nutrients = product.optJSONObject("nutriments") ?: return null
+    val name = listOf("product_name_cs", "product_name")
+        .mapNotNull { product.opt(it) as? String }.firstOrNull { it.isNotBlank() } ?: return null
+    return foodProduct(name, nutrients.optDouble("energy-kcal_100g"), nutrients.optDouble("proteins_100g"))
+}
+
+internal data class FoodDraft(
+    val name: String, val energy: String, val protein: String, val photo: String, val weight: String
+) {
+    val hasValues get() = listOf(name, energy, protein, weight).any { it.isNotBlank() }
+    fun acceptsLookup(current: FoodDraft, replace: Boolean) = current == this && (!hasValues || replace)
 }

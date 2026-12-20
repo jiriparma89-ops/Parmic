@@ -22,7 +22,7 @@ import java.net.URL
 
 private fun lookupProduct(code: String): FoodProduct? {
     require(validEan(code))
-    val fields = "product_name_cs,product_name,nutriments"
+    val fields = "code,product_name_cs,product_name,nutriments"
     val url = URL("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=$fields")
     val connection = url.openConnection() as HttpURLConnection
     try {
@@ -33,10 +33,7 @@ private fun lookupProduct(code: String): FoodProduct? {
         if (connection.responseCode == 404) return null
         check(connection.responseCode == 200)
         val result = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-        val product = result.optJSONObject("product") ?: return null
-        val nutrients = product.optJSONObject("nutriments") ?: return null
-        val name = product.optString("product_name_cs").ifBlank { product.optString("product_name") }
-        return foodProduct(name, nutrients.optDouble("energy-kcal_100g"), nutrients.optDouble("proteins_100g"))
+        return lookupResponse(code, result)
     } finally {
         connection.disconnect()
     }
@@ -143,8 +140,8 @@ private fun ComponentActivity.showPortion(product: FoodProduct, prefill: (FoodPo
     val protein = product.protein?.let { "$it g bílkovin" } ?: "bílkoviny neuvedeny"
     val dialog = AlertDialog.Builder(this)
         .setTitle(product.name)
-        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř hodnoty i jejich jednotku podle obalu. Pokud jednotku nebo shodu hodnot neznáš, zruš dialog a zadej ověřené údaje ručně. Výpočet je odhad. Předvyplnění nahradí rozepsaný název, kalorie a bílkoviny.")
-        .setView(content)
+        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř hodnoty i jejich jednotku podle obalu. Pokud jednotku nebo shodu hodnot neznáš, zruš dialog a zadej ověřené údaje ručně. Výpočet je odhad. Nahrazení rozepsaných údajů ještě potvrdíš.")
+        .setView(android.widget.ScrollView(this).apply { addView(content) })
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Předvyplnit", null)
         .show()

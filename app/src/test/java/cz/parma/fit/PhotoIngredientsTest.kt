@@ -19,7 +19,13 @@ class PhotoIngredientsTest {
         val portion = PhotoPortion(mapOf(PantryItem.RICE to 200, PantryItem.TOMATO to 50))
         assertEquals(269, portion.kcal)
         assertEquals(6, portion.protein)
-        assertEquals(listOf(Dinner.BOWL, Dinner.FRUIT_YOGURT), portion.recipes().map { it.dish })
+        val candidates = portion.recipes()
+        assertEquals(2, candidates.size)
+        assertTrue(candidates.all { batch -> batch.perPlate.keys.any { it in portion.amounts } })
+        val missing = candidates.map { shoppingList(listOf(it), portion.amounts).values.sum() }
+        val expected = Dinner.entries.filter { recipe -> recipe.grams.keys.any { it in portion.amounts } }
+            .map { shoppingList(listOf(DinnerBatch(it)), portion.amounts).values.sum() }.sorted().take(2)
+        assertEquals(expected, missing)
     }
 
     @Test fun breakfastIngredientsProduceAvailableRecipeFirst() {

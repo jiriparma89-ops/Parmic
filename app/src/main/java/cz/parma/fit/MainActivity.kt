@@ -265,11 +265,28 @@ class MainActivity : ComponentActivity() {
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
         button("Najít potravinu podle EAN") {
+            fun draft() = FoodDraft(food.text.toString(), calories.text.toString(), protein.text.toString(),
+                photoUri, portionWeight.text.toString())
+            val before = draft()
             showFoodLookup { portion ->
-                food.setText(portion.name)
-                calories.setText(portion.kcal)
-                protein.setText(portion.protein.orEmpty())
-                toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+                fun fill(replace: Boolean) {
+                    if (!before.acceptsLookup(draft(), replace)) {
+                        toast("Jídlo se mezitím změnilo. Nic jsem nepřepsal.")
+                        return
+                    }
+                    food.setText(portion.name)
+                    calories.setText(portion.kcal)
+                    protein.setText(portion.protein.orEmpty())
+                    // The previous weight belongs to the old photo draft. Never turn ml into grams.
+                    portionWeight.text.clear()
+                    toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+                }
+                if (!before.hasValues) fill(false)
+                else AlertDialog.Builder(this).setTitle("Nahradit rozepsané údaje?")
+                    .setMessage("${portion.name} • ${portion.kcal} kcal\nNahradím název, kalorie a bílkoviny." +
+                        if (before.photo.isBlank()) "" else " Fotku ponechám, hmotnost zadej znovu podle vážení.")
+                    .setNegativeButton("Zachovat původní", null)
+                    .setPositiveButton("Nahradit") { _, _ -> fill(true) }.show()
             }
         }
         photoLabel=label("Bez fotografie")

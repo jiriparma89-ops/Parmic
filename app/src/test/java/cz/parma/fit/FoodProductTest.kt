@@ -60,4 +60,27 @@ class FoodProductTest {
         for (raw in listOf("", "0", "-1", "1e9", "NaN", "1,2.3")) assertNull(product.portion(raw, PortionBasis.MASS))
         assertEquals("0", product.portion("100", PortionBasis.MASS)!!.kcal)
     }
+
+    @Test fun lookupRequiresMatchingCodeAndUsableNameAndEnergy() {
+        val code = "4006381333931"
+        val response = org.json.JSONObject("""{"code":"$code","status":1,"product":{
+            "product_name_cs":null,"product_name":"Drink","nutriments":{"energy-kcal_100g":40}}}""")
+        assertEquals("Drink",lookupResponse(code,response)!!.name)
+        assertNull(lookupResponse("96385074",response))
+        assertNull(lookupResponse(code,response.put("status",0)))
+        response.put("status",1).getJSONObject("product").remove("nutriments")
+        assertNull(lookupResponse(code,response))
+        assertNull(lookupResponse(code,org.json.JSONObject()))
+    }
+
+    @Test fun lookupCannotReplaceDraftWithoutConfirmationOrAfterAnotherEdit() {
+        val draft = FoodDraft("Čaj","5","","foto","95")
+        assertFalse(draft.acceptsLookup(draft,false))
+        assertTrue(draft.acceptsLookup(draft,true))
+        assertFalse(draft.acceptsLookup(draft.copy(weight="100"),true))
+        assertFalse(draft.acceptsLookup(draft.copy(photo="jiná"),true))
+        assertFalse(draft.acceptsLookup(draft.copy(energy="15"),true))
+        val blank = FoodDraft("","","","","")
+        assertTrue(blank.acceptsLookup(blank,false))
+    }
 }
