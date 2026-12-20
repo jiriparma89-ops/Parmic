@@ -24,6 +24,7 @@ class DailyWidget : AppWidgetProvider() {
 
     companion object {
         internal val stepReads = StepReadOrder()
+        const val OPEN_TODAY = "cz.parma.fit.widget.OPEN_TODAY"
         private fun cache(context: Context) =
             context.getSharedPreferences("daily_widget", Context.MODE_PRIVATE)
 
@@ -74,6 +75,7 @@ class DailyWidget : AppWidgetProvider() {
                     Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null))
             }
             val open = Intent(context, MainActivity::class.java).apply {
+                action = OPEN_TODAY
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val views = RemoteViews(context.packageName, R.layout.daily_widget).apply {
@@ -81,6 +83,8 @@ class DailyWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_steps, summary.steps)
                 setTextViewText(R.id.widget_time, summary.time)
                 setTextViewText(R.id.widget_shift, summary.shift)
+                setContentDescription(R.id.widget_panel, listOf(summary.date,summary.steps,summary.time,
+                    summary.shift,"Otevřít dnešní přehled").joinToString(". "))
                 setOnClickPendingIntent(R.id.widget_panel,
                     PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
             }

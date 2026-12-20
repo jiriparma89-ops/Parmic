@@ -54,14 +54,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.LocalDate
-import java.time.DayOfWeek
-import java.time.temporal.TemporalAdjusters
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private lateinit var dashboardSummary: TextView
+    private lateinit var overviewScroll: ScrollView
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
     private lateinit var periodChart: PeriodStepChart
@@ -129,13 +129,20 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor=Color.rgb(12,19,30)
         window.navigationBarColor=Color.rgb(12,19,30)
         val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(12,19,30)) }
+        overviewScroll = scroll
         screen=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(28,38,28,40)
         }
         scroll.addView(screen)
         setContentView(scroll)
-        header("PARMA FIT")
+        dashboardSummary = label("Dnes • načítám…").apply {
+            background = panel()
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isFocusable = true
+            setOnClickListener { openDashboardDay(LocalDate.now()) }
+        }
+        screen.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         todayCard = TodayCard(this, ::renderCoach,
             edit = { editRecovery(shiftPreferences(), ::renderCoach) },
             skip = {
@@ -151,36 +158,40 @@ class MainActivity : ComponentActivity() {
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
         dateHeading=TextView(this).apply {
             gravity=android.view.Gravity.CENTER
+            minimumHeight=dp(52)
+            isFocusable=true
             textSize=16f
             setTextColor(Color.WHITE)
             setOnClickListener {
                 android.app.DatePickerDialog(this@MainActivity,{ _,y,m,d ->
-                    selectedDate=LocalDate.of(y,m+1,d)
-                    refreshPeriod()
+                    openDashboardDay(LocalDate.of(y,m+1,d))
                 },selectedDate.year,selectedDate.monthValue-1,selectedDate.dayOfMonth).show()
             }
         }
         val next=Button(this).apply { text="›"; setOnClickListener { shiftPeriod(1) } }
         prev.contentDescription = "Předchozí období"
         next.contentDescription = "Další období"
-        dateRow.addView(prev,LinearLayout.LayoutParams(0,dp(52),1f))
-        dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,dp(52),4f))
-        dateRow.addView(next,LinearLayout.LayoutParams(0,dp(52),1f))
+        dateRow.addView(prev,LinearLayout.LayoutParams(dp(52),ViewGroup.LayoutParams.WRAP_CONTENT))
+        dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f))
+        dateRow.addView(next,LinearLayout.LayoutParams(dp(52),ViewGroup.LayoutParams.WRAP_CONTENT))
         screen.addView(dateRow)
-        val tabs=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        val compact = resources.configuration.screenWidthDp < 360 || resources.configuration.fontScale > 1.15f
+        val tabs=LinearLayout(this).apply { orientation=if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        fun tabSize() = if (compact) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f)
         periodButtons=listOf("Den","Týden","Měsíc").mapIndexed { index,name ->
             Button(this).apply {
                 text=name
                 isAllCaps=false
                 setOnClickListener { period=index;refreshPeriod() }
-                tabs.addView(this,LinearLayout.LayoutParams(0,dp(48),1f))
+                tabs.addView(this,tabSize())
             }
         }
         tabs.addView(Button(this).apply {
             text = "Dnes"
             isAllCaps = false
             setOnClickListener { openDashboardDay(LocalDate.now()) }
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }, tabSize())
         screen.addView(tabs)
         updatePeriodHeading()
         stepsHeading=label("KROKY  •  načítám…")
@@ -344,15 +355,26 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == DailyWidget.OPEN_TODAY) openDashboardDay(LocalDate.now())
+    }
+
     private fun openDashboardDay(day: LocalDate) {
         selectedDate = day
         period = 0
         refreshPeriod()
+        overviewScroll.post {
+            if (period == 0 && selectedDate == day) {
+                val row = dateHeading.parent as View
+                overviewScroll.smoothScrollTo(0, row.top)
+            }
+        }
     }
 
     private val refreshClock = object : Runnable {
         override fun run() {
-            if (coachDay != LocalDate.now()) refreshToday() else renderCoach()
+            if (coachDay != LocalDate.now()) { renderHistory(); refreshToday() } else renderCoach()
             screen.postDelayed(this, 60_000L)
         }
     }
@@ -401,16 +423,8 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun toast(t:String) { Toast.makeText(this,t,Toast.LENGTH_LONG).show() }
-    private fun periodStart():LocalDate=when(period) {
-        1 -> selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        2 -> selectedDate.withDayOfMonth(1)
-        else -> selectedDate
-    }
-    private fun periodEnd():LocalDate=when(period) {
-        1 -> periodStart().plusWeeks(1)
-        2 -> periodStart().plusMonths(1)
-        else -> selectedDate.plusDays(1)
-    }
+    private fun periodStart() = dashboardStart(selectedDate, period)
+    private fun periodEnd() = dashboardEnd(selectedDate, period)
     private fun updatePeriodHeading() {
         val fmt=DateTimeFormatter.ofPattern("d. M. yyyy")
         dateHeading.text=when(period) {
@@ -418,7 +432,12 @@ class MainActivity : ComponentActivity() {
             2 -> selectedDate.format(DateTimeFormatter.ofPattern("LLLL yyyy",java.util.Locale("cs","CZ")))
             else -> selectedDate.format(fmt)
         }
-        periodButtons.forEachIndexed { index,b -> b.alpha=if(index==period) 1f else .55f }
+        dateHeading.contentDescription = "Vybrat den v kalendáři • ${dateHeading.text}"
+        periodButtons.forEachIndexed { index,b ->
+            b.isSelected = index == period
+            b.text = (if (b.isSelected) "✓ " else "") + listOf("Den","Týden","Měsíc")[index]
+            b.setPadding(dp(2),dp(6),dp(2),dp(6))
+        }
     }
     private fun shiftPeriod(direction:Int) {
         selectedDate=when(period) {
@@ -444,8 +463,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shiftLabel(code:String)=when(code) {
-        "R" -> "Ranní 06–18"
-        "N" -> "Noční 18–06"
+        "R", "R2" -> "Ranní 06–18"
+        "N", "N2" -> "Noční 18–06"
         "V" -> "Volno"
         "SD" -> "SD – krátká směna 06–14"
         "D" -> "Dovolená"
@@ -488,12 +507,14 @@ class MainActivity : ComponentActivity() {
     private var coachActivity: Pair<LocalDate, CoachActivity>? = null
     private var coachDay = LocalDate.now()
     private var coachRead: Job? = null
+    private var dashboardLoading = true
 
     private fun refreshToday() {
         coachRead?.cancel()
         val day = LocalDate.now()
         coachDay = day
         coachActivity = null
+        dashboardLoading = true
         renderCoach()
         coachRead = lifecycleScope.launch {
             val result = try {
@@ -502,6 +523,7 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (_: Exception) { null }
             ensureActive()
+            dashboardLoading = false
             coachActivity = result?.let { day to it }
             renderCoach()
         }
@@ -532,6 +554,17 @@ class MainActivity : ComponentActivity() {
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
             }.toMap(), todayCard::decision)
         todayCard.show(today, result, skipped)
+        updateDashboardSummary()
+    }
+
+    private fun updateDashboardSummary() {
+        val today = LocalDate.now()
+        val activity = coachActivity?.takeIf { it.first == today }?.second
+        val shift = shiftLabel(getStoredShifts().optString(today.toString()))
+        val latest = activity?.records?.filter { it.completed }?.maxByOrNull { it.session.end }?.session
+        val line = activityLine(LocalTime.now(), activity?.readAt, activity?.activityKnown == true,
+            latest?.let { "${it.label} • ${it.minutes} min" }, dashboardLoading)
+        dashboardSummary.text = "Dnes • $shift   ›   Detail dne\n$line\n${goalSummary.text}"
     }
 
     private fun renderShifts() {
@@ -983,6 +1016,7 @@ class MainActivity : ComponentActivity() {
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             history.text="Deník nelze načíst."
             goalSummary.text="Zůstatek nelze určit."
+            updateDashboardSummary()
             return
         }
         val today=LocalDate.now()
@@ -1008,17 +1042,19 @@ class MainActivity : ComponentActivity() {
             if(day<start || day>=end) continue
             intake.add(energy)
             proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
-            items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
+            items.add((if (period == 0) "" else day.format(DateTimeFormatter.ofPattern("d. M. "))) + x.optString("time")+" • "+x.optString("meal")+" • "+
                 x.optString("name")+(if (x.has("portionGrams")) " • "+x.optString("portionGrams")+" g" else "")+
                 " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
+        updateDashboardSummary()
         val pastGoal=if(period==0 && start<today) DailyGoal.on(start,settings) else null
         val energyTotal=if(null in intake) "Neúplný příjem" else "${intake.filterNotNull().sum().roundToInt()} kcal"
         val proteinTotal=if(null in proteins) "bílkoviny neúplné" else "${proteins.filterNotNull().sum().roundToInt()} g bílkovin"
         history.text=listOfNotNull(
+            dateHeading.text.toString(),
             pastGoal?.summaryForDay(intake),
             if(intake.isNotEmpty()) "$energyTotal • $proteinTotal" else "Zatím žádná jídla",
             items.joinToString("\n\n")
@@ -1417,7 +1453,12 @@ private class HourlyStepsChart(context:Context):View(context) {
     // Incoming Health Connect values are steps PER HOUR. Garmin-style day chart
     // displays the cumulative total, not a series of isolated hourly spikes.
     var values=IntArray(24)
-        set(v) { field=v.copyOf(); invalidate() }
+        set(v) {
+            field=v.copyOf()
+            contentDescription = "Kroky během dne $chartDate • celkem ${v.sum()}. " +
+                v.indices.filter { v[it] > 0 }.joinToString(", ") { "$it h • ${v[it]}" }
+            invalidate()
+        }
 
     private val grid=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=Color.rgb(52,68,82); strokeWidth=dp(1f)
@@ -1437,10 +1478,10 @@ private class HourlyStepsChart(context:Context):View(context) {
         val w=width.toFloat()
         val h=height.toFloat()
         canvas.drawRoundRect(0f,0f,w,h,dp(16f),dp(16f),background)
-        val left=dp(46f)
+        val left=maxOf(dp(46f),labelPaint.measureText("999.9k")+dp(8f))
         val right=w-dp(16f)
         val top=dp(18f)
-        val bottom=h-dp(34f)
+        val bottom=h-maxOf(dp(34f),labelPaint.textSize+dp(12f))
         if(right<=left || bottom<=top) return
 
         val cumulative=IntArray(25)
@@ -1462,9 +1503,10 @@ private class HourlyStepsChart(context:Context):View(context) {
         }
 
         labelPaint.textAlign=Paint.Align.CENTER
-        for(hour in 0..24 step 4) {
+        val spacing = if ((right-left)/6f < labelPaint.measureText("00")+dp(8f)) 8 else 4
+        for(hour in 0..24 step spacing) {
             val x=left+(right-left)*hour/24f
-            canvas.drawText(hour.toString().padStart(2,'0'),x.coerceIn(left+dp(8f),right-dp(8f)),bottom+dp(21f),labelPaint)
+            canvas.drawText(hour.toString().padStart(2,'0'),x.coerceIn(left,right),bottom+labelPaint.textSize+dp(3f),labelPaint)
         }
 
         // Do not draw the full future day as a flat line. Historical days are
