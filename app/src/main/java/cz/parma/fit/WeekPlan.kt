@@ -49,7 +49,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
 
     // Reserve all other pending meals before comparing replacements for this slot.
     fun replacementOptions(day: LocalDate, slot: MealSlot): List<Pair<DinnerBatch, Int>> {
-        val current = this[day].getValue(slot)
+        if (day !in days) return emptyList()
+        val current = pending(day)[slot] ?: return emptyList()
         val others = days.flatMap { date ->
             pending(date).filterKeys { date != day || it != slot }.values
         }
@@ -60,6 +61,14 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             .map { it.copy(portions = current.portions) }
             .map { it to shoppingList(listOf(it), remaining).values.sum() }
             .sortedBy { it.second }
+    }
+
+    // A prospective swap shares the very same pantry as the rest of the draft.
+    fun missingAfterSwap(day: LocalDate, slot: MealSlot, candidate: DinnerBatch): Map<PantryItem,Int> {
+        require(day in days && pending(day)[slot]?.portions == candidate.portions)
+        return shoppingList(days.flatMap { date ->
+            pending(date).map { (key,batch) -> if (day == date && slot == key) candidate else batch }
+        }, stock)
     }
 
     fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)

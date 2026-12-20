@@ -80,6 +80,8 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
         .setView(ScrollView(this).apply { addView(body) })
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Uložit plán a zásoby") { _, _ -> savePlan() }.create()
+    fun groceries(missing: Map<PantryItem,Int>) =
+        missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
     fun render() {
         body.removeAllViews()
         body.note("Návrh tří jídel denně. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
@@ -92,10 +94,7 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
                 }.show()
         }
         body.action("Upravit zásoby") { quantities(null) { render() } }
-        val missing = plan.missing()
-        body.note("Dokoupit na celé období\n" + missing.entries.joinToString("\n") { (item,g) ->
-            "${item.label} • $g g"
-        }.ifEmpty { "Vše je doma" })
+        body.note("Dokoupit na celé období\n" + groceries(plan.missing()))
         body.action("Vybrat den • ${day.format(fmt)}") {
             val titles = plan.days.map { date ->
                 "${date.format(fmt)} • ${plan.summary(date, DailyGoal.on(date,goals)).substringBefore('\n')}"
@@ -149,12 +148,22 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
             body.action("Vyměnit jídlo") {
                 val choices = plan.replacementOptions(day,index)
                 val titles = choices.map { (candidate, lack) ->
-                    "${candidate.dish.label} • ${candidate.portions} porcí • chybí $lack g"
+                    "${candidate.dish.label} • ≈ ${candidate.kcal} kcal na porci • chybí $lack g"
                 }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Po rezervaci ostatních jídel")
                     .setItems(titles) { _, selected ->
-                        plan[day][index] = choices[selected].first
-                        render()
+                        val next = choices[selected].first
+                        val shopping = groceries(plan.missingAfterSwap(day, index, next))
+                        val delta = next.kcal - batch.kcal
+                        val change = if (delta > 0) "+$delta" else delta.toString()
+                        AlertDialog.Builder(this).setTitle(next.dish.label)
+                            .setMessage("Počet porcí • ${next.portions}\nJedna porce ≈ ${next.kcal} kcal (změna $change kcal)\n" +
+                                "${next.dish.method}\n\nDokoupit na celé období po výměně\n$shopping")
+                            .setNegativeButton("Zrušit", null)
+                            .setPositiveButton("Vyměnit v návrhu") { _, _ ->
+                                plan[day][index] = next
+                                render()
+                            }.show()
                     }.show()
             }
             if (day == today) body.action("Uložit plán i zásoby a předvyplnit jednu porci") {
