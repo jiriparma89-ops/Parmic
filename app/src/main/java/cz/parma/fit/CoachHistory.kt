@@ -25,7 +25,9 @@ internal fun coachHistory(
     val totals = mutableMapOf<LocalDate, Duration>()
     var coveredUntil = first
     val completed = sessions.orEmpty()
-        .filter { it.start < it.end && it.end > first && it.end <= midnight }
+        .filter { it.start < it.end && it.start < midnight && it.end > first && it.end <= now }
+        // A completed session extending into today contributes only its earlier part here.
+        .map { if (it.end > midnight) it.copy(end = midnight) else it }
         .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
     for (record in completed) {
         if (record.end <= coveredUntil) continue
