@@ -64,7 +64,10 @@ internal fun sleepHistory(
         if (latest.modified > Instant.EPOCH && latest.modified <= now) {
             lines += "Změna záznamu v Health Connect: " + clock.format(latest.modified)
         }
-        lines += latest.phases.entries.joinToString(" • ") { (phase, duration) ->
+        val span = Duration.between(latest.start, latest.end)
+        val validPhases = latest.phases.values.all { !it.isNegative && it <= span } &&
+            latest.phases.values.fold(Duration.ZERO) { sum, value -> sum.plus(value) } <= span
+        lines += (if (validPhases) latest.phases else emptyMap()).entries.joinToString(" • ") { (phase, duration) ->
             "$phase ${duration.toMinutes()} min"
         }.ifEmpty { "Fáze spánku nejsou dostupné." }
     }
