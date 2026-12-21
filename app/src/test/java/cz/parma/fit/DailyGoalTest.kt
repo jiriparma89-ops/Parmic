@@ -48,6 +48,11 @@ class DailyGoalTest {
         }
     }
 
+    @Test fun overflowingEnergyTotalIsNotDisplayedAsValid() {
+        assertTrue(goal.summaryForDay(listOf(Int.MAX_VALUE.toDouble(), 1.0)).contains("nelze určit"))
+        assertTrue(goal.summaryForDay(listOf(Double.MAX_VALUE, Double.MAX_VALUE)).contains("nelze určit"))
+    }
+
     @Test fun czechDecimalsAndInvalidValues() {
         assertEquals(10.5, mealNumber("10,5"))
         for (bad in listOf("NaN", "Infinity", "", "-1", "1e100")) assertNull(mealNumber(bad))
