@@ -42,7 +42,11 @@ internal fun DailyGoal.summaryForDay(intake: List<Double?>): String {
     if (intake.any { it == null || !it.isFinite() || it < 0 }) {
         return "$title\nChybí údaje o příjmu. Zůstatek nelze určit."
     }
-    val logged = intake.filterNotNull().sum().roundToInt()
+    val total = intake.filterNotNull().sum()
+    if (!total.isFinite() || total > Int.MAX_VALUE.toDouble()) {
+        return "$title\nChybí údaje o příjmu. Zůstatek nelze určit."
+    }
+    val logged = total.roundToInt()
     val balance = when {
         logged > target -> "nad cílem o ${logged - target} kcal"
         logged < target -> "zbývá ${target - logged} kcal"
