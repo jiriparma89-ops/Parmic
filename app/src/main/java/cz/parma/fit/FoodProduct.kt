@@ -42,8 +42,10 @@ internal fun foodProduct(name: String, kcal: Double?, protein: Double?): FoodPro
 internal fun lookupResponse(code: String, result: JSONObject): FoodProduct? {
     if (!validEan(code) || result.optInt("status", 0) != 1) return null
     val product = result.optJSONObject("product") ?: return null
-    val returned = (result.opt("code") ?: product.opt("code")) as? String ?: return null
-    if (returned != code) return null
+    // Reject contradictory identifiers even if the outer response matches.
+    val identifiers = listOf(result.opt("code"), product.opt("code"))
+        .filter { it != null && it != JSONObject.NULL }
+    if (identifiers.isEmpty() || identifiers.any { it !is String || it != code }) return null
     val nutrients = product.optJSONObject("nutriments") ?: return null
     val name = listOf("product_name_cs", "product_name")
         .mapNotNull { product.opt(it) as? String }.firstOrNull { it.isNotBlank() } ?: return null
