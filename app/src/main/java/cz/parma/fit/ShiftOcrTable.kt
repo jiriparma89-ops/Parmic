@@ -113,7 +113,9 @@ internal fun parseShiftOcrTable(tokens:List<ShiftOcrToken>, raw:String, fallback
             continue
         }
         val marks=cells[day]
-        val code=marks.orEmpty().map { codeOf(it.word) }.distinct().singleOrNull()
+        // Multiple marks in one cell may indicate overlapping rows or duplicate OCR.
+        // Even identical codes need review; split SD/R2/N2 were already combined.
+        val code=marks.orEmpty().singleOrNull()?.let { codeOf(it.word) }
         if(code!=null) recognized[date]=code else uncertain.add(date)
     }
     if(recognized.size<3) return null
