@@ -75,6 +75,14 @@ class ShiftOcrTableTest {
         assertTrue(result.uncertainCells.intersect(result.emptyLookingCells).isEmpty())
         assertTrue(result.uncertainCells.intersect(result.confirmedCodes.keys).isEmpty())
     }
+    @Test fun repeatedIdenticalCellMarksRequireManualReview() {
+        val result=parseShiftOcrTable(table()+token(5,"D").copy(y=27f),"Prosinec 2026",fallback)!!
+        assertTrue("2026-12-05" in result.uncertainCells)
+        assertFalse("2026-12-05" in result.confirmedCodes)
+        assertFalse("2026-12-05" in result.emptyLookingCells)
+        assertEquals("SD",result.confirmedCodes["2026-12-04"])
+    }
+
     @Test fun duplicateOrReversedHeaderDaysRequireManualReview() {
         val duplicate=table()+token(12,"12",5f).copy(x=365f)
         assertNull(parseShiftOcrTable(duplicate,"Prosinec 2026",fallback))
