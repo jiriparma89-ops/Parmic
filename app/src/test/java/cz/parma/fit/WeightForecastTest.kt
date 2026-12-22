@@ -34,6 +34,12 @@ class WeightForecastTest {
             weightForecast(weeks(80.0, 80.5, 81.0, 81.5), today, 79.7))
     }
 
+    @Test fun singleWeekLabelDoesNotMisrepresentLaterWeek() {
+        assertTrue(WeightForecast.Weeks(1, 1).explanation().contains("prvního týdne"))
+        assertTrue(WeightForecast.Weeks(2, 2).explanation().contains("2 týdnů"))
+        assertTrue(WeightForecast.Weeks(6, 11).explanation().contains("6–11"))
+    }
+
     @Test fun noProjectionForSparseOrOldMeasurements() {
         val history = weeks(80.0, 80.5, 81.0, 81.5).toMutableMap()
         repeat(4) { history.remove(today.minusDays(7L + it)) }
