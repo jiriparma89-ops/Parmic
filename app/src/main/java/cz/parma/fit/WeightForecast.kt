@@ -19,7 +19,7 @@ internal sealed class WeightForecast {
         Unstable -> "Týdenní průměry se nepřibližují k cíli dostatečně rovnoměrně. Odhad zatím neuvádíme."
         NearTarget -> "Poslední týdenní průměr je do 0,2 kg od cíle. Běžné kolísání může být větší."
         TooFar -> "Výhled by přesáhl půl roku. Na tak dlouho tempo neodhadujeme."
-        is Weeks -> (if (from == to) "Orientačně během prvního týdne" else "Orientačně za $from–$to týdnů") +
+        is Weeks -> (if (from == 1 && to == 1) "Orientačně během prvního týdne" else if (from == to) "Orientačně: $from týdnů" else "Orientačně za $from–$to týdnů") +
             ", pokud bude pokračovat tempo posledních 4 týdnů. " +
             "Rozmezí vychází z nejrychlejší a nejpomalejší změny týdenních průměrů s rezervou 25 %. " +
             "Je to ilustrace možného vývoje, ne doporučení ani záruka."
