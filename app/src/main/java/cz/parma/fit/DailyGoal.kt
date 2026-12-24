@@ -39,18 +39,22 @@ internal fun DailyGoal.summaryForDay(intake: List<Double?>): String {
     val target = kcal ?: return kind.label + " • bez kalorického cíle"
     val title = "${kind.label} • cíl $target kcal"
     if (intake.isEmpty()) return "$title\nZatím žádná zapsaná jídla."
-    if (intake.any { it == null || !it.isFinite() || it < 0 }) {
-        return "$title\nChybí údaje o příjmu. Zůstatek nelze určit."
-    }
-    val total = intake.filterNotNull().sum()
-    if (!total.isFinite() || total > Int.MAX_VALUE.toDouble()) {
-        return "$title\nChybí údaje o příjmu. Zůstatek nelze určit."
-    }
-    val logged = total.roundToInt()
+    val logged = diaryTotal(intake) ?: return "$title\nChybí údaje o příjmu. Zůstatek nelze určit."
     val balance = when {
         logged > target -> "nad cílem o ${logged - target} kcal"
         logged < target -> "zbývá ${target - logged} kcal"
         else -> "cíl naplněn"
     }
     return "$title\nZapsáno $logged kcal • $balance"
+}
+
+// Round only once, after validating all records for the selected period.
+internal fun diaryTotal(values: List<Double?>): Int? {
+    var total = 0.0
+    for (value in values) {
+        if (value == null || !value.isFinite() || value < 0) return null
+        total += value
+        if (total > Int.MAX_VALUE) return null
+    }
+    return total.roundToInt()
 }

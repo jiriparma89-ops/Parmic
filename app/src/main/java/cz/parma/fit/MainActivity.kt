@@ -725,7 +725,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val detected=parseShiftTable(result, month)
                     if(detected!=null) {
-                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells)
+                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells,month.year)
                     } else {
                         previewShiftImport(result.text,"Fotografie rozpisu",uri,month.year)
                     }
@@ -776,12 +776,12 @@ class MainActivity : ComponentActivity() {
                 editable.requestFocus()
             } else {
                 review.dismiss()
-                confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=uncertain + parsed.uncertainCells)
+                confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=uncertain + parsed.uncertainCells,year=year)
             }
         }
     }
 
-    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
+    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet(),year:Int) {
         // OCR results are editable before any changes are persisted.
         val rows=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
             "$day $code"
@@ -816,7 +816,7 @@ class MainActivity : ComponentActivity() {
         dialog.setOnShowListener {
             if(emptyLooking.isNotEmpty()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val saved=getStoredShifts().keys().asSequence().toSet()
-                val edited=parseShiftRows(input.text.toString(),selectedDate.year)
+                val edited=parseShiftRows(input.text.toString(),year)
                 val additions=optionalFreeDates(emptyLooking,saved,edited.confirmedCodes.keys + edited.uncertainCells)
                 if(additions.isEmpty()) toast("Žádná další volna k doplnění.")
                 else {
@@ -832,7 +832,7 @@ class MainActivity : ComponentActivity() {
                 var invalid:String?=null
                 for(line in lines) {
                     // Require exactly one date + shift: don't silently omit bad rows.
-                    val parsedLine=parseShiftRows(line,selectedDate.year).confirmedCodes
+                    val parsedLine=parseShiftRows(line,year).confirmedCodes
                     val validSyntax=Regex(
                         """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+(R2|N2|SD|[RNVD]|rann[ií]|no[cč]n[ií]|volno)$"""
                     ).matches(line)
@@ -1051,8 +1051,8 @@ class MainActivity : ComponentActivity() {
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()
         val pastGoal=if(period==0 && start<today) DailyGoal.on(start,settings) else null
-        val energyTotal=if(null in intake) "Neúplný příjem" else "${intake.filterNotNull().sum().roundToInt()} kcal"
-        val proteinTotal=if(null in proteins) "bílkoviny neúplné" else "${proteins.filterNotNull().sum().roundToInt()} g bílkovin"
+        val energyTotal=diaryTotal(intake)?.let { "$it kcal" } ?: "Neúplný příjem"
+        val proteinTotal=diaryTotal(proteins)?.let { "$it g bílkovin" } ?: "bílkoviny neúplné"
         history.text=listOfNotNull(
             dateHeading.text.toString(),
             pastGoal?.summaryForDay(intake),
