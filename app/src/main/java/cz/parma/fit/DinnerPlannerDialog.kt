@@ -11,8 +11,12 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
-    val intake = MealIntake.read(today, goals["foods"])
-    val plan = runCatching { WeekPlan(today, prefs.all, intake) }.getOrNull() ?: run {
+    val intake = MealIntake.read(today, goals["foods"], withSnack = true)
+    val rawShifts = checkedShifts(goals["shifts"])
+    val shifts = (0L..6L).map { today.plusDays(it) }.associateWith {
+        rawShifts?.optString(it.toString()).orEmpty()
+    }
+    val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
@@ -84,7 +88,7 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
         missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
     fun render() {
         body.removeAllViews()
-        body.note("Návrh tří jídel denně. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
+        body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {
             AlertDialog.Builder(this).setTitle("Kolik dní od dneška?")
                 .setItems((1..7).map { it.toString() }.toTypedArray()) { _, index ->
@@ -106,6 +110,8 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
                 }.show()
         }
         val goal = DailyGoal.on(day,goals)
+        body.note(plan.schedule(day)).textSize = 17f
+        if (rawShifts == null) body.note("Rozpis nelze načíst. Směny zůstávají beze změny.")
         body.note(plan.summary(day, goal)).textSize = 17f
         val recorded = plan.intake(day)?.recorded.orEmpty()
         if (recorded.isNotEmpty()) {
@@ -116,7 +122,7 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
             goal?.kcal == null -> body.note("Pro úpravu porcí nastav v přehledu denní kalorický cíl.")
             remaining == null -> body.note("Nejdřív zkontroluj údaje v deníku.")
             remaining <= 0 -> body.note("Cíl už je naplněn. Porce můžeš upravit ručně.")
-            plan.pending(day).isNotEmpty() -> body.action("Navrhnout jídla ze zásob • zbývá $remaining kcal") {
+            plan.pending(day).isNotEmpty() -> body.action("Navrhnout podle směny a zásob • zbývá $remaining kcal") {
                 val proposal = plan.suggest(day, goal)
                 if (proposal == null) {
                     Toast.makeText(this, "Do zůstatku se návrh nevejde. Uprav porce ručně.", Toast.LENGTH_LONG).show()
@@ -140,10 +146,41 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
         plan.pending(day).forEach { (index, batch) ->
             body.note("\n${index.label} • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f
             body.note(batch.perPlate.entries.joinToString("\n") { (item,g) ->
-                "${item.label} • ${g * batch.portions} g"
+                "${item.label} • $g g na porci • ${g * batch.portions} g celkem"
             })
             body.note(batch.dish.method)
             body.note("Porce ≈ ${batch.kcal} kcal • bílkoviny ${batch.protein} g • sacharidy ${batch.carbs} g • tuky ${batch.fat} g")
+            body.action("Ověřit hodnoty na 100 g") {
+                val reference = batch.perPlate.keys.joinToString("\n\n") { item ->
+                    "${item.label} • ${item.energy} kcal\nBílkoviny ${item.protein} g • sacharidy ${item.carbs} g • tuky ${item.fat} g"
+                }
+                AlertDialog.Builder(this).setTitle("USDA FoodData Central • SR Legacy")
+                    .setMessage("$reference\n\nOdhad pro každou surovinu = hodnota na 100 g × gramy na porci / 100. Zaokrouhluji až součet.")
+                    .setPositiveButton("Zavřít",null).show()
+            }
+            plan.nextDayBatch(day,index)?.let { next ->
+                body.action("Vařit na dva dny") {
+                    val tomorrow = day.plusDays(1)
+                    val count = batch.portions + next.portions
+                    val amounts = batch.perPlate.entries.joinToString("\n") { (item,g) ->
+                        "${item.label} • ${g * count} g"
+                    }
+                    val budget = plan.replacementBudget(tomorrow,index,DailyGoal.on(tomorrow,goals))
+                    val warning = when {
+                        budget == null -> "Rozpočet na další den nelze ověřit."
+                        next.kcal > budget -> "Plán na další den překročí denní cíl. Zkontroluj porce."
+                        else -> "Plán na další den se vejde do cíle."
+                    }
+                    val missing = groceries(plan.missingAfterSwap(tomorrow,index,next))
+                    AlertDialog.Builder(this).setTitle("${batch.dish.label} • $count porcí")
+                        .setMessage("${day.format(fmt)} • ${batch.portions} porcí\n${tomorrow.format(fmt)} • ${next.portions} porcí. Druhou dávku rychle zchlaď a ulož do lednice.\n$amounts\n\n" +
+                            "Nahradíš ${index.label.lowercase()} na ${tomorrow.format(fmt)} v návrhu. $warning\n\nDokoupit na celé období\n$missing")
+                        .setNegativeButton("Zrušit",null).setPositiveButton("Použít v návrhu") { _,_ ->
+                            plan[tomorrow][index] = next
+                            render()
+                        }.show()
+                }
+            }
             body.action("Upravit gramáž a porce") { quantities(index) { render() } }
             body.action("Vyměnit jídlo") {
                 val limit = plan.replacementBudget(day,index,goal)
