@@ -157,6 +157,8 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         screen.addView(todayCard)
+        button("Jídelníček a nákup") { openMeals() }
+        button("Výsledky za 7 a 28 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -230,7 +232,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
-        button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        button("Dostupné aktualizace") { checkForUpdate(true) }
         header("Můj cíl dnes")
         goalSummary=label("").apply {
             background=panel()
@@ -340,25 +342,28 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Uložit jídlo na dnešek") { saveFood() }
-        button("Recepty a jídelníček na 1–7 dní") {
-            showDinnerPlanner { slot, batch ->
-                if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
-                    toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
-                } else {
-                    meal.setSelection(slot.diaryIndex)
-                    food.setText(batch.dish.label + " (1 porce, odhad)")
-                    calories.setText(batch.kcal.toString())
-                    protein.setText(batch.protein.toString())
-                    toast("Zkontroluj porci a potvrď uložení jídla.")
-                }
-            }
-        }
+        button("Recepty a jídelníček na 1–7 dní") { openMeals() }
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
         readHealth()
         checkForUpdate(false)
         if (savedInstanceState == null) historyDialog(automatic = true)
+    }
+
+    private fun openMeals() {
+        showDinnerPlanner(onSave = ::renderHistory) { slot, batch ->
+            if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
+                toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
+            } else {
+                meal.setSelection(slot.diaryIndex)
+                food.setText(batch.dish.label + " (1 porce, odhad)")
+                calories.setText(batch.kcal.toString())
+                protein.setText(batch.protein.toString())
+                overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
+                toast("Zkontroluj porci a potvrď uložení jídla.")
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -561,7 +566,7 @@ class MainActivity : ComponentActivity() {
         val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
-            manual, targets, (1L..7L).mapNotNull { offset ->
+            manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
             }.toMap(), todayCard::decision)
@@ -576,7 +581,8 @@ class MainActivity : ComponentActivity() {
         val latest = activity?.records?.filter { it.completed }?.maxByOrNull { it.session.end }?.session
         val line = activityLine(LocalTime.now(), activity?.readAt, activity?.activityKnown == true,
             latest?.let { "${it.label} • ${it.minutes} min" }, dashboardLoading)
-        dashboardSummary.text = "Dnes • $shift   ›   Detail dne\n$line\n${goalSummary.text}"
+        val sleep = sleepLine(activity?.sleep, dashboardLoading)
+        dashboardSummary.text = "Dnes • $shift   ›   Detail dne\n${goalSummary.text}\n$nextFood\n$line\n$sleep"
     }
 
     private fun renderShifts() {
@@ -1023,9 +1029,12 @@ class MainActivity : ComponentActivity() {
         renderHistory()
         toast("Jídlo uloženo")
     }
+    private var nextFood = "Jídlo • načítám…"
+
     private fun renderHistory() {
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
+            nextFood = "Jídlo • deník nelze načíst"
             history.text="Deník nelze načíst."
             goalSummary.text="Zůstatek nelze určit."
             updateDashboardSummary()
@@ -1033,6 +1042,7 @@ class MainActivity : ComponentActivity() {
         }
         val today=LocalDate.now()
         val settings=prefs.all
+        val loggedMeals = mutableSetOf<String>()
         val todayIntake=mutableListOf<Double?>()
         val intake=mutableListOf<Double?>()
         val proteins=mutableListOf<Double?>()
@@ -1050,7 +1060,7 @@ class MainActivity : ComponentActivity() {
                 continue
             }
             val energy=mealNumber(x.optString("kcal"))
-            if(day==today) todayIntake.add(energy)
+            if(day==today) { todayIntake.add(energy); loggedMeals.add(x.optString("meal")) }
             if(day<start || day>=end) continue
             intake.add(energy)
             proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
@@ -1059,6 +1069,8 @@ class MainActivity : ComponentActivity() {
                 " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
+        nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
+            getSharedPreferences("dinnerPlanV1",MODE_PRIVATE).all)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()
@@ -1077,11 +1089,6 @@ class MainActivity : ComponentActivity() {
     private fun android.content.pm.PackageInfo.updateIdentity() = UpdateIdentity(
         packageName, longVersionCode, versionName,
         signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
-    )
-
-    private data class RemoteApk(
-        val tag:String, val page:String, val assetUrl:String,
-        val checksumUrl:String?, val apkName:String
     )
 
     private fun isPreviewChannel()=packageName.endsWith(".preview")
@@ -1108,13 +1115,6 @@ class MainActivity : ComponentActivity() {
         } finally { conn.disconnect() }
     }
 
-    private fun numericVersion(tag:String):List<Int>? {
-        val version=tag.removePrefix("preview-v").removePrefix("stable-v")
-        val numbers=version.split(".")
-        if(numbers.size!=3) return null
-        return numbers.map { it.toIntOrNull() ?: return null }
-    }
-
     private fun checkForUpdate(showNoUpdates:Boolean) {
         lifecycleScope.launch {
             try {
@@ -1127,44 +1127,11 @@ class MainActivity : ComponentActivity() {
                 val remote=withContext(Dispatchers.IO) {
                     val releases=JSONArray(fetchReleaseText(
                         "https://api.github.com/repos/jiriparma89-ops/Parmic/releases?per_page=50"))
-                    val channel=if(isPreviewChannel()) "preview-v" else "stable-v"
-                    val apkName=if(isPreviewChannel()) "Parmic-Preview.apk" else "Parmic.apk"
-                    val found=mutableListOf<RemoteApk>()
-                    for(i in 0 until releases.length()) {
-                        val release=releases.optJSONObject(i) ?: continue
-                        if(release.optBoolean("draft",false)) continue
-                        val tag=release.optString("tag_name")
-                        if(!tag.startsWith(channel) || numericVersion(tag)==null) continue
-                        val assets=release.optJSONArray("assets") ?: continue
-                        var apk:String?=null
-                        var checksum:String?=null
-                        for(j in 0 until assets.length()) {
-                            val entry=assets.optJSONObject(j) ?: continue
-                            val name=entry.optString("name")
-                            val url=entry.optString("browser_download_url")
-                            if(url!="https://github.com/jiriparma89-ops/Parmic/releases/download/$tag/$name") continue
-                            if(name==apkName) apk=url
-                            if(name==apkName+".sha256") checksum=url
-                        }
-                        val page=release.optString("html_url")
-                        if(apk!=null && page.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/tag/")) {
-                            found.add(RemoteApk(tag,page,apk,checksum,apkName))
-                        }
-                    }
-                    found.maxWithOrNull(Comparator { x,y ->
-                        val vx=numericVersion(x.tag) ?: listOf(0,0,0)
-                        val vy=numericVersion(y.tag) ?: listOf(0,0,0)
-                        for(k in 0..2) if(vx[k]!=vy[k]) return@Comparator vx[k].compareTo(vy[k])
-                        0
-                    })
+                    latestRelease(releases,isPreviewChannel())
                 }
                 if(remote==null || numericVersion(remote.tag)!!.zip(installed)
                         .firstOrNull { it.first!=it.second }?.let { it.first>it.second } != true) {
                     if(showNoUpdates) toast("Pro "+(if(isPreviewChannel()) "Preview" else "Parmic")+" není novější vydaná verze. Nainstalováno: $current")
-                    return@launch
-                }
-                if(remote.checksumUrl==null) {
-                    if(showNoUpdates) toast("Vydání ${remote.tag} nemá kontrolní součet. Aktualizaci nelze ověřit.")
                     return@launch
                 }
                 AlertDialog.Builder(this@MainActivity)
@@ -1188,7 +1155,7 @@ class MainActivity : ComponentActivity() {
             !packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(this)
                 .setTitle("Povolit instalaci aktualizace")
-                .setMessage("Android vyžaduje povolení instalace z Parmic. Po povolení se vrať do aplikace a klepni znovu na Zkontrolovat novou verzi. Bez tvého potvrzení nic neinstaluji.")
+                .setMessage("Android vyžaduje povolení instalace z Parmic. Po povolení se vrať do aplikace a klepni znovu na Dostupné aktualizace. Bez tvého potvrzení nic neinstaluji.")
                 .setNegativeButton("Zrušit",null)
                 .setPositiveButton("Otevřít nastavení") { _,_ ->
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -1201,7 +1168,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val archive=withContext(Dispatchers.IO) {
                     val expected=releaseChecksum(fetchReleaseText(
-                        requireNotNull(release.checksumUrl),1000),release.apkName)
+                        release.checksumUrl,1000),release.apkName)
                     val folder=File(cacheDir,"updates").apply { mkdirs() }
                     // A second download must not overwrite an APK already handed to Android.
                     val staleBefore=System.currentTimeMillis()-86_400_000L

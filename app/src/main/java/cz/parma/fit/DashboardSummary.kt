@@ -26,3 +26,21 @@ internal fun activityLine(now: LocalTime, readAt: LocalTime?, known: Boolean, la
     val time = readAt.format(DateTimeFormatter.ofPattern("HH:mm"))
     return (label ?: "Aktivita bez záznamu") + (if (stale) " • starší údaj z " else " • načteno ") + time
 }
+
+internal fun sleepLine(sleep: CoachSleep?, loading: Boolean): String = when {
+    loading -> "Spánek • načítám…"
+    sleep == null || sleep.upperMinutes <= 0 -> "Spánek • dnes bez ověřeného údaje"
+    else -> "Spánek • nejvýše ${sleep.upperMinutes / 60} h ${sleep.upperMinutes % 60} min • ${sleep.source}"
+}
+
+// Show only the user's saved plan. A suggested recipe is not a recorded meal.
+internal fun nextMealLine(day: LocalDate, logged: Set<String>, settings: Map<String,*>) : String {
+    val pending = MealSlot.entries.filterNot { it.label in logged }
+    if (pending.isEmpty()) return "Jídlo • všechny čtyři části dne zapsány"
+    for (slot in pending) {
+        val raw = settings[slot.key(day)] as? String ?: continue
+        val batch = DinnerBatch.decode(raw) ?: return "Jídlo • zkontroluj uložený plán"
+        return "${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal"
+    }
+    return "Jídlo • ${logged.size} druhů jídel zapsáno • bez dalšího plánu"
+}

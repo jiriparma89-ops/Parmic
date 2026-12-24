@@ -7,7 +7,7 @@ import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
@@ -79,6 +79,7 @@ internal fun Activity.showDinnerPlanner(prefill: (MealSlot, DinnerBatch) -> Unit
         editor.putInt("days", plan.length)
         plan.savedMeals().forEach { (key,value) -> editor.putString(key,value) }
         editor.apply()
+        onSave()
     }
     val dialog = AlertDialog.Builder(this).setTitle("Jídelníček od dneška")
         .setView(ScrollView(this).apply { addView(body) })
