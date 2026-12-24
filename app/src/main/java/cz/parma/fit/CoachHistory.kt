@@ -14,11 +14,11 @@ internal data class CoachHistory(
 )
 
 internal fun coachHistory(
-    now: Instant, zone: ZoneId, sessions: List<WorkoutSession>?, sleep: List<SleepEntry>?
+    now: Instant, zone: ZoneId, sessions: List<WorkoutSession>?, sleep: List<SleepEntry>?, days: Long = 7
 ): CoachHistory {
     val today = now.atZone(zone).toLocalDate()
     val midnight = today.atStartOfDay(zone).toInstant()
-    val first = today.minusDays(7).atStartOfDay(zone).toInstant()
+    val first = today.minusDays(days).atStartOfDay(zone).toInstant()
 
     val completed = sessions.orEmpty()
         .filter { it.start < it.end && it.start < midnight && it.end > first && it.end <= now }
@@ -27,7 +27,7 @@ internal fun coachHistory(
     val nights = sleep.orEmpty()
         .filter { it.usable && it.end <= now }
         .groupBy { it.end.atZone(zone).toLocalDate() }
-        .filterKeys { it >= today.minusDays(6) }
+        .filterKeys { it >= today.minusDays(days - 1) }
         .mapNotNull { (day, entries) ->
             // Use the last observed wake time as cutoff for that local day.
             mainSleep(entries, entries.maxOf { it.end }, zone)?.let { day to it.upperMinutes }

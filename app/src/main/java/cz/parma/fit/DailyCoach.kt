@@ -24,7 +24,8 @@ internal fun dailyAdvice(
     manualSummary: String? = null,
     today: LocalDate = LocalDate.now(),
     lighten: Boolean = false,
-    shortenHistory: Boolean = false
+    shortenHistory: Boolean = false,
+    mainOverride: Int? = null
 ): GuidedPlan {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
@@ -111,6 +112,7 @@ internal fun dailyAdvice(
     }
     val mainMinutes = when {
         reduce != null -> 2
+        mainOverride != null -> mainOverride
         goal == GoalKind.FITNESS && shift in setOf("D", "V") -> if (shortenHistory) 4 else 6
         else -> 4
     }
@@ -126,7 +128,7 @@ internal fun dailyAdvice(
     return GuidedPlan("$start • ${mode.title} ${mainMinutes + 6} min",
         guidedSteps(mode, mainMinutes, pace),
         "${reminder}$reason • $goalText$adjustment. $sleepPlan\n$source$feedback\n$sleepText\n" +
-            "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.")
+            "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.", mode)
 }
 
 // Build the same proposal the user would see before importing workouts, keeping
@@ -139,7 +141,8 @@ internal fun coachForToday(
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
-    val history = weeklyRecovery(day, activity?.history, pastShifts)
+    val completed = recentCompletions(day, decision)
+    val history = weeklyRecovery(day, withConfirmedMinutes(activity?.history, completed), pastShifts)
     // A single spike, duplicate samples or separate walks cannot establish
     // repeated elevated readings. This can only lighten an existing plan.
     val limit = recovery.target?.last
@@ -160,7 +163,7 @@ internal fun coachForToday(
             (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST)) &&
             (it.adjustment != WeekAdjustment.SHORT || initial.totalSeconds == 720)
     }
-    val proposed = when (adjust?.adjustment) {
+    val basePlan = when (adjust?.adjustment) {
         WeekAdjustment.REST -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             if (afterNight) initial.note else "Dnes vynech další zátěž a dej přednost regeneraci.")
         WeekAdjustment.LIGHT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
@@ -169,7 +172,16 @@ internal fun coachForToday(
             manual != null, recovery, manual, day, shortenHistory = true)
         null -> initial
     }
+    val change = if (manual == null && activity?.records.isNullOrEmpty() && adjust == null)
+        progression(day, basePlan, completed, shift, goal, recovery) else null
+    val proposed = when {
+        change == null -> basePlan
+        change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
+            "Dopřej si oddech. Při bolesti kolene zátěž vynech.")
+        else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
+            today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6)
+    }
     val result = reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)
-    return if (result.plan.steps == proposed.steps && adjust != null)
-        result.copy(historyReason = adjust.reason) else result
+    return if (result.plan.steps == proposed.steps)
+        result.copy(historyReason = change?.reason ?: adjust?.reason) else result
 }
