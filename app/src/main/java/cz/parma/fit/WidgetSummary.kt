@@ -37,5 +37,11 @@ internal fun widgetSummary(
 // Two activities can finish in reverse order. A future cache stamp can mean a clock reset.
 internal data class WidgetSteps(val total: Long?, val readAt: Instant, val zone: String) {
     fun refreshedBy(incoming: WidgetSteps, now: Instant): WidgetSteps =
-        if (zone == incoming.zone && readAt <= now && incoming.readAt < readAt) this else incoming
+        when {
+            // A malformed result must not replace a usable total.
+            incoming.readAt > now || incoming.total?.let { it < 0 } == true -> this
+            // A late query from the previous timezone must not undo newer data.
+            readAt <= now && incoming.readAt < readAt -> this
+            else -> incoming
+        }
 }
