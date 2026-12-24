@@ -1,6 +1,7 @@
 package cz.parma.fit
 
 import androidx.health.connect.client.records.ExerciseSessionRecord as Session
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,18 +101,30 @@ internal fun reconcileToday(
     val credited = minOf(session.minutes, plan.minutes.toLong())
     val remaining = plan.minutes - credited
     val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
-    val info = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
+    val importSummary = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
     val pulse = chosen.pulse.filter { it.time >= session.start && it.time < session.end }
     // A personal walking range is not a cycling or running zone.
     val matchedTargets = suggestWorkouts(savedTargets.map { it.first }, records.map { it.session }, zone)
     val targetIndex = matchedTargets.entries.singleOrNull { it.value == session }?.key
-    val limit = if (session.type == Session.EXERCISE_TYPE_WALKING) recovery.target?.last
-        else targetIndex?.let { savedTargets[it].second.last }
+    val target = if (session.type == Session.EXERCISE_TYPE_WALKING) recovery.target
+        else targetIndex?.let { savedTargets[it].second }
+    // A burst of many samples cannot cover gaps. Count observed minute buckets,
+    // never interpolate time in zone or transfer walking limits to another sport.
+    val buckets = pulse.map { Duration.between(session.start, it.time).toMinutes() }.toSet().size
+    val slots = session.minutes + if (session.start.plusSeconds(session.minutes * 60) < session.end) 1 else 0
+    val coverage = if (pulse.isEmpty()) "" else "\nTep zaznamenán v $buckets/$slots minutových úsecích."
+    val comparison = if (target == null || pulse.isEmpty()) "" else {
+        val inside = pulse.count { it.bpm in target.first.toLong()..target.last.toLong() }
+        val above = pulse.count { it.bpm > target.last }
+        " V rozmezí ${target.first}–${target.last} tep/min $inside/${pulse.size} vzorků, nad ním $above."
+    }
+    val info = importSummary + coverage + comparison
     val reason = when {
-        limit != null && pulse.any { it.bpm > limit } -> "Tep překročil tvou horní mez $limit tep/min."
+        target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
         remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
         pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."
+        target != null && buckets * 2 < slots -> "Tep chybí ve více než polovině minutových úseků."
         activity.sleep == null || activity.sleep.upperMinutes < 420 -> "Regenerace není dostatečně doložená."
         remaining < 2 -> "Zbývá méně než dvě minuty."
         else -> null

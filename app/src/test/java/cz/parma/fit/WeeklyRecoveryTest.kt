@@ -52,6 +52,28 @@ class WeeklyRecoveryTest {
         assertTrue(recommendation(listOf(moderate), recovery = CoachRecovery(pain = true)).plan.steps.isEmpty())
     }
 
+    @Test fun repeatedElevationsDuringOneVerifiedWalkReduceOnlyWithOwnLimit() {
+        val walk = ride.copy(start = ride.end.minusSeconds(600),type = Session.EXERCISE_TYPE_WALKING)
+        val first = "watch" to WorkoutPulse(walk.start,125)
+        val second = "watch" to WorkoutPulse(walk.start.plusSeconds(60),126)
+        val recovery = CoachRecovery(target = 80..120)
+        fun plan(vararg samples: Pair<String,WorkoutPulse>, state: CoachRecovery = recovery,
+                 other: WorkoutSession = walk): CoachResult {
+            val data = coachWeekSnapshot(now,zone,listOf(night(0,480)),listOf(walk,other),samples.toList())
+            return coachForToday(day,LocalTime.NOON,zone,"V","V",GoalKind.FITNESS,data,false,state,null,emptyList()) { null }
+        }
+        val lighter = plan(first,second)
+        assertEquals(480,lighter.plan.totalSeconds)
+        assertTrue("120 tep/min" in lighter.historyReason.orEmpty())
+        assertEquals(lighter,plan(second,first,first))
+        assertEquals(720,plan(first,first).plan.totalSeconds)
+        assertEquals(720,plan(first,"phone" to second.second).plan.totalSeconds)
+        assertEquals(720,plan(first,second,"watch" to second.second.copy(bpm=95)).plan.totalSeconds)
+        assertEquals(720,plan(first,second,state=CoachRecovery()).plan.totalSeconds)
+        assertEquals(720,plan(first,second,other=walk.copy(source="phone")).plan.totalSeconds)
+        assertTrue(plan(first,second,state=recovery.copy(pain=true)).plan.steps.isEmpty())
+    }
+
     @Test fun recentSleepWeighsMoreAndMultipleLoadsCanMeanRest() {
         val combined = recommendation(listOf(ride),listOf(night(0,390)))
         assertTrue("kole a krátkém spánku" in combined.historyReason.orEmpty())

@@ -53,6 +53,18 @@ internal fun coachSnapshot(
     )
 }
 
+// Only unambiguous walks wholly within yesterday. Avoid assigning the same
+// exertion to a competing source or to both sides of midnight.
+private fun List<WorkoutSession>.yesterdayWalks(day: LocalDate, zone: ZoneId): List<WorkoutSession> {
+    val start = day.minusDays(1).atStartOfDay(zone).toInstant()
+    val end = day.atStartOfDay(zone).toInstant()
+    return distinct().filter { walk ->
+        walk.type == ExerciseSessionRecord.EXERCISE_TYPE_WALKING && walk.source.isNotBlank() &&
+            walk.start >= start && walk.end <= end && walk.minutes >= 2 &&
+            none { it != walk && it.start < walk.end && it.end > walk.start }
+    }
+}
+
 // Today's training is independent of the selected dashboard period and step permissions.
 internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate): CoachActivity? {
     val zone = ZoneId.systemDefault()
@@ -61,7 +73,6 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
     if (now.atZone(zone).toLocalDate() != day || now <= midnight) return null
     val granted = coachSource { client.permissionController.getGrantedPermissions() } ?: return null
     // Include a leading day for sessions that cross into the first day.
-    // Heart-rate reads remain limited to the exercise window for today's card.
     suspend fun <T> readWeek(load: suspend (TimeRangeFilter) -> T): T? {
         fun range(days: Long) = TimeRangeFilter.between(day.minusDays(days).atStartOfDay(zone).toInstant(), now)
         // If a longer query fails, retain the previous Preview's daily read.
@@ -85,8 +96,11 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
     } else null
     // One paged request for the entire exercise window, never one query per activity.
     val today = sessions.orEmpty().todaySessions(midnight, now)
-    val samples = if (today.isNotEmpty() && HealthPermission.getReadPermission(HeartRateRecord::class) in granted) coachSource {
-        val interval = TimeRangeFilter.between(today.minOf { it.start }, minOf(today.last().end, now))
+    // Today's records always take priority. Only query yesterday if there is
+    // no workout today, so a failed historical read cannot erase today's HR.
+    val window = today.ifEmpty { sessions.orEmpty().yesterdayWalks(day, zone) }
+    val samples = if (window.isNotEmpty() && HealthPermission.getReadPermission(HeartRateRecord::class) in granted) coachSource {
+        val interval = TimeRangeFilter.between(window.minOf { it.start }, minOf(window.maxOf { it.end }, now))
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, interval, pageToken = token))
             currentCoroutineContext().ensureActive()
@@ -118,6 +132,12 @@ internal fun coachWeekSnapshot(
             overnightStart = session.start
         )
     }
-    return snapshot.copy(history = history, records = records,
+    val walks = if (records.isNotEmpty() || samples.isEmpty()) emptyList() else {
+        val bySource = samples.groupBy({ it.first }, { it.second })
+        sessions.orEmpty().yesterdayWalks(now.atZone(zone).toLocalDate(), zone).map { walk ->
+            walk.uniquePulse(emptyList(), bySource[walk.source].orEmpty())
+        }
+    }
+    return snapshot.copy(history = history, records = records, yesterdayWalks = walks,
         latestPulse = records.lastOrNull()?.pulse.orEmpty())
 }
