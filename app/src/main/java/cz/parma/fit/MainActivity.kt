@@ -64,6 +64,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var overviewScroll: ScrollView
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var sleepChart: PeriodStepChart
+    private lateinit var exerciseChart: PeriodStepChart
+    private lateinit var sleepTitle: TextView
+    private lateinit var exerciseTitle: TextView
     private lateinit var periodChart: PeriodStepChart
     private lateinit var stepsGraph: HourlyStepsChart
     private lateinit var widgetConsent: CheckBox
@@ -202,6 +206,14 @@ class MainActivity : ComponentActivity() {
         screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(238)))
         periodChart = PeriodStepChart(this).apply { visibility = View.GONE }
         screen.addView(periodChart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        fun minuteChart() = PeriodStepChart(this).apply {
+            visibility = View.GONE
+            screen.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        sleepTitle = label("SPÁNEK • minuty včetně bdění podle probuzení").apply { visibility = View.GONE }
+        sleepChart = minuteChart()
+        exerciseTitle = label("DOKONČENÉ AKTIVITY • minuty").apply { visibility = View.GONE }
+        exerciseChart = minuteChart()
         summary=label("Načítám dostupné údaje…")
         summary.setPadding(dp(16),dp(16),dp(16),dp(16))
         summary.background=panel()
@@ -1269,6 +1281,20 @@ class MainActivity : ComponentActivity() {
             }catch(e:Exception){toast("Chyba oprávnění: "+e.message)}
         }
     }
+    private fun hideMinuteCharts() {
+        listOf(sleepChart, exerciseChart, sleepTitle, exerciseTitle).forEach { it.visibility = View.GONE }
+    }
+
+    private fun showMinutes(chart: PeriodStepChart, title: TextView, values: Map<LocalDate, Long>,
+        last: LocalDate, color: Int) {
+        if (period == 0) return
+        val days = generateSequence(periodStart()) { it.plusDays(1) }.takeWhile { it <= last }
+            .associateWith { values[it] }
+        if (days.values.all { it == null }) return
+        title.visibility = View.VISIBLE
+        chart.displayValues(days, title.text.toString(), color, ::openDashboardDay)
+    }
+
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
@@ -1278,6 +1304,7 @@ class MainActivity : ComponentActivity() {
         }
         renderCoach()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
+        hideMinuteCharts()
         periodChart.visibility=View.GONE
         stepsGraph.visibility=View.GONE
         stepsHeading.text=stepHeading(null)
@@ -1392,6 +1419,8 @@ class MainActivity : ComponentActivity() {
                             ensureActive()
                             page.records.map { it.asSleepEntry() } to page.pageToken
                         }
+                        ensureActive()
+                        showMinutes(sleepChart, sleepTitle, wakeDayMinutes(sleep,zone,now), last, Color.rgb(181,158,255))
                         parts.add(sleepHistory(sleep, first, last, zone, now))
                     } catch (e: CancellationException) {
                         throw e
@@ -1409,11 +1438,19 @@ class MainActivity : ComponentActivity() {
                         page.records to page.pageToken
                     }
                 } else emptyList()
+                ensureActive()
                 val uniqueExercises = exercises.distinctBy {
                     WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
                 }
                 parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
                     "Aktivity: "+uniqueExercises.size else "Aktivity: chybí oprávnění")
+                if (period != 0 && uniqueExercises.isNotEmpty()) {
+                    val sessions = uniqueExercises.map {
+                        WorkoutSession(it.startTime,it.endTime,it.exerciseType,it.metadata.dataOrigin.packageName)
+                    }
+                    showMinutes(exerciseChart,exerciseTitle,activityMinutes(sessions,start,end,zone,now),
+                        end.minusNanos(1).atZone(zone).toLocalDate(), Color.rgb(114,221,159))
+                }
                 val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
                     healthPages { token ->
                         val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
@@ -1432,6 +1469,7 @@ class MainActivity : ComponentActivity() {
                     denySteps()
                     stepsHeading.text = stepHeading(null)
                     stepsGraph.visibility = View.GONE
+                    hideMinuteCharts()
                     periodChart.visibility = View.GONE
                     summary.text = "Zkontroluj oprávnění v Health Connect."
                 } else {

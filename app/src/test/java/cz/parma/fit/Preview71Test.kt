@@ -21,4 +21,18 @@ class Preview71Test {
         val edited = parseShiftRows("1.12. D\n2.12. SD",2026)
         assertEquals(saved.keys,protectedShiftChanges(saved,edited.confirmedCodes,rows.uncertainCells,emptySet()))
     }
+
+    @Test fun chartAndTrainerShareCompletedMinutesAcrossSourcesAndMidnight() {
+        val zone = java.time.ZoneId.of("Europe/Prague")
+        val today = java.time.LocalDate.of(2026,12,24)
+        val midnight = today.atStartOfDay(zone).toInstant()
+        val now = midnight.plusSeconds(3600)
+        val ride = WorkoutSession(midnight.minusSeconds(600),midnight.plusSeconds(1200),1,"watch")
+        val records = listOf(ride,ride,ride.copy(source="phone"),ride.copy(end=now.plusSeconds(1)))
+        val chart = activityMinutes(records,midnight.minusSeconds(86400),now,zone,now)
+        val yesterday = today.minusDays(1)
+        assertEquals(mapOf(yesterday to 10L,today to 20L),chart)
+        assertEquals(coachHistory(now,zone,records,null).minutes[yesterday],chart[yesterday])
+        assertEquals(mapOf(today to 20L),activityMinutes(records,midnight,now,zone,now))
+    }
 }

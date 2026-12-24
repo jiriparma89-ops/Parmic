@@ -20,29 +20,9 @@ internal fun coachHistory(
     val midnight = today.atStartOfDay(zone).toInstant()
     val first = today.minusDays(7).atStartOfDay(zone).toInstant()
 
-    // Union the timeline before grouping. Even two sources whose records end
-    // on opposite sides of midnight cannot claim the same instant twice.
-    val totals = mutableMapOf<LocalDate, Duration>()
-    var coveredUntil = first
     val completed = sessions.orEmpty()
         .filter { it.start < it.end && it.start < midnight && it.end > first && it.end <= now }
-        // A completed session extending into today contributes only its earlier part here.
-        .map { if (it.end > midnight) it.copy(end = midnight) else it }
-        .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
-    for (record in completed) {
-        if (record.end <= coveredUntil) continue
-        // Split unique time at local midnight, including DST days.
-        var cursor = maxOf(record.start, coveredUntil)
-        while (cursor < record.end) {
-            val day = cursor.atZone(zone).toLocalDate()
-            val boundary = day.plusDays(1).atStartOfDay(zone).toInstant()
-            val end = minOf(boundary, record.end)
-            totals[day] = (totals[day] ?: Duration.ZERO) + Duration.between(cursor, end)
-            cursor = end
-        }
-        coveredUntil = record.end
-    }
-    val minutes = totals.mapValues { it.value.toMinutes() }.filterValues { it > 0 }
+    val minutes = activityMinutes(completed, first, midnight, zone, now)
 
     val nights = sleep.orEmpty()
         .filter { it.usable && it.end <= now }
@@ -58,4 +38,30 @@ internal fun coachHistory(
         it.type == Session.EXERCISE_TYPE_BIKING || it.type == Session.EXERCISE_TYPE_BIKING_STATIONARY
     }
     return CoachHistory(minutes, nights, cycling)
+}
+
+internal fun activityMinutes(sessions: List<WorkoutSession>, first: Instant, until: Instant,
+    zone: ZoneId, now: Instant): Map<LocalDate,Long> {
+    // Union the timeline before grouping. Even two sources whose records end
+    // on opposite sides of midnight cannot claim the same instant twice.
+    val totals = mutableMapOf<LocalDate, Duration>()
+    var coveredUntil = first
+    val completed = sessions.filter { it.start < it.end && it.end <= now && it.end > first && it.start < until }
+        .map { if (it.end > until) it.copy(end = until) else it }
+        .sortedWith(compareBy<WorkoutSession> { it.start }.thenByDescending { it.end })
+    for (record in completed) {
+        if (record.end <= coveredUntil) continue
+        // Split unique time at local midnight, including DST days.
+        var cursor = maxOf(record.start, coveredUntil)
+        while (cursor < record.end) {
+            val day = cursor.atZone(zone).toLocalDate()
+            val boundary = day.plusDays(1).atStartOfDay(zone).toInstant()
+            val end = minOf(boundary, record.end)
+            totals[day] = (totals[day] ?: Duration.ZERO) + Duration.between(cursor, end)
+            cursor = end
+        }
+        coveredUntil = record.end
+    }
+    return totals.mapValues { it.value.toMinutes() }.filterValues { it > 0 }
+
 }
