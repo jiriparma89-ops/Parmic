@@ -18,6 +18,18 @@ class ShiftImportTest {
         assertEquals(mapOf("2026-12-06" to "D", "2026-12-07" to "SD"), result.confirmedCodes)
     }
 
+    @Test fun gluedOcrMarksKeepDateUncertainEvenAlongsideReadableRows() {
+        val result = parseShiftRows(
+            "2026-12-01D\n1.12. R\n2.12.2026SD\n2.12. N\n3.12. 2025V\n3.12.2025 R\n4.12. D\n5.12. SD\n6.12. V", 2026)
+        assertEquals(setOf("2026-12-01", "2026-12-02", "2025-12-03"), result.uncertainCells)
+        assertEquals(mapOf("2026-12-04" to "D", "2026-12-05" to "SD", "2026-12-06" to "V"),
+            result.confirmedCodes)
+        assertTrue(result.emptyLookingCells.isEmpty())
+        assertEquals(setOf("2026-12-01"), protectedShiftChanges(
+            mapOf("2026-12-01" to "N"), mapOf("2026-12-01" to "D"),
+            result.uncertainCells, result.emptyLookingCells))
+    }
+
     @Test fun duplicatesNeverWinEvenIfLastCodeIsReadable() {
         val result = parseShiftRows("1.12. N\n2026-12-01 D\n1.12. R\n2.12. ?\n2.12. R", 2026)
         assertEquals(setOf("2026-12-01", "2026-12-02"), result.uncertainCells)
