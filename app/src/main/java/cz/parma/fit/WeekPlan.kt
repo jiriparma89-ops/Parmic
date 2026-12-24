@@ -47,10 +47,20 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             .map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it), stock).values.sum() }
         else suggestDinners(stock)
 
+    // Reserve one plate per other meal for energy, but every portion for shopping.
+    fun replacementBudget(day: LocalDate, slot: MealSlot, goal: DailyGoal?): Int? {
+        val target = goal?.kcal ?: return null
+        val logged = intake(day)?.kcal ?: return null
+        if (day !in days || slot !in pending(day)) return null
+        val otherMeals = (pending(day) - slot).values.sumOf { it.kcal }
+        return ((target - logged).coerceAtLeast(0) - otherMeals).coerceAtLeast(0)
+    }
+
     // Reserve all other pending meals before comparing replacements for this slot.
-    fun replacementOptions(day: LocalDate, slot: MealSlot): List<Pair<DinnerBatch, Int>> {
+    fun replacementOptions(day: LocalDate, slot: MealSlot, goal: DailyGoal? = null): List<Pair<DinnerBatch, Int>> {
         if (day !in days) return emptyList()
         val current = pending(day)[slot] ?: return emptyList()
+        val limit = replacementBudget(day, slot, goal)
         val others = days.flatMap { date ->
             pending(date).filterKeys { date != day || it != slot }.values
         }
@@ -59,8 +69,10 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         }
         return options(slot).filter { it.dish != current.dish }
             .map { it.copy(portions = current.portions) }
+            // Keep an explicit manual fallback if even half a plate exceeds the budget.
+            .map { batch -> limit?.let { batch.forBudget(it) } ?: batch }
             .map { it to shoppingList(listOf(it), remaining).values.sum() }
-            .sortedBy { it.second }
+            .sortedWith(compareBy({ limit != null && it.first.kcal > limit }, { it.second }))
     }
 
     // A prospective swap shares the very same pantry as the rest of the draft.
