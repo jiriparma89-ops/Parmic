@@ -87,6 +87,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
         .setPositiveButton("Uložit plán a zásoby") { _, _ -> savePlan() }.create()
     fun groceries(missing: Map<PantryItem,Int>) =
         missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
+    val checks = ShoppingChecks()
     fun render() {
         body.removeAllViews()
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
@@ -99,7 +100,19 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
                 }.show()
         }
         body.action("Upravit zásoby") { quantities(null) { render() } }
-        body.note("Dokoupit na celé období\n" + groceries(plan.missing()))
+        val missing = plan.missing()
+        val picked = checks.reconcile(missing)
+        if (missing.isEmpty()) body.note("Nákup • vše je doma")
+        else body.action("Nákup na celé období • v košíku ${picked.size}/${missing.size}") {
+            val rows = missing.entries.toList()
+            val labels = rows.map { (item, grams) -> "${item.label} • $grams g" }.toTypedArray()
+            val selected = BooleanArray(rows.size) { rows[it].key in picked }
+            AlertDialog.Builder(this).setTitle("Košík platí jen do zavření jídelníčku. Zásoby nezmění.")
+                .setMultiChoiceItems(labels, selected) { _, i, checked ->
+                    checks.mark(rows[i].key, rows[i].value, checked)
+                }.setPositiveButton("Hotovo", null)
+                .setOnDismissListener { if (dialog.isShowing) render() }.show()
+        }
         body.action("Vybrat den • ${day.format(fmt)}") {
             val titles = plan.days.map { date ->
                 "${date.format(fmt)} • ${plan.summary(date, DailyGoal.on(date,goals)).substringBefore('\n')}"

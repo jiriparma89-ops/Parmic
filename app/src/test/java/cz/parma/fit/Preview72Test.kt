@@ -50,4 +50,15 @@ class Preview72Test {
         assertFalse(sleepLine(null,false).contains("0"))
         assertTrue(sleepLine(CoachSleep(405,"Garmin"),false).contains("6 h 45 min"))
     }
+
+    @Test fun shoppingCheckmarksExpireOnChangedOrRemovedAmountsWithoutTouchingInventory() {
+        val checks = ShoppingChecks()
+        val original = mapOf(PantryItem.APPLE to 150, PantryItem.RYE to 90)
+        original.forEach { (item,g) -> checks.mark(item,g,true) }
+        assertEquals(original.keys,checks.reconcile(original))
+        assertEquals(setOf(PantryItem.APPLE),checks.reconcile(original + (PantryItem.RYE to 150)))
+        assertTrue(checks.reconcile(emptyMap()).isEmpty())
+        assertTrue(checks.reconcile(original).isEmpty())
+        assertEquals(90,original[PantryItem.RYE])
+    }
 }

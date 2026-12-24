@@ -133,3 +133,15 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         return "${logged}Plán ≈ $kcal kcal • $delta\nV plánu • bílkoviny ${meals.sumOf { it.protein }} g • sacharidy ${meals.sumOf { it.carbs }} g • tuky ${meals.sumOf { it.fat }} g"
     }
 }
+
+// A checkmark applies to the displayed quantity only. No inventory writes.
+internal class ShoppingChecks {
+    private val picked = mutableMapOf<PantryItem,Int>()
+    fun mark(item: PantryItem, grams: Int, checked: Boolean) {
+        if (checked) picked[item] = grams else picked.remove(item)
+    }
+    fun reconcile(missing: Map<PantryItem,Int>): Set<PantryItem> {
+        picked.entries.removeAll { (item, grams) -> missing[item] != grams }
+        return picked.keys.toSet()
+    }
+}
