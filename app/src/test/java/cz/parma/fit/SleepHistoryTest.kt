@@ -1,5 +1,6 @@
 package cz.parma.fit
 
+import androidx.health.connect.client.records.SleepSessionRecord
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -91,5 +92,46 @@ class SleepHistoryTest {
             assertNull(mainSleep(records,now,zone))
         }
         assertEquals(420L, sessionMinutes(listOf(entry(-1,6),fragment,impossible)))
+    }
+
+    @Test fun repeatedAwakeStageIsDiscountedOnceAndUnknownGapsStayUnknown() {
+        val record = entry(-2,6)
+        val awake = SleepSegment(midnight, midnight.plusSeconds(600), SleepSessionRecord.STAGE_TYPE_AWAKE)
+        val rem = SleepSegment(midnight.plusSeconds(600), midnight.plusSeconds(620), SleepSessionRecord.STAGE_TYPE_REM)
+        val result = record.withStages(listOf(rem, awake, awake))
+        assertEquals(Duration.ofMinutes(10), result.awake)
+        assertEquals(470L, mainSleep(listOf(result), record.end, zone)!!.upperMinutes)
+        assertTrue(report(result).contains("REM <1 min"))
+        assertEquals(2, result.phases.size)
+    }
+
+    @Test fun crossedOrMalformedStagesDoNotSupplyPhaseOrAwakeTotals() {
+        val record = entry(-2,6)
+        val rem = SleepSegment(midnight, midnight.plusSeconds(600), SleepSessionRecord.STAGE_TYPE_REM)
+        for (invalid in listOf(rem.copy(stage = SleepSessionRecord.STAGE_TYPE_AWAKE),
+            rem.copy(start = record.start.minusSeconds(1)), rem.copy(end = record.end.plusSeconds(1)),
+            rem.copy(end = midnight))) {
+            val result = record.withStages(listOf(rem, invalid))
+            assertTrue(result.phases.isEmpty())
+            assertEquals(Duration.ZERO, result.awake)
+            assertTrue(report(result).contains("Fáze spánku nejsou dostupné"))
+        }
+    }
+
+    @Test fun wakeDayChartUnionsOverlapsAcrossMidnightAndRejectsFutureRecords() {
+        val earlier = entry(-6, -1)
+        val later = entry(-5, 1).copy(origin = "watch")
+        val rows = listOf(earlier, later, later, entry(14, 21), entry(3, 3))
+        val now = midnight.plusSeconds(18*3600)
+        assertEquals(mapOf(day to 420L), wakeDayMinutes(rows, zone, now))
+        assertEquals(report(*rows.toTypedArray()), report(*rows.reversed().toTypedArray()))
+        assertTrue(report(*rows.toTypedArray()).contains("včetně bdění: 7 h 0 min"))
+        assertTrue(report(*rows.toTypedArray()).contains("dostupné dny: 1/30"))
+    }
+
+    @Test fun freshnessUsesWakeDayNotTimeOfImport() {
+        assertTrue(report(entry(-10,-2).copy(modified = midnight)).contains("Starší záznam"))
+        assertTrue(report(entry(-4, 1)).contains("Dnešní probuzení"))
+        assertTrue(report(entry(16, 23)).contains("Poslední probuzení není dostupné"))
     }
 }
