@@ -139,5 +139,6 @@ internal fun coachWeekSnapshot(
         }
     }
     return snapshot.copy(history = history, records = records, yesterdayWalks = walks,
+        sleepSignals = sleepSignals(nights, now, zone),
         latestPulse = records.lastOrNull()?.pulse.orEmpty())
 }
