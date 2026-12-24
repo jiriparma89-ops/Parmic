@@ -34,4 +34,8 @@ internal fun WorkoutSession.uniquePulse(
         sample.bpm in 1L..300L && sample.time >= start && sample.time < end &&
             overlaps.none { sample.time >= it.start && sample.time < it.end }
     }.distinct()
+        // Duplicate records from one origin can disagree at the same instant.
+        // Do not count both readings as separate evidence or choose one arbitrarily.
+        .groupBy { it.time }.values.mapNotNull { it.singleOrNull() }
+        .sortedBy { it.time }
 }
