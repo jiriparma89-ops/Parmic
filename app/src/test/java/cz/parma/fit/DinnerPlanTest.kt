@@ -26,6 +26,19 @@ class DinnerPlanTest {
         assertFalse(shoppingList(listOf(DinnerBatch(Dinner.BOWL)), stock).isEmpty())
     }
 
+    @Test fun vegetablePotatoRecipeUsesExistingPantryAndSurvivesReopen() {
+        val recipe = Dinner.TOMATO_POTATO_BOWL
+        val stock = recipe.grams.toMutableMap()
+        val before = stock.toMap()
+        val plate = suggestDinners(stock).first { it.dish == recipe }
+        assertEquals(351, plate.kcal)
+        assertTrue(shoppingList(listOf(plate), stock).isEmpty())
+        assertEquals(recipe.grams, shoppingList(listOf(plate.copy(portions = 2)), stock))
+        assertEquals(plate, DinnerBatch.decode(plate.encode()))
+        assertTrue(PhotoPortion(stock).recipes().any { it.dish == recipe })
+        assertEquals(before, stock)
+    }
+
     @Test fun editedWeightsSurviveReopen() {
         val dish = Dinner.BOWL
         val custom = DinnerBatch(dish, 3, dish.grams + (PantryItem.RICE to 260))
