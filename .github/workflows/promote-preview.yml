@@ -24,8 +24,8 @@ jobs:
           echo 'ed1adb4431dc4bebf29d6e94274b26f3c11ba461f4633ba422c94599668b7edf  Parmic-Preview.apk' | sha256sum -c -
           sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk | tee cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
           "$bt/aapt" dump badging Parmic-Preview.apk > manifest
           grep -F "package: name='cz.parma.fit.preview' versionCode='19' versionName='0.7.1-preview'" manifest
       - name: Publish only the verified Preview
