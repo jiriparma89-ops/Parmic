@@ -48,6 +48,19 @@ class HealthReadStateTest {
         assertTrue("Starší" in old.time)
     }
 
+    @Test fun contradictoryDuplicateTimestampDoesNotInflateWorkoutPulse() {
+        val session = WorkoutSession(now.minusSeconds(600), now, 1, "watch")
+        val first = WorkoutPulse(session.start, 98)
+        val conflict = WorkoutPulse(session.start.plusSeconds(60), 105)
+        val conflicting = conflict.copy(bpm = 190)
+        val last = WorkoutPulse(session.start.plusSeconds(120), 110)
+        val samples = listOf(last, conflict, first, conflicting, first)
+        assertEquals(listOf(first, last), session.uniquePulse(listOf(session), samples))
+        val snapshot = coachSnapshot(now, zone, null, listOf(session),
+            samples.map { "watch" to it })!!
+        assertEquals(listOf(first, last), snapshot.latestPulse)
+    }
+
     @Test fun ambiguousPulseIsNotAssignedToTwoSessionsFromSameSource() {
         val walk = WorkoutSession(now.minusSeconds(600), now, 1, "watch")
         val ride = walk.copy(start = now.minusSeconds(300), type = 2)
