@@ -22,7 +22,8 @@ internal fun dailyAdvice(
     recovery: CoachRecovery = CoachRecovery(),
     manualSummary: String? = null,
     today: LocalDate = LocalDate.now(),
-    lighten: Boolean = false
+    lighten: Boolean = false,
+    shortenHistory: Boolean = false
 ): GuidedPlan {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
@@ -109,7 +110,7 @@ internal fun dailyAdvice(
     }
     val mainMinutes = when {
         reduce != null -> 2
-        goal == GoalKind.FITNESS && shift in setOf("D", "V") -> 6
+        goal == GoalKind.FITNESS && shift in setOf("D", "V") -> if (shortenHistory) 4 else 6
         else -> 4
     }
     val goalText = goal?.label ?: "bez cíle"
@@ -118,7 +119,8 @@ internal fun dailyAdvice(
         "Vlastní rozmezí pro chůzi ${it.first}–${it.last} tep/min. Bez živého měření. Tep nedoháněj."
     } ?: "Bez cílového tepu. Měl bys zvládat celé věty."
     val pace = if (reduce != null || sleep == null) "velmi lehce" else "lehce"
-    val adjustment = reduce?.let { " • zkráceno $it" }.orEmpty()
+    val adjustment = reduce?.let { " • zkráceno $it" }
+        ?: if (shortenHistory && mainMinutes == 4) " • kratší hlavní část podle historie" else ""
     val reminder = if (manual) "V deníku už máš vlastní plán • ${manualSummary ?: "viz deník"}. Tento návrh ho nahrazuje jen pro cvičení. Nekombinuj je.\n" else ""
     return GuidedPlan("$start • ${mode.title} ${mainMinutes + 6} min",
         guidedSteps(mode, mainMinutes, pace),
@@ -143,13 +145,16 @@ internal fun coachForToday(
     // Keep safety decisions, user choices and real-time restrictions authoritative.
     val adjust = week?.takeIf {
         !recovery.pain && !recovery.tired && !skipped &&
-            (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST))
+            (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST)) &&
+            (it.adjustment != WeekAdjustment.SHORT || initial.totalSeconds == 720)
     }
     val proposed = when (adjust?.adjustment) {
         WeekAdjustment.REST -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             if (afterNight) initial.note else "Dnes vynech další zátěž a dej přednost regeneraci.")
         WeekAdjustment.LIGHT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
             manual != null, recovery, manual, day, lighten = true)
+        WeekAdjustment.SHORT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
+            manual != null, recovery, manual, day, shortenHistory = true)
         null -> initial
     }
     val result = reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)

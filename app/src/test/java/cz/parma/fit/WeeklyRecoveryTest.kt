@@ -40,6 +40,18 @@ class WeeklyRecoveryTest {
         println("Bez jízdy: ${normal.plan.title}\nS jízdou: ${lighter.plan.title}\n${lighter.historyReason}\n${lighter.plan.instructions}")
     }
 
+    @Test fun moderateRecentLoadShortensTheLongPlanOneStepOnly() {
+        val moderate = ride.copy(start = ride.end.minusSeconds(50 * 60))
+        val graded = recommendation(listOf(moderate))
+        assertEquals(600, graded.plan.totalSeconds)
+        assertTrue("dvě minuty" in graded.historyReason.orEmpty())
+        assertEquals(480, recommendation(listOf(ride)).plan.totalSeconds)
+        val short = recommendation(listOf(moderate), recovery = CoachRecovery(shorter = true))
+        assertEquals(480, short.plan.totalSeconds)
+        assertNull(short.historyReason)
+        assertTrue(recommendation(listOf(moderate), recovery = CoachRecovery(pain = true)).plan.steps.isEmpty())
+    }
+
     @Test fun recentSleepWeighsMoreAndMultipleLoadsCanMeanRest() {
         val combined = recommendation(listOf(ride),listOf(night(0,390)))
         assertTrue("kole a krátkém spánku" in combined.historyReason.orEmpty())

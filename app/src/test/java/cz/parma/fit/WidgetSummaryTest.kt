@@ -33,6 +33,22 @@ class WidgetSummaryTest {
         assertEquals("Noční 18–06", summary("N").shift)
     }
 
+    @Test fun invalidFutureAndNegativeReadCannotOverwriteCurrentWidget() {
+        val current = WidgetSteps(680L, now, zone.id)
+        assertEquals(current, current.refreshedBy(current.copy(readAt = now.plusSeconds(1)), now))
+        assertEquals(current, current.refreshedBy(current.copy(total = -1L), now))
+        val next = current.copy(total = 0L, readAt = now.plusSeconds(1))
+        assertEquals(next, current.refreshedBy(next, next.readAt))
+    }
+
+    @Test fun delayedReadFromPriorTimezoneCannotUndoNewerWidget() {
+        val current = WidgetSteps(680L, now, zone.id)
+        val oldZone = current.copy(total = 900L, zone = "UTC", readAt = now.minusSeconds(1))
+        assertEquals(current, current.refreshedBy(oldZone, now))
+        val newZone = current.copy(total = 42L, zone = "UTC", readAt = now.plusSeconds(1))
+        assertEquals(newZone, current.refreshedBy(newZone, newZone.readAt))
+    }
+
     @Test fun repeatedRefreshReplacesTotalAndLateResponseCannotUndoCorrection() {
         val first = WidgetSteps(800L, now.minusSeconds(2), zone.id)
         val repeat = first.copy(readAt = now.minusSeconds(1))
