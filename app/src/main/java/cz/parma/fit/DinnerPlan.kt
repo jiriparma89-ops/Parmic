@@ -33,7 +33,11 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
         mapOf(PantryItem.POTATO to 230, PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 110)),
     OAT_PATTIES("Bramborové placičky s jogurtem",
         "Asi 20 minut z vařených brambor. Brambory rozmačkej, vmíchej vločky a lžíci jogurtu. Nech 5 minut odležet. Vytvaruj tenké placičky, opeč je z obou stran na suché nepřilnavé pánvi a podávej se zbylým jogurtem.",
-        mapOf(PantryItem.POTATO to 200, PantryItem.OATS to 35, PantryItem.YOGURT to 100))
+        mapOf(PantryItem.POTATO to 200, PantryItem.OATS to 35, PantryItem.YOGURT to 100)),
+    TOMATO_POTATO_BOWL("Brambory s rajčaty a jogurtem",
+        "Uvařené brambory ohřej, rajčata a okurku nakrájej. Podávej se studeným jogurtem jako dip; přidej bylinky podle chuti.",
+        mapOf(PantryItem.POTATO to 250, PantryItem.TOMATO to 150,
+            PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 150))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -69,6 +73,7 @@ internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
     }.filterValues { it > 0 }
 
 internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
-    Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES, Dinner.SHIFT_BOX, Dinner.OAT_PATTIES
+    Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES, Dinner.SHIFT_BOX, Dinner.OAT_PATTIES,
+    Dinner.TOMATO_POTATO_BOWL
 ).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }
