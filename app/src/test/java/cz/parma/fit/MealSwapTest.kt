@@ -44,4 +44,34 @@ class MealSwapTest {
         assertEquals(3*230,shoppingList(listOf(DinnerBatch(Dinner.SHIFT_BOX,3)),emptyMap())[PantryItem.POTATO])
         assertEquals(423, DinnerBatch.decode("BOWL|2|160,120,100")!!.kcal)
     }
+
+    @Test fun swapFitsOnePlateUnderGoalAndReservesStockForEveryServing() {
+        val plan = WeekPlan(today, mapOf("days" to 1), MealIntake.read(today,diary))
+        plan[today][MealSlot.LUNCH] = DinnerBatch(Dinner.SHIFT_BOX,2)
+        plan[today][dinner] = DinnerBatch(Dinner.SALAD,3)
+        val before = plan.savedMeals()
+        plan.stock[PantryItem.YOGURT] = 300
+        val goal = DailyGoal(GoalKind.MAINTAIN,902)
+        // 902 - 320 recorded - 282 for one lunch leaves 300 per dinner plate.
+        assertEquals(300, plan.replacementBudget(today,dinner,goal))
+        val next = plan.replacementOptions(today,dinner,goal).single { it.first.dish == Dinner.OAT_PATTIES }.first
+        assertEquals(3,next.portions)
+        assertTrue(next.kcal in 295..300)
+        val shopping = plan.missingAfterSwap(today,dinner,next)
+        assertEquals(220 + 3 * next.perPlate.getValue(PantryItem.YOGURT) - 300, shopping[PantryItem.YOGURT])
+        assertEquals(before,plan.savedMeals())
+        plan[today][dinner] = next
+        assertEquals(shopping,plan.missing())
+        assertEquals(next, DinnerBatch.decode(plan.savedMeals().getValue(today.toString())))
+    }
+
+    @Test fun swapNeverInventsBudgetOrForcesTinyPortions() {
+        val goal = DailyGoal(GoalKind.MAINTAIN,1800)
+        val missing = WeekPlan(today,mapOf("days" to 1),null)
+        assertNull(missing.replacementBudget(today,dinner,goal))
+        assertEquals(missing.replacementOptions(today,dinner),missing.replacementOptions(today,dinner,goal))
+        val full = WeekPlan(today,mapOf("days" to 1),MealIntake(Int.MAX_VALUE, emptySet()))
+        assertEquals(0, full.replacementBudget(today,dinner,goal))
+        assertEquals(full.replacementOptions(today,dinner),full.replacementOptions(today,dinner,goal))
+    }
 }

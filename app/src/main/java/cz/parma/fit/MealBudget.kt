@@ -24,7 +24,7 @@ internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
 }
 
 // Limit adjustments to half through twice the reference plate. Don't force a calorie target.
-private fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
+internal fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
     val reference = DinnerBatch(dish, portions)
     var low = 50
     var high = 200
