@@ -73,6 +73,21 @@ class FoodProductTest {
         assertNull(lookupResponse(code,org.json.JSONObject()))
     }
 
+    @Test fun lookupRejectsContradictoryIdentifiers() {
+        val code = "4006381333931"
+        val response = org.json.JSONObject("""{"code":"$code","status":1,"product":{
+            "code":"96385074","product_name":"Drink","nutriments":{"energy-kcal_100g":40}}}""")
+        assertNull(lookupResponse(code, response))
+        response.getJSONObject("product").put("code", code)
+        assertNotNull(lookupResponse(code, response))
+        response.remove("code")
+        assertNotNull(lookupResponse(code, response))
+        response.put("code", org.json.JSONObject.NULL)
+        assertNotNull(lookupResponse(code, response))
+        response.getJSONObject("product").remove("code")
+        assertNull(lookupResponse(code, response))
+    }
+
     @Test fun lookupCannotReplaceDraftWithoutConfirmationOrAfterAnotherEdit() {
         val draft = FoodDraft("Čaj","5","","foto","95")
         assertFalse(draft.acceptsLookup(draft,false))

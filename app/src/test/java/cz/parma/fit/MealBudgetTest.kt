@@ -18,6 +18,11 @@ class MealBudgetTest {
         assertEquals(MealIntake(400, setOf(MealSlot.BREAKFAST)), MealIntake.read(today,raw))
     }
 
+    @Test fun overflowingDiaryTotalIsRejected() {
+        val raw = """[{"day":"$today","kcal":2147483647},{"day":"$today","kcal":1}]"""
+        assertNull(MealIntake.read(today, raw))
+    }
+
     @Test fun noGuessForMissingEnergyDateOrGoal() {
         assertNull(MealIntake.read(today,"""[{"kcal":22}]"""))
         assertNull(MealIntake.read(today,"""[{"day":"$today"}]"""))

@@ -58,6 +58,19 @@ class SleepHistoryTest {
         assertTrue(report().contains("bez údajů"))
     }
 
+    @Test fun impossiblePhaseTotalsAreNotDisplayedAsMeasuredSleep() {
+        val session = entry(-2,6)
+        for (phases in listOf(
+            mapOf("REM" to Duration.ofMinutes(-1)),
+            mapOf("REM" to Duration.ofHours(5), "Lehký" to Duration.ofHours(4))
+        )) {
+            val text = report(session.copy(phases = phases))
+            assertTrue(text.contains("Fáze spánku nejsou dostupné"))
+            assertTrue(text.contains("8 h 0 min"))
+            assertFalse(text.contains("REM "))
+        }
+    }
+
     @Test fun actualElapsedTimeAcrossSpringClockChange() {
         val start = Instant.parse("2026-03-28T21:00:00Z")
         val end = Instant.parse("2026-03-29T04:00:00Z")

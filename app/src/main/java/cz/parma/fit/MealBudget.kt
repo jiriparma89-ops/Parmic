@@ -17,6 +17,7 @@ internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
                 total += requireNotNull(mealNumber(row.optString("kcal")))
                 MealSlot.entries.find { it.label == row.optString("meal") }?.let { recorded.add(it) }
             }
+            require(total.isFinite() && total <= Int.MAX_VALUE.toDouble())
             MealIntake(total.roundToInt(), recorded)
         }.getOrNull()
     }
