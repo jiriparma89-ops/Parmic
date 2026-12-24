@@ -73,19 +73,19 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
     if (now.atZone(zone).toLocalDate() != day || now <= midnight) return null
     val granted = coachSource { client.permissionController.getGrantedPermissions() } ?: return null
     // Include a leading day for sessions that cross into the first day.
-    suspend fun <T> readWeek(load: suspend (TimeRangeFilter) -> T): T? {
+    suspend fun <T> readWindow(load: suspend (TimeRangeFilter) -> T): T? {
         fun range(days: Long) = TimeRangeFilter.between(day.minusDays(days).atStartOfDay(zone).toInstant(), now)
         // If a longer query fails, retain the previous Preview's daily read.
-        return coachSource { load(range(8)) } ?: coachSource { load(range(1)) }
+        return coachSource { load(range(29)) } ?: coachSource { load(range(8)) } ?: coachSource { load(range(1)) }
     }
-    val nights = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) readWeek { range ->
+    val nights = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) readWindow { range ->
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
             currentCoroutineContext().ensureActive()
             page.records.map { it.asSleepEntry() } to page.pageToken
         }
     } else null
-    val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) readWeek { range ->
+    val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) readWindow { range ->
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
             currentCoroutineContext().ensureActive()
@@ -116,7 +116,7 @@ internal fun coachWeekSnapshot(
     now: Instant, zone: ZoneId, nights: List<SleepEntry>?, sessions: List<WorkoutSession>?,
     samples: List<Pair<String, WorkoutPulse>>
 ): CoachActivity? {
-    val history = coachHistory(now, zone, sessions, nights)
+    val history = coachHistory(now, zone, sessions, nights, days = 28)
     val sleep = nights?.let { mainSleep(it, now, zone) }
     val snapshot = coachSnapshot(now, zone, sleep, sessions, samples)
         ?: if (history.sleep.isEmpty()) return null

@@ -29,7 +29,26 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
     val consecutive = (1L..6L).firstOrNull { night(it) && night(it + 1) }
     if (consecutive == 1L) return WeekAdvice(WeekAdjustment.REST,
         "Po sérii nočních směn dej dnes přednost spánku.")
-    val total = workout.sum() + shortSleep.sum() + work.sum()
+    // A longer pattern can temper a recent load, never force rest on its own.
+    // Unknown days carry no evidence of either fitness or inactivity.
+    val prior = (8L..28L).sumOf { age ->
+        val date = day.minusDays(age)
+        val weight = when {
+            age <= 14 -> .10
+            age <= 21 -> .07
+            else -> .04
+        }
+        val minutes = history?.minutes?.get(date)?.coerceIn(0,90)
+        val deficit = history?.sleep?.get(date.plusDays(1))?.let { (420 - it).coerceIn(0,90) }
+        val workLoad = when (shifts[date]) {
+            "N","N2" -> 55L
+            "R","R2" -> 15L
+            "SD" -> 5L
+            else -> null
+        }
+        listOfNotNull(minutes,deficit,workLoad).sum() * weight
+    }.coerceAtMost(30.0)
+    val total = workout.sum() + shortSleep.sum() + work.sum() + prior
     if (total < 40) return null
     val rest = total >= 135
     val recent = history?.minutes?.get(yesterday)
@@ -37,6 +56,7 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
     val cycling = history?.yesterdayCycling == true && recent != null && recent >= 30
     val reason = when {
         consecutive != null && consecutive <= 3 -> "Po sérii nočních směn"
+        prior >= 5 -> "Kvůli zátěži a regeneraci za posledních 28 dní"
         cycling && shortNight -> "Po včerejším kole a krátkém spánku"
         cycling -> "Po včerejší jízdě na kole ($recent min)"
         recent != null && recent >= 30 && shortNight -> "Po včerejší zátěži a krátkém spánku"

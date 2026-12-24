@@ -41,6 +41,7 @@ internal data class GuidedSession private constructor(
         put("since", since ?: -1L)
         put("title", plan.title)
         put("note", plan.note)
+        plan.mode?.let { put("mode", it.name) }
         val rows = JSONArray()
         plan.steps.forEach { step ->
             rows.put(JSONObject().put("title", step.title)
@@ -61,7 +62,8 @@ internal data class GuidedSession private constructor(
                 val row = rows.getJSONObject(i)
                 GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"))
             }
-            val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"))
+            val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"),
+                CoachMode.entries.find { it.name == obj.optString("mode") })
             val since = obj.getLong("since")
             require(since >= -1L)
             // elapsedRealtime is valid only on the same boot. Never count shutdown as exercise.
