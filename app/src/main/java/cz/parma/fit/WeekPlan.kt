@@ -3,14 +3,25 @@ package cz.parma.fit
 import java.time.LocalDate
 
 internal enum class MealSlot(val label: String, val diaryIndex: Int) {
-    BREAKFAST("Snídaně", 0), LUNCH("Oběd", 2), DINNER("Večeře", 3);
+    BREAKFAST("Snídaně", 0), SNACK("Svačina", 1), LUNCH("Oběd", 2), DINNER("Večeře", 3);
 
     // Keep the original ISO date key so existing dinners (including custom grams) survive.
     fun key(day: LocalDate) = if (this == DINNER) day.toString() else "$name.$day"
 }
 
 internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
-    private val todayIntake: MealIntake? = MealIntake(0, emptySet())) {
+    private val todayIntake: MealIntake? = MealIntake(0, emptySet()),
+    private val shifts: Map<LocalDate,String> = emptyMap(),
+    private val withSnack: Boolean = false) {
+    fun schedule(day: LocalDate) = when (shifts[day]) {
+        "R", "R2" -> "Ranní • svačina a oběd do práce"
+        "SD" -> "Krátká do 14 h • svačina s sebou"
+        "N", "N2" -> "Noční • večeře a svačina do práce"
+        "D" -> "Dovolená • jídla doma"
+        "V" -> "Volno • jídla doma"
+        else -> "Směna nezadaná • běžný režim"
+    }
+
     fun intake(day: LocalDate) = if (day == start) todayIntake else MealIntake(0, emptySet())
     fun pending(day: LocalDate) = this[day] - intake(day)?.recorded.orEmpty()
 
@@ -28,11 +39,11 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
 
     private val slots = (0..6).associate { offset ->
         val date = start.plusDays(offset.toLong())
-        date to MealSlot.entries.associateWith { slot ->
+        date to MealSlot.entries.filter { it != MealSlot.SNACK || withSnack || it.key(date) in settings }.associateWith { slot ->
             val raw = settings[slot.key(date)]
             if (raw != null) requireNotNull(DinnerBatch.decode(raw as String))
             else {
-                val choices = options(slot)
+                val choices = options(slot,date)
                 val shift = if (slot == MealSlot.DINNER) 1 else 0
                 choices[(offset + shift) % choices.size]
             }
@@ -42,10 +53,26 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     val days get() = slots.keys.take(length)
     operator fun get(day: LocalDate) = slots.getValue(day)
 
-    fun options(slot: MealSlot): List<DinnerBatch> =
-        if (slot == MealSlot.BREAKFAST) listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT)
-            .map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it), stock).values.sum() }
-        else suggestDinners(stock)
+    fun options(slot: MealSlot, day: LocalDate = start): List<DinnerBatch> {
+        val shift = shifts[day]
+        val packed = (shift in setOf("R","R2") && slot == MealSlot.LUNCH) ||
+            (shift in setOf("N","N2") && slot == MealSlot.DINNER)
+        val choices = when {
+            packed -> listOf(Dinner.SHIFT_BOX, Dinner.EGG_SALAD, Dinner.SALAD)
+            slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD)
+            slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD)
+            else -> return suggestDinners(stock)
+        }
+        return choices.map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
+    }
+
+    // One recipe, two dated batches. Replacing tomorrow never doubles today's intake.
+    fun nextDayBatch(day: LocalDate, slot: MealSlot): DinnerBatch? {
+        val next = day.plusDays(1)
+        if (day !in days || next !in days || slot !in setOf(MealSlot.LUNCH, MealSlot.DINNER)) return null
+        val portions = pending(next)[slot]?.portions ?: return null
+        return pending(day)[slot]?.copy(portions = portions)
+    }
 
     // Reserve one plate per other meal for energy, but every portion for shopping.
     fun replacementBudget(day: LocalDate, slot: MealSlot, goal: DailyGoal?): Int? {
@@ -67,7 +94,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         val remaining = stock.mapValues { (item, grams) ->
             (grams - others.sumOf { (it.perPlate[item] ?: 0) * it.portions }).coerceAtLeast(0)
         }
-        return options(slot).filter { it.dish != current.dish }
+        return options(slot,day).filter { it.dish != current.dish }
             .map { it.copy(portions = current.portions) }
             // Keep an explicit manual fallback if even half a plate exceeds the budget.
             .map { batch -> limit?.let { batch.forBudget(it) } ?: batch }

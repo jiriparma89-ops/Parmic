@@ -12,7 +12,11 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     CUCUMBER("Okurka", 15, 0.7, 3.6, 0.1),
     YOGURT("Bílý plnotučný jogurt (mléko)", 61, 3.5, 4.7, 3.3),
     OATS("Ovesné vločky (oves)", 379, 13.2, 67.7, 6.5),
-    BANANA("Banán bez slupky", 89, 1.1, 22.8, 0.3)
+    BANANA("Banán bez slupky", 89, 1.1, 22.8, 0.3),
+    APPLE("Jablko se slupkou bez jádřince", 52, 0.3, 13.8, 0.2),
+    EGG("Vejce natvrdo bez skořápky", 155, 12.6, 1.1, 10.6),
+    RYE("Žitný chléb (lepek)", 259, 8.5, 48.3, 3.3),
+    LENTILS("Vařená čočka", 116, 9.0, 20.1, 0.4)
 }
 
 internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
@@ -37,7 +41,17 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
     TOMATO_POTATO_BOWL("Brambory s rajčaty a jogurtem",
         "Uvařené brambory ohřej, rajčata a okurku nakrájej. Podávej se studeným jogurtem jako dip; přidej bylinky podle chuti.",
         mapOf(PantryItem.POTATO to 250, PantryItem.TOMATO to 150,
-            PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 150))
+            PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 150)),
+    APPLE_OATS("Jablečná ovesná kaše", "Vločky povař ve vodě, vmíchej nastrouhané jablko a přidej jogurt.",
+        mapOf(PantryItem.OATS to 65, PantryItem.APPLE to 150, PantryItem.YOGURT to 120)),
+    EGG_SPREAD("Chléb s vajíčkovou pomazánkou", "Vejce rozmačkej s jogurtem. Namaž na chléb a přidej okurku. Uchovej v chladu.",
+        mapOf(PantryItem.RYE to 80, PantryItem.EGG to 50, PantryItem.YOGURT to 30, PantryItem.CUCUMBER to 80)),
+    APPLE_CUP("Jogurt s jablkem do skleničky", "Jablko nakrájej do jogurtu, zasyp vločkami. Uzavři a uchovej v chladu.",
+        mapOf(PantryItem.YOGURT to 140, PantryItem.APPLE to 100, PantryItem.OATS to 20)),
+    LENTIL_EGG("Čočka s vejcem a chlebem", "Vařenou čočku prohřej, přidej půlky vejce. Podávej s chlebem a okurkou.",
+        mapOf(PantryItem.LENTILS to 220, PantryItem.EGG to 100, PantryItem.RYE to 65, PantryItem.CUCUMBER to 100)),
+    EGG_SALAD("Bramborový salát s vejcem", "Vychladlé brambory, vejce a okurku nakrájej na kostičky, spoj jogurtem. Uchovej v chladu.",
+        mapOf(PantryItem.POTATO to 270, PantryItem.EGG to 100, PantryItem.CUCUMBER to 90, PantryItem.YOGURT to 75))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -74,6 +88,6 @@ internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
 
 internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
     Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES, Dinner.SHIFT_BOX, Dinner.OAT_PATTIES,
-    Dinner.TOMATO_POTATO_BOWL
+    Dinner.TOMATO_POTATO_BOWL, Dinner.LENTIL_EGG, Dinner.EGG_SALAD
 ).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }
