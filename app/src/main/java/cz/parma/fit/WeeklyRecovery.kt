@@ -2,7 +2,7 @@ package cz.parma.fit
 
 import java.time.LocalDate
 
-internal enum class WeekAdjustment { LIGHT, REST }
+internal enum class WeekAdjustment { SHORT, LIGHT, REST }
 internal data class WeekAdvice(val adjustment: WeekAdjustment, val reason: String)
 
 // Planning heuristics, not a medical score. Only observed load can reduce the plan.
@@ -30,7 +30,7 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
     if (consecutive == 1L) return WeekAdvice(WeekAdjustment.REST,
         "Po sérii nočních směn dej dnes přednost spánku.")
     val total = workout.sum() + shortSleep.sum() + work.sum()
-    if (total < 60) return null
+    if (total < 40) return null
     val rest = total >= 135
     val recent = history?.minutes?.get(yesterday)
     val shortNight = history?.sleep?.get(day)?.let { it < 420 } == true
@@ -47,5 +47,6 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
         else -> "Kvůli zátěži z posledních sedmi dnů"
     }
     return if (rest) WeekAdvice(WeekAdjustment.REST, "$reason dnes doporučuji odpočinek.")
-        else WeekAdvice(WeekAdjustment.LIGHT, "$reason je dnes plán lehčí.")
+        else if (total >= 60) WeekAdvice(WeekAdjustment.LIGHT, "$reason je dnes plán lehčí.")
+        else WeekAdvice(WeekAdjustment.SHORT, "$reason zkracuji hlavní část o dvě minuty.")
 }
