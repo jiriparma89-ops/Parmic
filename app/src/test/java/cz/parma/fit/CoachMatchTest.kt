@@ -80,6 +80,21 @@ class CoachMatchTest {
         assertTrue(result(short,recovery=CoachRecovery(tired=true)).plan.steps.isEmpty())
     }
 
+    @Test fun sparseMeasurementsCannotEstablishLoadWithinPersonalTarget() {
+        val target = WorkoutPlan(day,SPINNING,10) to (80..110)
+        val sparse = result(short,targets=listOf(target))
+        assertEquals(8L, sparse.credit)
+        assertTrue(sparse.plan.steps.isEmpty())
+        assertTrue("2/8 minutových" in sparse.plan.note)
+        assertTrue("více než polovině" in sparse.plan.note)
+        val measured = result(short,short,targets=listOf(target),pulse=listOf(78,80,110,95,96,98,99,100))
+        assertEquals(120, measured.plan.totalSeconds)
+        assertTrue("7/8 vzorků, nad ním 0" in measured.plan.note)
+        assertTrue("8/8 minutových" in measured.plan.note)
+        val noZone = result(short,recovery = CoachRecovery(target = 80..90))
+        assertFalse("80–90" in noZone.plan.note)
+    }
+
     @Test fun activeOrOvernightSessionCannotBeMarkedComplete() {
         assertTrue(result(ride.copy(end=now.plusSeconds(1))).options.isEmpty())
         assertTrue(result(ride.copy(start=start.minusSeconds(86400))).options.isEmpty())

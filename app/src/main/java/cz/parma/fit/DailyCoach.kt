@@ -13,7 +13,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val singleCompletedMinutes: Long? = null,
     val activityKnown: Boolean = true,
     val records: List<CoachRecord> = emptyList(),
-    val history: CoachHistory? = null
+    val history: CoachHistory? = null,
+    val yesterdayWalks: List<List<WorkoutPulse>> = emptyList()
 )
 
 internal fun dailyAdvice(
@@ -138,7 +139,18 @@ internal fun coachForToday(
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
-    val week = weeklyRecovery(day, activity?.history, pastShifts)
+    val history = weeklyRecovery(day, activity?.history, pastShifts)
+    // A single spike, duplicate samples or separate walks cannot establish
+    // repeated elevated readings. This can only lighten an existing plan.
+    val limit = recovery.target?.last
+    val repeatedHigh = limit != null && activity?.yesterdayWalks.orEmpty().any { samples ->
+        val high = samples.filter { it.bpm > limit }
+        high.size >= 2 && Duration.between(high.first().time, high.last().time).seconds >= 60
+    }
+    val week = if (repeatedHigh && (history == null || history.adjustment == WeekAdjustment.SHORT))
+        WeekAdvice(WeekAdjustment.LIGHT,
+            "Při včerejší chůzi byl tep opakovaně nad tvou mezí $limit tep/min, proto je dnes plán lehčí.")
+    else history
     val afterNight = previous == "N" || previous == "N2"
     val initial = dailyAdvice(now, shift, previous, goal, baseline, skipped,
         manual != null, recovery, manual, day)
