@@ -30,7 +30,7 @@ class WeeklyRecoveryTest {
     @Test fun sameFreeDayWithAndWithoutYesterdaysRide() {
         val normal = recommendation()
         val lighter = recommendation(listOf(ride))
-        assertEquals(720,normal.plan.totalSeconds)
+        assertEquals(960,normal.plan.totalSeconds)
         assertEquals(480,lighter.plan.totalSeconds)
         assertEquals(3,lighter.plan.steps.size)
         assertTrue("velmi lehce" in lighter.plan.steps[1].description)
@@ -43,7 +43,7 @@ class WeeklyRecoveryTest {
     @Test fun moderateRecentLoadShortensTheLongPlanOneStepOnly() {
         val moderate = ride.copy(start = ride.end.minusSeconds(50 * 60))
         val graded = recommendation(listOf(moderate))
-        assertEquals(600, graded.plan.totalSeconds)
+        assertEquals(840, graded.plan.totalSeconds)
         assertTrue("dvě minuty" in graded.historyReason.orEmpty())
         assertEquals(480, recommendation(listOf(ride)).plan.totalSeconds)
         val short = recommendation(listOf(moderate), recovery = CoachRecovery(shorter = true))
@@ -66,11 +66,11 @@ class WeeklyRecoveryTest {
         assertEquals(480,lighter.plan.totalSeconds)
         assertTrue("120 tep/min" in lighter.historyReason.orEmpty())
         assertEquals(lighter,plan(second,first,first))
-        assertEquals(720,plan(first,first).plan.totalSeconds)
-        assertEquals(720,plan(first,"phone" to second.second).plan.totalSeconds)
-        assertEquals(720,plan(first,second,"watch" to second.second.copy(bpm=95)).plan.totalSeconds)
-        assertEquals(720,plan(first,second,state=CoachRecovery()).plan.totalSeconds)
-        assertEquals(720,plan(first,second,other=walk.copy(source="phone")).plan.totalSeconds)
+        assertEquals(960,plan(first,first).plan.totalSeconds)
+        assertEquals(960,plan(first,"phone" to second.second).plan.totalSeconds)
+        assertEquals(960,plan(first,second,"watch" to second.second.copy(bpm=95)).plan.totalSeconds)
+        assertEquals(960,plan(first,second,state=CoachRecovery()).plan.totalSeconds)
+        assertEquals(960,plan(first,second,other=walk.copy(source="phone")).plan.totalSeconds)
         assertTrue(plan(first,second,state=recovery.copy(pain=true)).plan.steps.isEmpty())
     }
 
@@ -81,7 +81,7 @@ class WeeklyRecoveryTest {
         val recent = recommendation(nights=listOf(night(0,480),night(1,330),night(2,340)))
         val old = recommendation(nights=listOf(night(0,480),night(5,330),night(6,340)))
         assertEquals(480,recent.plan.totalSeconds)
-        assertEquals(720,old.plan.totalSeconds)
+        assertEquals(960,old.plan.totalSeconds)
     }
 
     @Test fun consecutiveNightShiftsApplyEvenWithoutGarmin() {
@@ -99,7 +99,7 @@ class WeeklyRecoveryTest {
         val repeated = recommendation(listOf(ride,ride,ride.copy(source="phone")),List(3) { night(0,480) })
         assertEquals(single,repeated)
         val short = ride.copy(start=ride.end.minusSeconds(1800))
-        assertEquals(720,recommendation(List(5) { short }).plan.totalSeconds)
+        assertEquals(960,recommendation(List(5) { short }).plan.totalSeconds)
     }
 
     @Test fun olderSleepCannotReplaceMissingLastNightOrInventPulse() {
@@ -118,7 +118,7 @@ class WeeklyRecoveryTest {
         assertTrue("Kolo" in edited.plan.title)
         assertEquals(480,edited.plan.totalSeconds)
         assertTrue(recommendation(listOf(ride), recovery=CoachRecovery(pain=true)).plan.steps.isEmpty())
-        assertEquals(720,GuidedSession.decode(running.encode())!!.plan.totalSeconds)
+        assertEquals(960,GuidedSession.decode(running.encode())!!.plan.totalSeconds)
     }
 
     @Test fun currentRideOnlyCountsForTodayAndNeverForPriorWeek() {

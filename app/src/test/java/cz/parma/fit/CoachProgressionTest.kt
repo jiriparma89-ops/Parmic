@@ -23,11 +23,11 @@ class CoachProgressionTest {
 
     @Test fun onlyConfirmedPlansChangeNextSessionAndDoNotStackWithWatch() {
         val log = entry(1,10,Effort.RIGHT)
-        assertEquals(600, plan(log).plan.totalSeconds)
+        assertEquals(720, plan(log).plan.totalSeconds)
         assertEquals(720, plan(entry(1,10,Effort.EASY)).plan.totalSeconds)
         assertEquals(480, plan(entry(1,10,Effort.HARD)).plan.totalSeconds)
-        assertEquals(720, plan(mapOf("effort.${day.minusDays(1)}" to "HARD")).plan.totalSeconds)
-        assertEquals(720, plan(entry(0,8,Effort.HARD)).plan.totalSeconds)
+        assertEquals(960, plan(mapOf("effort.${day.minusDays(1)}" to "HARD")).plan.totalSeconds)
+        assertEquals(960, plan(entry(0,8,Effort.HARD)).plan.totalSeconds)
         val history = CoachHistory(mapOf(day.minusDays(1) to 10L),emptyMap())
         assertEquals(history, withConfirmedMinutes(history, recentCompletions(day,log::get)))
         assertEquals(600, plan(entry(1,8,Effort.EASY)).plan.totalSeconds)
@@ -37,12 +37,12 @@ class CoachProgressionTest {
         val easy = entry(1,12,Effort.EASY) + entry(4,12,Effort.EASY)
         val extended = plan(easy)
         assertEquals(840, extended.plan.totalSeconds)
-        assertEquals(listOf(180,480,180), extended.plan.steps.map { it.seconds })
+        assertEquals(Mix(10,4,0),extended.plan.mix)
         assertTrue("dvě minuty" in extended.historyReason.orEmpty())
-        assertEquals(720, plan(entry(1,12,Effort.EASY)).plan.totalSeconds)
-        assertEquals(600, plan(easy,goal=null).plan.totalSeconds)
+        assertEquals(840, plan(entry(1,12,Effort.EASY)).plan.totalSeconds)
+        assertEquals(840, plan(easy,goal=null).plan.totalSeconds)
         assertEquals(480, plan(easy, data=null).plan.totalSeconds)
-        assertEquals(480, plan(easy, shift="R").plan.totalSeconds)
+        assertEquals(720, plan(easy, shift="R").plan.totalSeconds)
         assertEquals(0, plan(easy, previous="N").plan.totalSeconds)
         assertEquals(0, plan(easy, shift="N").plan.totalSeconds)
         assertEquals(0, plan(easy, state=CoachRecovery(pain=true)).plan.totalSeconds)
@@ -62,9 +62,9 @@ class CoachProgressionTest {
         val data = coachWeekSnapshot(now,zone,null,records,emptyList())!!
         assertEquals(mapOf(day.minusDays(1) to 32L, day.minusDays(8) to 90L, day.minusDays(28) to 10L),
             data.history!!.minutes)
-        assertEquals(720, plan(emptyMap(),rested.copy(history=coachHistory(now,zone,records,null))).plan.totalSeconds)
+        assertEquals(960, plan(emptyMap(),rested.copy(history=coachHistory(now,zone,records,null))).plan.totalSeconds)
         val reduced = plan(emptyMap(),rested.copy(history=data.history))
-        assertEquals(600,reduced.plan.totalSeconds)
+        assertEquals(840,reduced.plan.totalSeconds)
         assertTrue("28 dní" in reduced.historyReason.orEmpty())
         assertEquals(0, recentCompletions(day,entry(29,12,Effort.HARD)::get).size)
     }
