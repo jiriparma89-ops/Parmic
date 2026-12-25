@@ -2,10 +2,24 @@ package cz.parma.fit
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private val stockRange = 0..100000
+
+internal fun pantryBalance(needed: Int, input: String): String {
+    val grams = input.toIntOrNull()?.takeIf { it in stockRange }
+        ?: return "Zadej celé gramy ${stockRange.first} až ${stockRange.last}"
+    return when {
+        needed == 0 -> "Mimo plán"
+        grams >= needed -> "Zásoba stačí"
+        else -> "Chybí ${needed - grams} g"
+    }
+}
 
 internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
@@ -49,8 +63,16 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
         val inputs = if (batch == null) {
             fields.note("Zadej, kolik máš doma. Nejdřív jsou suroviny, které podle plánu chybí.")
             plan.pantryTargets().mapValues { (item, needed) ->
-                val hint = if (needed > 0) "na celý plán $needed g" else "mimo plán"
-                number("${item.label} • $hint\nDoma (g)", stock.getValue(item))
+                val input = number("${item.label} • na celý plán $needed g\nDoma (g)", stock.getValue(item))
+                val balance = fields.note(pantryBalance(needed, input.text.toString()))
+                input.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        balance.text = pantryBalance(needed, s?.toString().orEmpty())
+                    }
+                })
+                input
             }
         } else batch.perPlate.mapValues { (item,g) -> number(item.label + " (g)", g) }
         val dialog = AlertDialog.Builder(this)
@@ -63,7 +85,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
                 count.error = "Zadej 1 až 12 porcí"
                 return@setOnClickListener
             }
-            val range = if (batch == null) 0..100000 else 1..5000
+            val range = if (batch == null) stockRange else 1..5000
             val values = inputs.mapValues { (_, field) ->
                 val value = field.text.toString().toIntOrNull()
                 if (value == null || value !in range) {

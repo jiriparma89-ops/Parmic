@@ -7,6 +7,17 @@ import java.time.LocalDate
 class PantryTargetsTest {
     private val today = LocalDate.of(2026, 12, 25)
 
+    @Test fun liveBalanceDistinguishesMissingGramsFromUnfinishedOrInvalidInput() {
+        assertEquals("Chybí 10 g", pantryBalance(200, "190"))
+        assertEquals("Chybí 200 g", pantryBalance(200, "0"))
+        assertEquals("Zásoba stačí", pantryBalance(200, "200"))
+        assertEquals("Zásoba stačí", pantryBalance(200, "100000"))
+        assertEquals("Mimo plán", pantryBalance(0, "50"))
+        for (input in listOf("", "-5", "1.5", "100001", "999999999999")) {
+            assertTrue(pantryBalance(200, input).startsWith("Zadej"))
+        }
+    }
+
     @Test fun missingFirstThenCoveredThenUnusedWithoutMutatingStock() {
         val plan = WeekPlan(today, mapOf("days" to 1),
             MealIntake(300, setOf(MealSlot.BREAKFAST, MealSlot.LUNCH)))
