@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.7.4 (22)
+on:
+  push:
+    branches: [cloud/promote-preview-22]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 6b888f48d96a40223ef4cbdff286e3184b98fe98
+      RUN: '51762145272'
+      TAG: preview-v0.7.4
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.7.4-22-$SOURCE" -D dist
+          cd dist
+          echo '1c5faf4ef8a91ac4e40b7c1c268df4d06dd2e8c94ba114552c264b730bbe4ec9  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='22' versionName='0.7.4-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.7.4" --notes "Testovací aktualizace 22 pro cz.parma.fit.preview. Osobní regenerace, sedmidenní plán, přesnější párování aktivit, návrhy jídel ze zásob a zkratka z widgetu. Připravenost je odhad Parmicu. Aktualizujte přes stávající Preview bez odinstalace. Ověření na fyzickém telefonu zbývá."
