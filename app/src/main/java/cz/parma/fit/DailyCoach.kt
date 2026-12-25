@@ -13,7 +13,10 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val singleCompletedMinutes: Long? = null,
     val activityKnown: Boolean = true,
     val records: List<CoachRecord> = emptyList(),
-    val history: CoachHistory? = null
+    val history: CoachHistory? = null,
+    val yesterdayWalks: List<List<WorkoutPulse>> = emptyList(),
+    val sleepSignals: SleepSignals = SleepSignals(),
+    val responses: List<AfterTraining> = emptyList()
 )
 
 internal fun dailyAdvice(
@@ -22,7 +25,11 @@ internal fun dailyAdvice(
     recovery: CoachRecovery = CoachRecovery(),
     manualSummary: String? = null,
     today: LocalDate = LocalDate.now(),
-    lighten: Boolean = false
+    lighten: Boolean = false,
+    shortenHistory: Boolean = false,
+    mainOverride: Int? = null,
+    selectedMode: CoachMode? = null,
+    range: IntRange? = null
 ): GuidedPlan {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val source = activity?.takeIf { it.activityKnown }?.let {
@@ -95,7 +102,7 @@ internal fun dailyAdvice(
         now > earliest -> "teď"
         else -> earliest.format(clock)
     }
-    val mode = trainingMode(todayShift, recovery)
+    val mode = selectedMode ?: trainingMode(todayShift, recovery)
     val reduce = when {
         untilSleep != null && untilSleep <= 90 -> "před spaním"
         earliest == null || activity?.activityKnown != true || sleep == null || previous.isBlank() -> "kvůli chybějícím údajům"
@@ -109,21 +116,23 @@ internal fun dailyAdvice(
     }
     val mainMinutes = when {
         reduce != null -> 2
-        goal == GoalKind.FITNESS && shift in setOf("D", "V") -> 6
+        mainOverride != null -> mainOverride
+        goal == GoalKind.FITNESS && shift in setOf("D", "V") -> if (shortenHistory) 4 else 6
         else -> 4
     }
     val goalText = goal?.label ?: "bez cíle"
     val caution = if (previous.isBlank()) "Včerejší směna chybí. Po noční odpočívej. " else ""
-    val intensity = recovery.target?.takeIf { mode == CoachMode.WALK }?.let {
-        "Vlastní rozmezí pro chůzi ${it.first}–${it.last} tep/min. Bez živého měření. Tep nedoháněj."
+    val intensity = (range ?: recovery.target?.takeIf { mode == CoachMode.WALK })?.let {
+        "Vlastní rozmezí pro ${when(mode) { CoachMode.WALK -> "chůzi"; CoachMode.BIKE -> "kolo"; else -> "posilování" }} ${it.first}–${it.last} tep/min. Bez živého měření. Tep nedoháněj."
     } ?: "Bez cílového tepu. Měl bys zvládat celé věty."
     val pace = if (reduce != null || sleep == null) "velmi lehce" else "lehce"
-    val adjustment = reduce?.let { " • zkráceno $it" }.orEmpty()
+    val adjustment = reduce?.let { " • zkráceno $it" }
+        ?: if (shortenHistory && mainMinutes == 4) " • kratší hlavní část podle historie" else ""
     val reminder = if (manual) "V deníku už máš vlastní plán • ${manualSummary ?: "viz deník"}. Tento návrh ho nahrazuje jen pro cvičení. Nekombinuj je.\n" else ""
     return GuidedPlan("$start • ${mode.title} ${mainMinutes + 6} min",
         guidedSteps(mode, mainMinutes, pace),
         "${reminder}$reason • $goalText$adjustment. $sleepPlan\n$source$feedback\n$sleepText\n" +
-            "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.")
+            "$intensity ${caution}Při únavě nebo bolesti kolene přestaň.", mode)
 }
 
 // Build the same proposal the user would see before importing workouts, keeping
@@ -136,23 +145,79 @@ internal fun coachForToday(
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
-    val week = weeklyRecovery(day, activity?.history, pastShifts)
+    val completed = recentCompletions(day, decision)
+    val history = weeklyRecovery(day, withConfirmedMinutes(activity?.history, completed), pastShifts)
+    // A single spike, duplicate samples or separate walks cannot establish
+    // repeated elevated readings. This can only lighten an existing plan.
+    val limit = recovery.target?.last
+    val repeatedHigh = limit != null && activity?.yesterdayWalks.orEmpty().any { samples ->
+        val high = samples.filter { it.bpm > limit }
+        high.size >= 2 && Duration.between(high.first().time, high.last().time).seconds >= 60
+    }
+    val load = if (repeatedHigh && (history == null || history.adjustment == WeekAdjustment.SHORT))
+        WeekAdvice(WeekAdjustment.LIGHT,
+            "Při včerejší chůzi byl tep opakovaně nad tvou mezí $limit tep/min, proto je dnes plán lehčí.")
+    else history
+    val defaultSport = autoSport(shift, goal, recovery, day, completed)
+    val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
+        decision("response.$it")
+    }
+    val alternate = sensitive && recovery.mode == CoachMode.AUTO && defaultSport != CoachMode.STRENGTH &&
+        manual == null && activity?.records.isNullOrEmpty()
+    val sport = if (alternate) CoachMode.STRENGTH else defaultSport
+    val adaptation = if (sensitive) WeekAdvice(WeekAdjustment.LIGHT,
+        "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
+    val warning = listOfNotNull(sleepDebt(day,activity?.history),
+        recoveryWarning(activity, recovery, repeatedHigh), adaptation).maxByOrNull { it.adjustment.ordinal }
+    val week = when {
+        load?.adjustment == WeekAdjustment.REST -> load
+        warning != null && load?.adjustment == WeekAdjustment.LIGHT ->
+            WeekAdvice(WeekAdjustment.REST,"Při slabší regeneraci a nedávné zátěži dnes dej přednost odpočinku.")
+        warning != null -> warning
+        else -> load
+    }
+    val range = personalRange(day,sport,recovery,targets)
     val afterNight = previous == "N" || previous == "N2"
     val initial = dailyAdvice(now, shift, previous, goal, baseline, skipped,
-        manual != null, recovery, manual, day)
+        manual != null, recovery, manual, day, selectedMode = sport, range = range)
     // Keep safety decisions, user choices and real-time restrictions authoritative.
     val adjust = week?.takeIf {
         !recovery.pain && !recovery.tired && !skipped &&
-            (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST))
+            (initial.steps.isNotEmpty() || (afterNight && it.adjustment == WeekAdjustment.REST)) &&
+            (it.adjustment != WeekAdjustment.SHORT || initial.totalSeconds == 720)
     }
-    val proposed = when (adjust?.adjustment) {
+    val basePlan = when (adjust?.adjustment) {
         WeekAdjustment.REST -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             if (afterNight) initial.note else "Dnes vynech další zátěž a dej přednost regeneraci.")
         WeekAdjustment.LIGHT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
-            manual != null, recovery, manual, day, lighten = true)
+            manual != null, recovery, manual, day, lighten = true, selectedMode = sport, range = range)
+        WeekAdjustment.SHORT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
+            manual != null, recovery, manual, day, shortenHistory = true, selectedMode = sport, range = range)
         null -> initial
     }
-    val result = reconcileToday(proposed, day, zone, trainingMode(shift, recovery), activity, recovery, targets, decision)
-    return if (result.plan.steps == proposed.steps && adjust != null)
-        result.copy(historyReason = adjust.reason) else result
+    val change = if (manual == null && activity?.records.isNullOrEmpty() && adjust == null)
+        progression(day, basePlan, completed, shift, goal, recovery) else null
+    val proposed = when {
+        change == null -> basePlan
+        change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
+            "Dopřej si oddech. Při bolesti kolene zátěž vynech.")
+        else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
+            today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
+    }
+    val result = reconcileToday(proposed, day, zone, sport, activity, recovery, targets, decision)
+    val reason = if (result.plan.steps != proposed.steps) null else
+        change?.reason ?: adjust?.reason ?: when {
+            proposed.steps.isEmpty() -> null
+            activity?.sleep == null || activity.activityKnown != true -> "Chybí část měření, proto jen krátce a velmi lehce."
+            recovery.mode != CoachMode.AUTO -> "Dnes platí tvoje úprava tréninku."
+            shift in setOf("R","R2") -> "Po dlouhé směně krátce procvičíš horní část těla vsedě."
+            shift == "SD" -> "Po krátké směně je v plánu lehké kolo."
+            sport == CoachMode.STRENGTH -> "Pro tvůj cíl je dnes v plánu lehké posilování."
+            sport == CoachMode.BIKE -> "Po dvou zvládnutých chůzích dnes vystřídáš pás za kolo."
+            activity.sleep.upperMinutes < 420 -> "Po kratším spánku dnes zvolníš."
+            else -> "Dnes lehká chůze podle směny a dostupné regenerace."
+        }
+    return result.copy(historyReason = if (result.plan.steps == proposed.steps) change?.reason ?: adjust?.reason else null,
+        explanation = reason,
+        readiness = readinessLabel(result.plan, activity, shift, previous, adjust))
 }

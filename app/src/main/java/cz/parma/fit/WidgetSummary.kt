@@ -23,7 +23,12 @@ internal fun widgetSummary(
     return WidgetSummary(
         "Parmic • " + day.format(DateTimeFormatter.ofPattern("d. M. yyyy")),
         if (available) "$total kroků" else "Kroky bez údajů",
-        if (available) "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm")) else "Otevři denní přehled",
+        when {
+            !available -> "Otevři denní přehled"
+            java.time.Duration.between(readAt, now).toMinutes() >= 60 ->
+                "Starší údaj • načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
+            else -> "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
+        },
         shift
     )
 }
@@ -32,5 +37,11 @@ internal fun widgetSummary(
 // Two activities can finish in reverse order. A future cache stamp can mean a clock reset.
 internal data class WidgetSteps(val total: Long?, val readAt: Instant, val zone: String) {
     fun refreshedBy(incoming: WidgetSteps, now: Instant): WidgetSteps =
-        if (zone == incoming.zone && readAt <= now && incoming.readAt < readAt) this else incoming
+        when {
+            // A malformed result must not replace a usable total.
+            incoming.readAt > now || incoming.total?.let { it < 0 } == true -> this
+            // A late query from the previous timezone must not undo newer data.
+            readAt <= now && incoming.readAt < readAt -> this
+            else -> incoming
+        }
 }

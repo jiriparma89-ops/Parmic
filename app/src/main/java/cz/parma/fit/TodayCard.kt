@@ -53,17 +53,27 @@ internal class TodayCard(
         line(15, cyan).text = "Dnešní trénink"
     }
     private val title = line(20).apply { setTypeface(null, Typeface.BOLD) }
+    private val readiness = line(14, cyan)
     private val historyReason = line(16, cyan)
     private val clock = line(18, cyan)
-    private val primary = action("Začít") { startOrToggle() }.apply {
+    private val primary = action("Začít trénink") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
     }
     private val stop = action("Ukončit") { finish() }
     private val discard = action("Ukončit bez potvrzení") { finish(discarded = true) }
+    private val rateButton = action("Jaký byl trénink?") { shownDay?.let { rate(it) } }
     private val details = line(16)
     private val note = line(14, Color.rgb(199,212,222))
     private var review: CoachResult? = null
     private val pairButton = action("Ověřit aktivitu") { reviewActivity() }
+
+    fun weekToday(): GuidedPlan? = when {
+        active != null -> active?.plan
+        storage.contains("running") || shownDay != LocalDate.now() -> null
+        storage.getString("done", null) == shownDay.toString() ->
+            GuidedPlan("Dokončeno • odpočinek", emptyList(), "")
+        else -> shown
+    }
 
     fun decision(key: String) = storage.getString(key, null)
 
@@ -113,8 +123,10 @@ internal class TodayCard(
             done -> "Dnešní trénink je dokončený. Odpočívej."
             else -> plan.title
         }
-        historyReason.text = result.historyReason
-        historyReason.visibility = if (idle && plan === result.plan && result.historyReason != null) VISIBLE else GONE
+        readiness.text = result.readiness
+        readiness.visibility = if (idle && plan === result.plan && readiness.text.isNotBlank()) VISIBLE else GONE
+        historyReason.text = result.explanation ?: result.historyReason
+        historyReason.visibility = if (idle && plan === result.plan && historyReason.text.isNotBlank()) VISIBLE else GONE
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
         note.text = when {
@@ -124,8 +136,14 @@ internal class TodayCard(
         }
         clock.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
-        primary.text = "Začít"
+        primary.text = "Začít trénink"
         stop.visibility = clock.visibility
+        val canRate = done && session == null && !unreadable && storage.contains("completed.$day")
+        rateButton.visibility = if (canRate) VISIBLE else GONE
+        val savedEffort = storage.getString("effort.$day", null)
+        rateButton.text = Effort.entries.find { it.name == savedEffort }?.let {
+            "Hodnocení • ${it.label} (upravit)"
+        } ?: "Jaký byl trénink?"
         editButton.visibility = if (idle) VISIBLE else GONE
         restButton.visibility = if (idle && (skipped || plan.steps.isNotEmpty())) VISIBLE else GONE
         restButton.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
@@ -148,6 +166,18 @@ internal class TodayCard(
         refresh()
     }
 
+    private fun rate(day: LocalDate) {
+        val completed = storage.getString("completed.$day", null) ?: return
+        AlertDialog.Builder(context)
+            .setTitle("Jaký byl trénink? Zohledním to příště.")
+            .setItems(Effort.entries.map { it.label }.toTypedArray()) { _, index ->
+                if (active == null && storage.getString("completed.$day", null) == completed) {
+                    storage.edit().putString("effort.$day", Effort.entries[index].name).apply()
+                    refresh()
+                }
+            }.setNegativeButton("Zavřít", null).show()
+    }
+
     private fun finish(discarded: Boolean = false) {
         val session = active ?: return
         val complete = session.elapsed(SystemClock.elapsedRealtime()) >= session.plan.totalSeconds
@@ -155,10 +185,16 @@ internal class TodayCard(
             if (active !== session) return
             storage.edit().apply {
                 remove("running")
-                if (complete && !discarded) putString("done", session.day.toString())
+                if (complete && !discarded) {
+                    putString("done", session.day.toString())
+                    session.plan.mode?.let { mode ->
+                        putString("completed.${session.day}", "${mode.name}:${session.plan.totalSeconds / 60}")
+                    }
+                }
             }.apply()
             active = null
             refresh()
+            if (complete && !discarded && session.plan.mode != null) rate(session.day)
         }
         if (complete) close()
         else AlertDialog.Builder(context).setTitle("Ukončit trénink předčasně?")

@@ -12,7 +12,11 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     CUCUMBER("Okurka", 15, 0.7, 3.6, 0.1),
     YOGURT("Bílý plnotučný jogurt (mléko)", 61, 3.5, 4.7, 3.3),
     OATS("Ovesné vločky (oves)", 379, 13.2, 67.7, 6.5),
-    BANANA("Banán bez slupky", 89, 1.1, 22.8, 0.3)
+    BANANA("Banán bez slupky", 89, 1.1, 22.8, 0.3),
+    APPLE("Jablko se slupkou bez jádřince", 52, 0.3, 13.8, 0.2),
+    EGG("Vejce natvrdo bez skořápky", 155, 12.6, 1.1, 10.6),
+    RYE("Žitný chléb (lepek)", 259, 8.5, 48.3, 3.3),
+    LENTILS("Vařená čočka", 116, 9.0, 20.1, 0.4)
 }
 
 internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
@@ -27,7 +31,36 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
     OAT_BOWL("Vločky s jogurtem a banánem", "Vločky vmíchej do jogurtu, nech v chladu změknout a přidej plátky banánu.",
         mapOf(PantryItem.OATS to 70, PantryItem.YOGURT to 180, PantryItem.BANANA to 100)),
     FRUIT_YOGURT("Banánová rýže", "Uvařenou rýži nech krátce zchladnout a hned promíchej s rozmačkaným banánem a jogurtem.",
-        mapOf(PantryItem.RICE to 180, PantryItem.BANANA to 120, PantryItem.YOGURT to 150))
+        mapOf(PantryItem.RICE to 180, PantryItem.BANANA to 120, PantryItem.YOGURT to 150)),
+    SHIFT_BOX("Bramborový salát na směnu",
+        "Asi 5 minut z vařených brambor. Vychladlé brambory a okurku nakrájej, promíchej s jogurtem. Krabičku uchovej v chladu.",
+        mapOf(PantryItem.POTATO to 230, PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 110)),
+    OAT_PATTIES("Bramborové placičky s jogurtem",
+        "Asi 20 minut z vařených brambor. Brambory rozmačkej, vmíchej vločky a lžíci jogurtu. Nech 5 minut odležet. Vytvaruj tenké placičky, opeč je z obou stran na suché nepřilnavé pánvi a podávej se zbylým jogurtem.",
+        mapOf(PantryItem.POTATO to 200, PantryItem.OATS to 35, PantryItem.YOGURT to 100)),
+    TOMATO_POTATO_BOWL("Brambory s rajčaty a jogurtem",
+        "Uvařené brambory ohřej, rajčata a okurku nakrájej. Podávej se studeným jogurtem jako dip; přidej bylinky podle chuti.",
+        mapOf(PantryItem.POTATO to 250, PantryItem.TOMATO to 150,
+            PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 150)),
+    APPLE_OATS("Jablečná ovesná kaše", "Vločky povař ve vodě, vmíchej nastrouhané jablko a přidej jogurt.",
+        mapOf(PantryItem.OATS to 65, PantryItem.APPLE to 150, PantryItem.YOGURT to 120)),
+    EGG_SPREAD("Chléb s vajíčkovou pomazánkou", "Vejce rozmačkej s jogurtem. Namaž na chléb a přidej okurku. Uchovej v chladu.",
+        mapOf(PantryItem.RYE to 80, PantryItem.EGG to 50, PantryItem.YOGURT to 30, PantryItem.CUCUMBER to 80)),
+    APPLE_CUP("Jogurt s jablkem do skleničky", "Jablko nakrájej do jogurtu, zasyp vločkami. Uzavři a uchovej v chladu.",
+        mapOf(PantryItem.YOGURT to 140, PantryItem.APPLE to 100, PantryItem.OATS to 20)),
+    LENTIL_EGG("Čočka s vejcem a chlebem", "Vařenou čočku prohřej, přidej půlky vejce. Podávej s chlebem a okurkou.",
+        mapOf(PantryItem.LENTILS to 220, PantryItem.EGG to 100, PantryItem.RYE to 65, PantryItem.CUCUMBER to 100)),
+    EGG_SALAD("Bramborový salát s vejcem", "Vychladlé brambory, vejce a okurku nakrájej na kostičky, spoj jogurtem. Uchovej v chladu.",
+        mapOf(PantryItem.POTATO to 270, PantryItem.EGG to 100, PantryItem.CUCUMBER to 90, PantryItem.YOGURT to 75)),
+    LENTIL_SOUP("Hustá čočková polévka s bramborem",
+        "Vařenou čočku s nakrájenými bramborami zalij vodou, přidej rajčata, krátce povař a část rozmačkej. Podávej s žitným chlebem.",
+        mapOf(PantryItem.LENTILS to 180, PantryItem.POTATO to 140, PantryItem.TOMATO to 80, PantryItem.RYE to 50)),
+    APPLE_RICE("Jablečná rýže s jogurtem",
+        "Do teplé vařené rýže vmíchej nastrouhané jablko, prohřej a podávej s jogurtem.",
+        mapOf(PantryItem.RICE to 175, PantryItem.APPLE to 120, PantryItem.YOGURT to 100)),
+    LENTIL_SPREAD("Žitný chléb s čočkovou pomazánkou",
+        "Vařenou čočku rozmačkej s jogurtem a nasekaným rajčetem. Na směnu vezmi pomazánku v chladu a chléb zvlášť.",
+        mapOf(PantryItem.LENTILS to 85, PantryItem.YOGURT to 35, PantryItem.TOMATO to 50, PantryItem.RYE to 55))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -62,5 +95,8 @@ internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
         plan.sumOf { (it.perPlate[item] ?: 0) * it.portions } - (stock[item] ?: 0)
     }.filterValues { it > 0 }
 
-internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES).map { DinnerBatch(it) }
+internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
+    Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES, Dinner.SHIFT_BOX, Dinner.OAT_PATTIES,
+    Dinner.TOMATO_POTATO_BOWL, Dinner.LENTIL_EGG, Dinner.EGG_SALAD, Dinner.LENTIL_SOUP
+).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }

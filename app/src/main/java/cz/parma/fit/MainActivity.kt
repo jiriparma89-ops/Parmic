@@ -54,16 +54,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.LocalDate
-import java.time.DayOfWeek
-import java.time.temporal.TemporalAdjusters
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private lateinit var dashboardSummary: TextView
+    private lateinit var overviewScroll: ScrollView
     private lateinit var screen: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var sleepChart: PeriodStepChart
+    private lateinit var exerciseChart: PeriodStepChart
+    private lateinit var sleepTitle: TextView
+    private lateinit var exerciseTitle: TextView
     private lateinit var periodChart: PeriodStepChart
     private lateinit var stepsGraph: HourlyStepsChart
     private lateinit var widgetConsent: CheckBox
@@ -101,7 +105,11 @@ class MainActivity : ComponentActivity() {
     )
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
-    ) { granted -> if (granted.isEmpty()) toast("Oprávnění nebyla udělena") else { refreshToday(); readHealth() } }
+    ) { granted ->
+        if (granted.isEmpty()) toast("Oprávnění nebyla udělena")
+        refreshToday()
+        readHealth()
+    }
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri:Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
@@ -125,13 +133,20 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor=Color.rgb(12,19,30)
         window.navigationBarColor=Color.rgb(12,19,30)
         val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(12,19,30)) }
+        overviewScroll = scroll
         screen=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(28,38,28,40)
         }
         scroll.addView(screen)
         setContentView(scroll)
-        header("PARMA FIT")
+        dashboardSummary = label("Dnes • načítám…").apply {
+            background = panel()
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isFocusable = true
+            setOnClickListener { openDashboardDay(LocalDate.now()) }
+        }
+        screen.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         todayCard = TodayCard(this, ::renderCoach,
             edit = { editRecovery(shiftPreferences(), ::renderCoach) },
             skip = {
@@ -142,41 +157,48 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         screen.addView(todayCard)
+        button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
+        button("Jídelníček a nákup") { openMeals() }
+        button("Výsledky za 7 a 28 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
         dateHeading=TextView(this).apply {
             gravity=android.view.Gravity.CENTER
+            minimumHeight=dp(52)
+            isFocusable=true
             textSize=16f
             setTextColor(Color.WHITE)
             setOnClickListener {
                 android.app.DatePickerDialog(this@MainActivity,{ _,y,m,d ->
-                    selectedDate=LocalDate.of(y,m+1,d)
-                    refreshPeriod()
+                    openDashboardDay(LocalDate.of(y,m+1,d))
                 },selectedDate.year,selectedDate.monthValue-1,selectedDate.dayOfMonth).show()
             }
         }
         val next=Button(this).apply { text="›"; setOnClickListener { shiftPeriod(1) } }
         prev.contentDescription = "Předchozí období"
         next.contentDescription = "Další období"
-        dateRow.addView(prev,LinearLayout.LayoutParams(0,dp(52),1f))
-        dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,dp(52),4f))
-        dateRow.addView(next,LinearLayout.LayoutParams(0,dp(52),1f))
+        dateRow.addView(prev,LinearLayout.LayoutParams(dp(52),ViewGroup.LayoutParams.WRAP_CONTENT))
+        dateRow.addView(dateHeading,LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f))
+        dateRow.addView(next,LinearLayout.LayoutParams(dp(52),ViewGroup.LayoutParams.WRAP_CONTENT))
         screen.addView(dateRow)
-        val tabs=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        val compact = resources.configuration.screenWidthDp < 360 || resources.configuration.fontScale > 1.15f
+        val tabs=LinearLayout(this).apply { orientation=if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        fun tabSize() = if (compact) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f)
         periodButtons=listOf("Den","Týden","Měsíc").mapIndexed { index,name ->
             Button(this).apply {
                 text=name
                 isAllCaps=false
                 setOnClickListener { period=index;refreshPeriod() }
-                tabs.addView(this,LinearLayout.LayoutParams(0,dp(48),1f))
+                tabs.addView(this,tabSize())
             }
         }
         tabs.addView(Button(this).apply {
             text = "Dnes"
             isAllCaps = false
             setOnClickListener { openDashboardDay(LocalDate.now()) }
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }, tabSize())
         screen.addView(tabs)
         updatePeriodHeading()
         stepsHeading=label("KROKY  •  načítám…")
@@ -187,6 +209,14 @@ class MainActivity : ComponentActivity() {
         screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(238)))
         periodChart = PeriodStepChart(this).apply { visibility = View.GONE }
         screen.addView(periodChart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        fun minuteChart() = PeriodStepChart(this).apply {
+            visibility = View.GONE
+            screen.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        sleepTitle = label("SPÁNEK • minuty včetně bdění podle probuzení").apply { visibility = View.GONE }
+        sleepChart = minuteChart()
+        exerciseTitle = label("DOKONČENÉ AKTIVITY • minuty").apply { visibility = View.GONE }
+        exerciseChart = minuteChart()
         summary=label("Načítám dostupné údaje…")
         summary.setPadding(dp(16),dp(16),dp(16),dp(16))
         summary.background=panel()
@@ -203,7 +233,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
-        button("Zkontrolovat novou verzi") { checkForUpdate(true) }
+        button("Dostupné aktualizace") { checkForUpdate(true) }
         header("Můj cíl dnes")
         goalSummary=label("").apply {
             background=panel()
@@ -213,7 +243,12 @@ class MainActivity : ComponentActivity() {
             editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
         }
         button("Kontrola historie před a po aktualizaci") { historyDialog() }
-        button("Hmotnost a trend") { showWeightHistory() }
+        button("Hmotnost a trend") {
+            showWeightHistory { day ->
+                openDashboardDay(day)
+                scroll.post { scroll.smoothScrollTo(0, dateRow.top) }
+            }
+        }
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -265,11 +300,28 @@ class MainActivity : ComponentActivity() {
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
         button("Najít potravinu podle EAN") {
+            fun draft() = FoodDraft(food.text.toString(), calories.text.toString(), protein.text.toString(),
+                photoUri, portionWeight.text.toString())
+            val before = draft()
             showFoodLookup { portion ->
-                food.setText(portion.name)
-                calories.setText(portion.kcal)
-                protein.setText(portion.protein.orEmpty())
-                toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+                fun fill(replace: Boolean) {
+                    if (!before.acceptsLookup(draft(), replace)) {
+                        toast("Jídlo se mezitím změnilo. Nic jsem nepřepsal.")
+                        return
+                    }
+                    food.setText(portion.name)
+                    calories.setText(portion.kcal)
+                    protein.setText(portion.protein.orEmpty())
+                    // The previous weight belongs to the old photo draft. Never turn ml into grams.
+                    portionWeight.text.clear()
+                    toast("Zkontroluj hodnoty a případně je uprav před uložením.")
+                }
+                if (!before.hasValues) fill(false)
+                else AlertDialog.Builder(this).setTitle("Nahradit rozepsané údaje?")
+                    .setMessage("${portion.name} • ${portion.kcal} kcal\nNahradím název, kalorie a bílkoviny." +
+                        if (before.photo.isBlank()) "" else " Fotku ponechám, hmotnost zadej znovu podle vážení.")
+                    .setNegativeButton("Zachovat původní", null)
+                    .setPositiveButton("Nahradit") { _, _ -> fill(true) }.show()
             }
         }
         photoLabel=label("Bez fotografie")
@@ -291,25 +343,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Uložit jídlo na dnešek") { saveFood() }
-        button("Recepty a jídelníček na 1–7 dní") {
-            showDinnerPlanner { slot, batch ->
-                if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
-                    toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
-                } else {
-                    meal.setSelection(slot.diaryIndex)
-                    food.setText(batch.dish.label + " (1 porce, odhad)")
-                    calories.setText(batch.kcal.toString())
-                    protein.setText(batch.protein.toString())
-                    toast("Zkontroluj porci a potvrď uložení jídla.")
-                }
-            }
-        }
+        button("Recepty a jídelníček na 1–7 dní") { openMeals() }
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
         readHealth()
+        if (savedInstanceState == null) openWidgetCoach(intent)
         checkForUpdate(false)
         if (savedInstanceState == null) historyDialog(automatic = true)
+    }
+
+    private fun openMeals() {
+        showDinnerPlanner(onSave = ::renderHistory) { slot, batch ->
+            if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
+                toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
+            } else {
+                meal.setSelection(slot.diaryIndex)
+                food.setText(batch.dish.label + " (1 porce, odhad)")
+                calories.setText(batch.kcal.toString())
+                protein.setText(batch.protein.toString())
+                overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
+                toast("Zkontroluj porci a potvrď uložení jídla.")
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -318,20 +374,48 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openWidgetCoach(intent)
+        if (intent.action == DailyWidget.OPEN_TODAY) openDashboardDay(LocalDate.now())
+    }
+
+    private fun openWidgetCoach(intent: Intent) {
+        if (intent.action == DailyWidget.OPEN_COACH && DailyWidget.enabled(this)) {
+            overviewScroll.post { overviewScroll.smoothScrollTo(0, todayCard.top) }
+        }
+    }
+
     private fun openDashboardDay(day: LocalDate) {
         selectedDate = day
         period = 0
         refreshPeriod()
+        overviewScroll.post {
+            if (period == 0 && selectedDate == day) {
+                val row = dateHeading.parent as View
+                overviewScroll.smoothScrollTo(0, row.top)
+            }
+        }
     }
 
     private val refreshClock = object : Runnable {
         override fun run() {
-            if (coachDay != LocalDate.now()) refreshToday() else renderCoach()
+            if (coachDay != LocalDate.now()) {
+                renderHistory()
+                refreshToday()
+            } else {
+                renderCoach()
+                // Foreground only. Re-read changes from Health Connect even when
+                // the dashboard is showing an older date. Keep the current card
+                // in place until the next complete, uncancelled snapshot arrives.
+                if (coachRead?.isActive != true) refreshToday(periodic = true)
+            }
             screen.postDelayed(this, 60_000L)
         }
     }
 
     override fun onPause() {
+        coachRead?.cancel()
         screen.removeCallbacks(refreshClock)
         super.onPause()
     }
@@ -375,16 +459,8 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun toast(t:String) { Toast.makeText(this,t,Toast.LENGTH_LONG).show() }
-    private fun periodStart():LocalDate=when(period) {
-        1 -> selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        2 -> selectedDate.withDayOfMonth(1)
-        else -> selectedDate
-    }
-    private fun periodEnd():LocalDate=when(period) {
-        1 -> periodStart().plusWeeks(1)
-        2 -> periodStart().plusMonths(1)
-        else -> selectedDate.plusDays(1)
-    }
+    private fun periodStart() = dashboardStart(selectedDate, period)
+    private fun periodEnd() = dashboardEnd(selectedDate, period)
     private fun updatePeriodHeading() {
         val fmt=DateTimeFormatter.ofPattern("d. M. yyyy")
         dateHeading.text=when(period) {
@@ -392,7 +468,12 @@ class MainActivity : ComponentActivity() {
             2 -> selectedDate.format(DateTimeFormatter.ofPattern("LLLL yyyy",java.util.Locale("cs","CZ")))
             else -> selectedDate.format(fmt)
         }
-        periodButtons.forEachIndexed { index,b -> b.alpha=if(index==period) 1f else .55f }
+        dateHeading.contentDescription = "Vybrat den v kalendáři • ${dateHeading.text}"
+        periodButtons.forEachIndexed { index,b ->
+            b.isSelected = index == period
+            b.text = (if (b.isSelected) "✓ " else "") + listOf("Den","Týden","Měsíc")[index]
+            b.setPadding(dp(2),dp(6),dp(2),dp(6))
+        }
     }
     private fun shiftPeriod(direction:Int) {
         selectedDate=when(period) {
@@ -418,8 +499,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shiftLabel(code:String)=when(code) {
-        "R" -> "Ranní 06–18"
-        "N" -> "Noční 18–06"
+        "R", "R2" -> "Ranní 06–18"
+        "N", "N2" -> "Noční 18–06"
         "V" -> "Volno"
         "SD" -> "SD – krátká směna 06–14"
         "D" -> "Dovolená"
@@ -462,12 +543,17 @@ class MainActivity : ComponentActivity() {
     private var coachActivity: Pair<LocalDate, CoachActivity>? = null
     private var coachDay = LocalDate.now()
     private var coachRead: Job? = null
+    private var dashboardLoading = true
 
-    private fun refreshToday() {
+    private fun refreshToday(periodic: Boolean = false) {
         coachRead?.cancel()
         val day = LocalDate.now()
         coachDay = day
-        renderCoach()
+        if (!periodic) {
+            coachActivity = null
+            dashboardLoading = true
+            renderCoach()
+        }
         coachRead = lifecycleScope.launch {
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day)
@@ -475,6 +561,11 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (_: Exception) { null }
             ensureActive()
+            if (day != LocalDate.now()) {
+                refreshToday()
+                return@launch
+            }
+            dashboardLoading = false
             coachActivity = result?.let { day to it }
             renderCoach()
         }
@@ -500,11 +591,25 @@ class MainActivity : ComponentActivity() {
         val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
-            manual, targets, (1L..7L).mapNotNull { offset ->
+            manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
-            }.toMap(), todayCard::decision)
+            }.toMap()) { key ->
+                if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
+            }
         todayCard.show(today, result, skipped)
+        updateDashboardSummary()
+    }
+
+    private fun updateDashboardSummary() {
+        val today = LocalDate.now()
+        val activity = coachActivity?.takeIf { it.first == today }?.second
+        val shift = shiftLabel(getStoredShifts().optString(today.toString()))
+        val latest = activity?.records?.filter { it.completed }?.maxByOrNull { it.session.end }?.session
+        val line = activityLine(LocalTime.now(), activity?.readAt, activity?.activityKnown == true,
+            latest?.let { "${it.label} • ${it.minutes} min" }, dashboardLoading)
+        val sleep = sleepLine(activity?.sleep, dashboardLoading)
+        dashboardSummary.text = "Dnes • $shift   ›   Detail dne\n${goalSummary.text}\n$nextFood\n$line\n$sleep"
     }
 
     private fun renderShifts() {
@@ -619,8 +724,6 @@ class MainActivity : ComponentActivity() {
 
     private fun importShiftFile(uri:Uri) {
         try {
-            // Keep access to the chosen document without uploading private shift data.
-            try { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_:Exception) {}
             var name="Rozpis směn"
             contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
                 if(cursor.moveToFirst()) name=cursor.getString(0) ?: name
@@ -628,14 +731,11 @@ class MainActivity : ComponentActivity() {
             val mime=contentResolver.getType(uri) ?: ""
             val textFile=mime.startsWith("text/") || name.endsWith(".csv",true) || name.endsWith(".txt",true)
             if(mime.startsWith("image/")) {
-                shiftPreferences().edit().putString("shift_file_uri",uri.toString())
-                    .putString("shift_file_name",name).apply()
-                shiftPreferences().edit().remove("shift_import_count").apply()
-                renderShifts()
                 recognizeShiftPhoto(uri)
                 return
             }
             if(!textFile) {
+                keepShiftDocument(uri)
                 shiftPreferences().edit().putString("shift_file_uri",uri.toString())
                     .putString("shift_file_name",name).apply()
                 shiftPreferences().edit().remove("shift_import_count").apply()
@@ -649,22 +749,30 @@ class MainActivity : ComponentActivity() {
         } catch(e:Exception) { toast("Soubor se nepodařilo načíst: "+(e.message ?: "")) }
     }
 
+    private fun keepShiftDocument(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            toast("Přístup k podkladu může po zavření aplikace vypršet.")
+        }
+    }
+
     private fun recognizeShiftPhoto(uri:Uri) {
+        val month = selectedDate
         try {
             val img=InputImage.fromFilePath(this,uri)
             val client=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             client.process(img).addOnSuccessListener { result ->
                 client.close()
+                if (isFinishing || isDestroyed) return@addOnSuccessListener
                 if(result.text.isBlank()) {
-                    AlertDialog.Builder(this).setTitle("Směny se nepodařilo rozpoznat")
-                        .setMessage("Fotografie je uložená jako podklad. Zkus ostřejší snímek nebo doplň směny klepnutím na dny v kalendáři.")
-                        .setPositiveButton("Rozumím",null).show()
+                    previewShiftImport("", "Fotografie rozpisu", uri, month.year)
                 } else {
-                    val detected=parseShiftTable(result)
+                    val detected=parseShiftTable(result, month)
                     if(detected!=null) {
-                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells)
+                        confirmShiftImport(detected.confirmedCodes,"Fotografie rozpisu",uri,detected.emptyLookingCells,detected.uncertainCells,month.year)
                     } else {
-                        previewShiftImport(result.text,"Fotografie rozpisu",uri)
+                        previewShiftImport(result.text,"Fotografie rozpisu",uri,month.year)
                     }
                 }
             }.addOnFailureListener { error ->
@@ -676,7 +784,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text):ShiftTableResult? {
+    private fun parseShiftTable(recognized:com.google.mlkit.vision.text.Text, month:LocalDate):ShiftTableResult? {
         val tokens=recognized.textBlocks.flatMap { block ->
             block.lines.flatMap { line ->
                 line.elements.mapNotNull { item ->
@@ -687,10 +795,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return parseShiftOcrTable(tokens,recognized.text,selectedDate)
+        return parseShiftOcrTable(tokens,recognized.text,month)
     }
 
-    private fun previewShiftImport(raw:String,name:String,uri:Uri) {
+    private fun previewShiftImport(raw:String,name:String,uri:Uri,year:Int=selectedDate.year) {
         val editable=EditText(this).apply {
             setText(raw)
             minLines=5
@@ -699,22 +807,26 @@ class MainActivity : ComponentActivity() {
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setPadding(dp(20),dp(10),dp(20),dp(10))
         }
-        AlertDialog.Builder(this).setTitle("Zkontroluj přečtené směny")
-            .setMessage("Oprav rozpoznaný text. Podporovaný formát: 14.12.2026 R nebo 2026-12-15 N. R = ranní, N = noční, V = volno. Z tabulkových fotek mohou chybět dny.")
+        val uncertain = parseShiftRows(raw,year).uncertainCells
+        val review = AlertDialog.Builder(this)
+            .setTitle(if (raw.isBlank()) "Žádné čitelné směny" else "Zkontroluj přečtené směny")
+            .setMessage("Nic se zatím neuložilo. Oprav nebo doplň jeden den na řádek, např. 14.12.$year SD. D je dovolená, SD končí ve 14:00, V je volno. Nejasné uložené dny měň jen v kalendáři.")
             .setView(editable)
             .setNegativeButton("Zrušit",null)
-            .setPositiveButton("Vyhodnotit") { _,_ ->
-                val parsed=parseShiftRows(editable.text.toString(),selectedDate.year)
-                if(parsed.confirmedCodes.isEmpty()) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Žádné jednoznačné směny")
-                        .setMessage("Nebylo možné spolehlivě spojit data a směny. Zkontroluj fotku nebo zadej směny ručně.")
-                        .setPositiveButton("OK",null).show()
-                } else confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=parsed.uncertainCells)
-            }.show()
+            .setPositiveButton("Vyhodnotit",null).show()
+        review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val parsed = parseShiftRows(editable.text.toString(), year)
+            if (parsed.confirmedCodes.isEmpty()) {
+                editable.error = "Chybí jednoznačná směna. Oprav kódy a duplicitní data, nebo import zruš."
+                editable.requestFocus()
+            } else {
+                review.dismiss()
+                confirmShiftImport(parsed.confirmedCodes,name,uri,uncertain=uncertain + parsed.uncertainCells,year=year)
+            }
+        }
     }
 
-    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet()) {
+    private fun confirmShiftImport(parsed:Map<String,String>,name:String,uri:Uri,emptyLooking:Set<String> = emptySet(),uncertain:Set<String> = emptySet(),year:Int) {
         // OCR results are editable before any changes are persisted.
         val rows=parsed.entries.sortedBy { it.key }.joinToString("\n") { (day,code) ->
             "$day $code"
@@ -749,7 +861,7 @@ class MainActivity : ComponentActivity() {
         dialog.setOnShowListener {
             if(emptyLooking.isNotEmpty()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val saved=getStoredShifts().keys().asSequence().toSet()
-                val edited=parseShiftRows(input.text.toString(),selectedDate.year)
+                val edited=parseShiftRows(input.text.toString(),year)
                 val additions=optionalFreeDates(emptyLooking,saved,edited.confirmedCodes.keys + edited.uncertainCells)
                 if(additions.isEmpty()) toast("Žádná další volna k doplnění.")
                 else {
@@ -765,7 +877,7 @@ class MainActivity : ComponentActivity() {
                 var invalid:String?=null
                 for(line in lines) {
                     // Require exactly one date + shift: don't silently omit bad rows.
-                    val parsedLine=parseShiftRows(line,selectedDate.year).confirmedCodes
+                    val parsedLine=parseShiftRows(line,year).confirmedCodes
                     val validSyntax=Regex(
                         """(?i)^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\s*\d{1,2}\.(?:\s*\d{4})?)\s+(R2|N2|SD|[RNVD]|rann[ií]|no[cč]n[ií]|volno)$"""
                     ).matches(line)
@@ -791,9 +903,10 @@ class MainActivity : ComponentActivity() {
                         val json=shiftsForEdit() ?: return@setOnClickListener
                         val saved=json.keys().asSequence().associateWith { json.getString(it) }
                         val changes=changedShifts(saved,accepted)
-                        if(changes.keys.any { it in uncertain }) {
+                        val blocked = protectedShiftChanges(saved, accepted, uncertain, emptyLooking)
+                        if(blocked.isNotEmpty()) {
                             input.error="Nejasné uložené dny změň jednotlivě v kalendáři. Vynech řádky " +
-                                changes.keys.intersect(uncertain).joinToString()
+                                blocked.joinToString()
                             return@setOnClickListener
                         }
                         fun saveReviewed() {
@@ -801,6 +914,7 @@ class MainActivity : ComponentActivity() {
                                 toast("Rozpis se změnil. Zkontroluj ho znovu.")
                                 return
                             }
+                            keepShiftDocument(uri)
                             accepted.forEach { (day,code) -> json.put(day,code) }
                             prefs.edit().putString("shifts",json.toString())
                                 .putString("shift_file_uri",uri.toString())
@@ -873,19 +987,19 @@ class MainActivity : ComponentActivity() {
             records.flatMap { record -> record.samples.map { WorkoutPulse(it.time, it.beatsPerMinute) } }
         }
         val time = DateTimeFormatter.ofPattern("d. M. HH:mm")
-        fun describe(session: WorkoutSession): String {
+        fun describe(session: WorkoutSession, range: IntRange? = null): String {
             val pulse = if (pulses == null) "tep nedostupný"
-                else session.pulseText(pulses[session.source].orEmpty())
+                else session.pulseText(session.uniquePulse(sessions, pulses[session.source].orEmpty()), range)
             return "${session.start.atZone(zone).format(time)} • ${session.label} • ${session.minutes} min\n" +
                 "${session.source} • $pulse"
         }
         val rows = plans.mapIndexed { index, plan ->
             val target = if (plan.has("lowHr") && plan.has("highHr"))
                 " • cílový tep ${plan.optInt("lowHr")}–${plan.optInt("highHr")} tep/min" else ""
-            val actual = matches[index]?.let { "Možná shoda\n" + describe(it) } ?: "Bez jednoznačné shody"
+            val actual = matches[index]?.let { "Možná shoda\n" + describe(it,coachRange(plan.optString("lowHr"),plan.optString("highHr"))) } ?: "Bez jednoznačné shody"
             "${plan.optString("day")} • ${plan.optString("kind")} • plán ${plan.optInt("minutes")} min$target\n$actual"
         }
-        val imported = sessions.take(8).map(::describe)
+        val imported = sessions.take(8).map { describe(it) }
         workoutHistory.text="NAPLÁNOVÁNO\n"+(if(rows.isEmpty()) "Žádné tréninky pro období" else rows.joinToString("\n\n"))+
             "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
             "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
@@ -942,15 +1056,20 @@ class MainActivity : ComponentActivity() {
         renderHistory()
         toast("Jídlo uloženo")
     }
+    private var nextFood = "Jídlo • načítám…"
+
     private fun renderHistory() {
         val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
+            nextFood = "Jídlo • deník nelze načíst"
             history.text="Deník nelze načíst."
             goalSummary.text="Zůstatek nelze určit."
+            updateDashboardSummary()
             return
         }
         val today=LocalDate.now()
         val settings=prefs.all
+        val loggedMeals = mutableSetOf<String>()
         val todayIntake=mutableListOf<Double?>()
         val intake=mutableListOf<Double?>()
         val proteins=mutableListOf<Double?>()
@@ -968,21 +1087,25 @@ class MainActivity : ComponentActivity() {
                 continue
             }
             val energy=mealNumber(x.optString("kcal"))
-            if(day==today) todayIntake.add(energy)
+            if(day==today) { todayIntake.add(energy); loggedMeals.add(x.optString("meal")) }
             if(day<start || day>=end) continue
             intake.add(energy)
             proteins.add(if (x.optBoolean("proteinMissing")) null else mealNumber(x.optString("protein")))
-            items.add(x.optString("time")+" • "+x.optString("meal")+" • "+
+            items.add((if (period == 0) "" else day.format(DateTimeFormatter.ofPattern("d. M. "))) + x.optString("time")+" • "+x.optString("meal")+" • "+
                 x.optString("name")+(if (x.has("portionGrams")) " • "+x.optString("portionGrams")+" g" else "")+
                 " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
+        nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
+            getSharedPreferences("dinnerPlanV1",MODE_PRIVATE).all)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
+        updateDashboardSummary()
         val pastGoal=if(period==0 && start<today) DailyGoal.on(start,settings) else null
-        val energyTotal=if(null in intake) "Neúplný příjem" else "${intake.filterNotNull().sum().roundToInt()} kcal"
-        val proteinTotal=if(null in proteins) "bílkoviny neúplné" else "${proteins.filterNotNull().sum().roundToInt()} g bílkovin"
+        val energyTotal=diaryTotal(intake)?.let { "$it kcal" } ?: "Neúplný příjem"
+        val proteinTotal=diaryTotal(proteins)?.let { "$it g bílkovin" } ?: "bílkoviny neúplné"
         history.text=listOfNotNull(
+            dateHeading.text.toString(),
             pastGoal?.summaryForDay(intake),
             if(intake.isNotEmpty()) "$energyTotal • $proteinTotal" else "Zatím žádná jídla",
             items.joinToString("\n\n")
@@ -993,11 +1116,6 @@ class MainActivity : ComponentActivity() {
     private fun android.content.pm.PackageInfo.updateIdentity() = UpdateIdentity(
         packageName, longVersionCode, versionName,
         signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
-    )
-
-    private data class RemoteApk(
-        val tag:String, val page:String, val assetUrl:String,
-        val checksumUrl:String?, val apkName:String
     )
 
     private fun isPreviewChannel()=packageName.endsWith(".preview")
@@ -1024,13 +1142,6 @@ class MainActivity : ComponentActivity() {
         } finally { conn.disconnect() }
     }
 
-    private fun numericVersion(tag:String):List<Int>? {
-        val version=tag.removePrefix("preview-v").removePrefix("stable-v")
-        val numbers=version.split(".")
-        if(numbers.size!=3) return null
-        return numbers.map { it.toIntOrNull() ?: return null }
-    }
-
     private fun checkForUpdate(showNoUpdates:Boolean) {
         lifecycleScope.launch {
             try {
@@ -1043,44 +1154,11 @@ class MainActivity : ComponentActivity() {
                 val remote=withContext(Dispatchers.IO) {
                     val releases=JSONArray(fetchReleaseText(
                         "https://api.github.com/repos/jiriparma89-ops/Parmic/releases?per_page=50"))
-                    val channel=if(isPreviewChannel()) "preview-v" else "stable-v"
-                    val apkName=if(isPreviewChannel()) "Parmic-Preview.apk" else "Parmic.apk"
-                    val found=mutableListOf<RemoteApk>()
-                    for(i in 0 until releases.length()) {
-                        val release=releases.optJSONObject(i) ?: continue
-                        if(release.optBoolean("draft",false)) continue
-                        val tag=release.optString("tag_name")
-                        if(!tag.startsWith(channel) || numericVersion(tag)==null) continue
-                        val assets=release.optJSONArray("assets") ?: continue
-                        var apk:String?=null
-                        var checksum:String?=null
-                        for(j in 0 until assets.length()) {
-                            val entry=assets.optJSONObject(j) ?: continue
-                            val name=entry.optString("name")
-                            val url=entry.optString("browser_download_url")
-                            if(url!="https://github.com/jiriparma89-ops/Parmic/releases/download/$tag/$name") continue
-                            if(name==apkName) apk=url
-                            if(name==apkName+".sha256") checksum=url
-                        }
-                        val page=release.optString("html_url")
-                        if(apk!=null && page.startsWith("https://github.com/jiriparma89-ops/Parmic/releases/tag/")) {
-                            found.add(RemoteApk(tag,page,apk,checksum,apkName))
-                        }
-                    }
-                    found.maxWithOrNull(Comparator { x,y ->
-                        val vx=numericVersion(x.tag) ?: listOf(0,0,0)
-                        val vy=numericVersion(y.tag) ?: listOf(0,0,0)
-                        for(k in 0..2) if(vx[k]!=vy[k]) return@Comparator vx[k].compareTo(vy[k])
-                        0
-                    })
+                    latestRelease(releases,isPreviewChannel())
                 }
                 if(remote==null || numericVersion(remote.tag)!!.zip(installed)
                         .firstOrNull { it.first!=it.second }?.let { it.first>it.second } != true) {
                     if(showNoUpdates) toast("Pro "+(if(isPreviewChannel()) "Preview" else "Parmic")+" není novější vydaná verze. Nainstalováno: $current")
-                    return@launch
-                }
-                if(remote.checksumUrl==null) {
-                    if(showNoUpdates) toast("Vydání ${remote.tag} nemá kontrolní součet. Aktualizaci nelze ověřit.")
                     return@launch
                 }
                 AlertDialog.Builder(this@MainActivity)
@@ -1104,7 +1182,7 @@ class MainActivity : ComponentActivity() {
             !packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(this)
                 .setTitle("Povolit instalaci aktualizace")
-                .setMessage("Android vyžaduje povolení instalace z Parmic. Po povolení se vrať do aplikace a klepni znovu na Zkontrolovat novou verzi. Bez tvého potvrzení nic neinstaluji.")
+                .setMessage("Android vyžaduje povolení instalace z Parmic. Po povolení se vrať do aplikace a klepni znovu na Dostupné aktualizace. Bez tvého potvrzení nic neinstaluji.")
                 .setNegativeButton("Zrušit",null)
                 .setPositiveButton("Otevřít nastavení") { _,_ ->
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -1117,7 +1195,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val archive=withContext(Dispatchers.IO) {
                     val expected=releaseChecksum(fetchReleaseText(
-                        requireNotNull(release.checksumUrl),1000),release.apkName)
+                        release.checksumUrl,1000),release.apkName)
                     val folder=File(cacheDir,"updates").apply { mkdirs() }
                     // A second download must not overwrite an APK already handed to Android.
                     val staleBefore=System.currentTimeMillis()-86_400_000L
@@ -1197,17 +1275,36 @@ class MainActivity : ComponentActivity() {
             }catch(e:Exception){toast("Chyba oprávnění: "+e.message)}
         }
     }
+    private fun hideMinuteCharts() {
+        listOf(sleepChart, exerciseChart, sleepTitle, exerciseTitle).forEach { it.visibility = View.GONE }
+    }
+
+    private fun showMinutes(chart: PeriodStepChart, title: TextView, values: Map<LocalDate, Long>,
+        last: LocalDate, color: Int) {
+        if (period == 0) return
+        val days = generateSequence(periodStart()) { it.plusDays(1) }.takeWhile { it <= last }
+            .associateWith { values[it] }
+        if (days.values.all { it == null }) return
+        title.visibility = View.VISIBLE
+        chart.displayValues(days, title.text.toString(), color, ::openDashboardDay)
+    }
+
     private fun readHealth() {
         if (!::stepsGraph.isInitialized) return
         healthRead?.cancel()
+        val ticket = DailyWidget.stepReads.begin()
+        fun denySteps() = DailyWidget.stepReads.accept(ticket, false) {
+            DailyWidget.hideSteps(this@MainActivity)
+        }
         renderCoach()
         if (::workoutHistory.isInitialized) renderWorkouts(emptyList(), null)
+        hideMinuteCharts()
         periodChart.visibility=View.GONE
         stepsGraph.visibility=View.GONE
         stepsHeading.text=stepHeading(null)
         summary.text="Načítám dostupné údaje…"
         if(HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
-            DailyWidget.hideSteps(this)
+            denySteps()
             summary.text="Health Connect není dostupný"; return
         }
         val parts=mutableListOf<String>()
@@ -1217,7 +1314,7 @@ class MainActivity : ComponentActivity() {
                 val granted=client.permissionController.getGrantedPermissions()
                 ensureActive()
                 val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in granted
-                if (!canReadSteps) DailyWidget.hideSteps(this@MainActivity)
+                if (!canReadSteps) denySteps()
                 val zone=ZoneId.systemDefault()
                 val start=periodStart().atStartOfDay(zone).toInstant()
                 val now=Instant.now()
@@ -1235,7 +1332,13 @@ class MainActivity : ComponentActivity() {
                 ensureActive()
                 val total = all?.get(metric)
                 if (canReadSteps && period == 0 && selectedDate == now.atZone(zone).toLocalDate()) {
-                    DailyWidget.record(this@MainActivity, total, now, zone)
+                    val stillAllowed = HealthPermission.getReadPermission(StepsRecord::class) in
+                        client.permissionController.getGrantedPermissions()
+                    ensureActive()
+                    if (!stillAllowed) throw SecurityException()
+                    DailyWidget.stepReads.accept(ticket, stillAllowed) {
+                        DailyWidget.record(this@MainActivity, total, now, zone)
+                    }
                 }
                 stepsHeading.text = stepHeading(total)
                 parts.add("Health Connect • načteno " + stepTime(Instant.now(), zone))
@@ -1268,10 +1371,15 @@ class MainActivity : ComponentActivity() {
                             ascendingOrder = false, pageSize = 1)).records.firstOrNull()
                     }
                     ensureActive()
+                    if (period == 0 && selectedDate == now.atZone(zone).toLocalDate()) {
+                        parts.add(stepRecency(latest?.endTime, now))
+                    }
                     if (latest != null) {
                         parts.add("Nejnovější záznam kroků začíná " +
                             stepTime(latest.startTime, zone) + " (" + latest.metadata.dataOrigin.packageName + ")")
-                    } else parts.add("Čas záznamu kroků není dostupný.")
+                    } else if (period != 0 || selectedDate != now.atZone(zone).toLocalDate()) {
+                        parts.add("Čas záznamu kroků není dostupný.")
+                    }
                     parts.add("Čas načtení není čas synchronizace hodinek. Součet závisí na prioritách zdrojů v Health Connect.")
                     if (period == 0) {
                         val hours = optionalStepDetail {
@@ -1296,7 +1404,7 @@ class MainActivity : ComponentActivity() {
                     val first = periodStart()
                     val last = minOf(now.atZone(zone).toLocalDate(), periodEnd().minusDays(1))
                     // Include the night preceding the earliest wake day.
-                    val from = minOf(first, last.minusDays(6)).minusDays(1).atStartOfDay(zone).toInstant()
+                    val from = minOf(first, last.minusDays(29)).minusDays(1).atStartOfDay(zone).toInstant()
                     val sleepRange = TimeRangeFilter.between(from, end)
                     try {
                         val sleep = healthPages { token ->
@@ -1305,6 +1413,8 @@ class MainActivity : ComponentActivity() {
                             ensureActive()
                             page.records.map { it.asSleepEntry() } to page.pageToken
                         }
+                        ensureActive()
+                        showMinutes(sleepChart, sleepTitle, wakeDayMinutes(sleep,zone,now), last, Color.rgb(181,158,255))
                         parts.add(sleepHistory(sleep, first, last, zone, now))
                     } catch (e: CancellationException) {
                         throw e
@@ -1322,8 +1432,19 @@ class MainActivity : ComponentActivity() {
                         page.records to page.pageToken
                     }
                 } else emptyList()
+                ensureActive()
+                val uniqueExercises = exercises.distinctBy {
+                    WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
+                }
                 parts.add(if(granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
-                    "Aktivity: "+exercises.size else "Aktivity: chybí oprávnění")
+                    "Aktivity: "+uniqueExercises.size else "Aktivity: chybí oprávnění")
+                if (period != 0 && uniqueExercises.isNotEmpty()) {
+                    val sessions = uniqueExercises.map {
+                        WorkoutSession(it.startTime,it.endTime,it.exerciseType,it.metadata.dataOrigin.packageName)
+                    }
+                    showMinutes(exerciseChart,exerciseTitle,activityMinutes(sessions,start,end,zone,now),
+                        end.minusNanos(1).atZone(zone).toLocalDate(), Color.rgb(114,221,159))
+                }
                 val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
                     healthPages { token ->
                         val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
@@ -1332,16 +1453,17 @@ class MainActivity : ComponentActivity() {
                     }
                 } else null
                 ensureActive()
-                renderWorkouts(exercises,heartRates)
+                renderWorkouts(uniqueExercises,heartRates)
                 summary.text=parts.joinToString("\n")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ensureActive()
                 if (e is SecurityException) {
-                    DailyWidget.hideSteps(this@MainActivity)
+                    denySteps()
                     stepsHeading.text = stepHeading(null)
                     stepsGraph.visibility = View.GONE
+                    hideMinuteCharts()
                     periodChart.visibility = View.GONE
                     summary.text = "Zkontroluj oprávnění v Health Connect."
                 } else {
@@ -1363,7 +1485,12 @@ private class HourlyStepsChart(context:Context):View(context) {
     // Incoming Health Connect values are steps PER HOUR. Garmin-style day chart
     // displays the cumulative total, not a series of isolated hourly spikes.
     var values=IntArray(24)
-        set(v) { field=v.copyOf(); invalidate() }
+        set(v) {
+            field=v.copyOf()
+            contentDescription = "Kroky během dne $chartDate • celkem ${v.sum()}. " +
+                v.indices.filter { v[it] > 0 }.joinToString(", ") { "$it h • ${v[it]}" }
+            invalidate()
+        }
 
     private val grid=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=Color.rgb(52,68,82); strokeWidth=dp(1f)
@@ -1383,10 +1510,10 @@ private class HourlyStepsChart(context:Context):View(context) {
         val w=width.toFloat()
         val h=height.toFloat()
         canvas.drawRoundRect(0f,0f,w,h,dp(16f),dp(16f),background)
-        val left=dp(46f)
+        val left=maxOf(dp(46f),labelPaint.measureText("999.9k")+dp(8f))
         val right=w-dp(16f)
         val top=dp(18f)
-        val bottom=h-dp(34f)
+        val bottom=h-maxOf(dp(34f),labelPaint.textSize+dp(12f))
         if(right<=left || bottom<=top) return
 
         val cumulative=IntArray(25)
@@ -1408,9 +1535,10 @@ private class HourlyStepsChart(context:Context):View(context) {
         }
 
         labelPaint.textAlign=Paint.Align.CENTER
-        for(hour in 0..24 step 4) {
+        val spacing = if ((right-left)/6f < labelPaint.measureText("00")+dp(8f)) 8 else 4
+        for(hour in 0..24 step spacing) {
             val x=left+(right-left)*hour/24f
-            canvas.drawText(hour.toString().padStart(2,'0'),x.coerceIn(left+dp(8f),right-dp(8f)),bottom+dp(21f),labelPaint)
+            canvas.drawText(hour.toString().padStart(2,'0'),x.coerceIn(left,right),bottom+labelPaint.textSize+dp(3f),labelPaint)
         }
 
         // Do not draw the full future day as a flat line. Historical days are

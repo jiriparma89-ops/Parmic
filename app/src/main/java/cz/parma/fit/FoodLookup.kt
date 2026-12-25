@@ -3,6 +3,10 @@ package cz.parma.fit
 import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.RadioButton
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -18,7 +22,7 @@ import java.net.URL
 
 private fun lookupProduct(code: String): FoodProduct? {
     require(validEan(code))
-    val fields = "product_name_cs,product_name,nutriments"
+    val fields = "code,product_name_cs,product_name,nutriments"
     val url = URL("https://world.openfoodfacts.org/api/v2/product/$code.json?fields=$fields")
     val connection = url.openConnection() as HttpURLConnection
     try {
@@ -29,10 +33,7 @@ private fun lookupProduct(code: String): FoodProduct? {
         if (connection.responseCode == 404) return null
         check(connection.responseCode == 200)
         val result = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-        val product = result.optJSONObject("product") ?: return null
-        val nutrients = product.optJSONObject("nutriments") ?: return null
-        val name = product.optString("product_name_cs").ifBlank { product.optString("product_name") }
-        return foodProduct(name, nutrients.optDouble("energy-kcal_100g"), nutrients.optDouble("proteins_100g"))
+        return lookupResponse(code, result)
     } finally {
         connection.disconnect()
     }
@@ -118,20 +119,51 @@ internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
 
 private fun ComponentActivity.showPortion(product: FoodProduct, prefill: (FoodPortion) -> Unit) {
     val amount = EditText(this).apply {
-        hint = "Hmotnost porce (g)"
+        hint = "Nejprve potvrď jednotku podle obalu"
+        isEnabled = false
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+    }
+    // Do not infer mass from the API field name or volume from package size.
+    var basis: PortionBasis? = null
+    val choices = RadioGroup(this).apply {
+        orientation = RadioGroup.VERTICAL
+    }
+    val mass = RadioButton(this).apply { id = View.generateViewId(); text = "Údaje na obalu jsou na 100 g" }
+    val volume = RadioButton(this).apply { id = View.generateViewId(); text = "Údaje na obalu jsou na 100 ml" }
+    choices.addView(mass)
+    choices.addView(volume)
+    val content = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(choices)
+        addView(amount)
     }
     val protein = product.protein?.let { "$it g bílkovin" } ?: "bílkoviny neuvedeny"
     val dialog = AlertDialog.Builder(this)
         .setTitle(product.name)
-        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř podle obalu. Pro hodnoty na 100 ml použij ruční zadání. Výpočet je odhad. Předvyplnění nahradí rozepsaný název, kalorie a bílkoviny.")
-        .setView(amount)
+        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř hodnoty i jejich jednotku podle obalu. Pokud jednotku nebo shodu hodnot neznáš, zruš dialog a zadej ověřené údaje ručně. Výpočet je odhad. Nahrazení rozepsaných údajů ještě potvrdíš.")
+        .setView(android.widget.ScrollView(this).apply { addView(content) })
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Předvyplnit", null)
         .show()
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-        val portion = product.portion(amount.text.toString())
-        if (portion == null) amount.error = "Zadej kladnou gramáž, například 125,5."
+    val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+    confirm.isEnabled = false
+    choices.setOnCheckedChangeListener { _, checkedId ->
+        val next = when (checkedId) {
+            mass.id -> PortionBasis.MASS
+            volume.id -> PortionBasis.VOLUME
+            else -> null
+        }
+        // Switching units is not a conversion. Require a fresh amount.
+        if (basis != next) amount.text.clear()
+        basis = next
+        amount.hint = next?.hint ?: "Nejprve potvrď jednotku podle obalu"
+        amount.isEnabled = next != null
+        confirm.isEnabled = next != null
+        amount.error = null
+    }
+    confirm.setOnClickListener {
+        val portion = product.portion(amount.text.toString(), basis)
+        if (portion == null) amount.error = "Zadej kladné množství ve zvolené jednotce, například 125,5."
         else {
             prefill(portion)
             dialog.dismiss()

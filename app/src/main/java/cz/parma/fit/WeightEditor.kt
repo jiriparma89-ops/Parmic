@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter
 private val weightDate = DateTimeFormatter.ofPattern("d. M. yyyy")
 private fun Double.kgText() = toString().removeSuffix(".0").replace('.', ',')
 
-internal fun Context.showWeightHistory() {
+internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
     val today = LocalDate.now()
     val settings = getSharedPreferences("parmic_manual_weight_kg", Context.MODE_PRIVATE)
     val measurements = weightHistory(settings.all, today)
@@ -35,7 +35,7 @@ internal fun Context.showWeightHistory() {
         fun save(kg: Double?) {
             targets.edit().putString("kg", kg?.toString()).apply()
             historyDialog.dismiss()
-            showWeightHistory()
+            showWeightHistory(openDay)
         }
         val builder = AlertDialog.Builder(this).setTitle("Cílová hmotnost")
             .setMessage("Volitelná hodnota pro odhad vývoje. Nemění kalorický cíl ani záznamy vážení.")
@@ -60,7 +60,28 @@ internal fun Context.showWeightHistory() {
             text = "Ruční záznamy v telefonu\n\n$trend\n\nHmotnost kolísá i kvůli vodě a času vážení. " +
                 "Průměry vycházejí pouze ze zapsaných dní."
         })
-        addView(WeightChart(context, measurements, today), LinearLayout.LayoutParams.MATCH_PARENT, pad * 7)
+        val chart = WeightChart(context)
+        val interval = TextView(context)
+        fun showWindow(count: Int) {
+            val days = weightDays(measurements, today, count)
+            interval.text = "Hmotnost v kg • ${days.first().date.format(weightDate)} – ${today.format(weightDate)}" +
+                "\nVážení ve ${days.count { it.kg != null }} z $count dní. Pomlčka značí den bez vážení. Klepnutím otevřeš přehled dne."
+            chart.display(days) { date ->
+                historyDialog.dismiss()
+                openDay(date)
+            }
+        }
+        val controls = LinearLayout(context)
+        for (count in listOf(7,28)) {
+            controls.addView(Button(context).apply {
+                text = "$count dní"
+                setOnClickListener { showWindow(count) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        addView(controls)
+        addView(interval)
+        addView(chart)
+        showWindow(28)
         addView(Button(context).apply {
             text = target?.let { "Upravit cíl • ${it.kgText()} kg" } ?: "Nastavit cílovou hmotnost"
             setOnClickListener { editTarget() }
@@ -94,7 +115,7 @@ internal fun Context.showWeightHistory() {
             }
             settings.edit().putString(day.toString(), kg.toString()).apply()
             dialog.dismiss()
-            showWeightHistory()
+            showWeightHistory(openDay)
         }
     }
     val historyList = ListView(this).apply {

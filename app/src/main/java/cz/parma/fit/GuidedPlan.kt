@@ -2,7 +2,7 @@ package cz.parma.fit
 
 internal data class GuidedStep(val title: String, val seconds: Int, val description: String)
 
-internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, val note: String) {
+internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, val note: String, val mode: CoachMode? = null) {
     val totalSeconds = steps.sumOf { it.seconds }
     val summary: String get() = listOf(title, instructions, note).filter { it.isNotBlank() }.joinToString("\n")
 
@@ -22,7 +22,7 @@ internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, v
 }
 
 internal fun guidedSteps(mode: CoachMode, minutes: Int, pace: String): List<GuidedStep> = buildList {
-    require(mode != CoachMode.AUTO && minutes in listOf(2, 4, 6))
+    require(mode != CoachMode.AUTO && minutes in listOf(2, 4, 6, 8))
     val warm = when (mode) {
         CoachMode.WALK -> "Jdi pomalu po rovině bez sklonu."
         CoachMode.BIKE -> "Šlapej zvolna vsedě s minimálním odporem."

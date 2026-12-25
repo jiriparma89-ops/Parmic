@@ -18,6 +18,28 @@ class WeightForecastTest {
         assertEquals(WeightForecast.NearTarget, weightForecast(falling, today, 80.2))
     }
 
+    @Test fun invalidTargetAndMeasurementsCannotProduceAProjection() {
+        val history = weeks(80.0, 80.5, 81.0, 81.5).toMutableMap()
+        for (target in listOf(Double.NaN, Double.POSITIVE_INFINITY, 0.0, -1.0)) {
+            assertEquals(WeightForecast.InvalidTarget, weightForecast(history, today, target))
+        }
+        listOf(Double.NaN, Double.POSITIVE_INFINITY, 0.0, -1.0).forEachIndexed { index, value ->
+            history[today.minusDays(index.toLong())] = value
+        }
+        assertEquals(WeightForecast.Sparse, weightForecast(history, today, 76.0))
+    }
+
+    @Test fun nearButOutsideTargetDoesNotPromiseZeroWeeks() {
+        assertEquals(WeightForecast.Weeks(1, 1),
+            weightForecast(weeks(80.0, 80.5, 81.0, 81.5), today, 79.7))
+    }
+
+    @Test fun singleWeekLabelDoesNotMisrepresentLaterWeek() {
+        assertTrue(WeightForecast.Weeks(1, 1).explanation().contains("prvního týdne"))
+        assertTrue(WeightForecast.Weeks(2, 2).explanation().contains("2 týdnů"))
+        assertTrue(WeightForecast.Weeks(6, 11).explanation().contains("6–11"))
+    }
+
     @Test fun noProjectionForSparseOrOldMeasurements() {
         val history = weeks(80.0, 80.5, 81.0, 81.5).toMutableMap()
         repeat(4) { history.remove(today.minusDays(7L + it)) }

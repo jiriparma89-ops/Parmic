@@ -1,19 +1,22 @@
 package cz.parma.fit
 
 import androidx.health.connect.client.records.ExerciseSessionRecord as Session
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.security.MessageDigest
 
-internal data class CoachRecord(val session: WorkoutSession, val pulse: List<WorkoutPulse>, val completed: Boolean)
+internal data class CoachRecord(val session: WorkoutSession, val pulse: List<WorkoutPulse>, val completed: Boolean,
+    val overnightStart: java.time.Instant? = null)
 internal data class MatchOption(val key: String, val label: String)
 internal fun List<MatchOption>.declineKey() = "no." + map { it.key }.sorted().joinToString(".")
 
 internal data class CoachResult(
     val plan: GuidedPlan, val options: List<MatchOption> = emptyList(),
     val decisionKey: String = "", val credit: Long = 0, val importText: String = "",
-    val historyReason: String? = null
+    val historyReason: String? = null,
+    val readiness: String = "", val explanation: String? = null
 )
 
 internal fun trainingMode(shift: String, recovery: CoachRecovery) = when {
@@ -34,7 +37,11 @@ private fun CoachRecord.describe(zone: ZoneId): String {
         "" -> "neznámý zdroj"
         else -> session.source
     }
-    return "${session.label} • ${session.minutes} min • $origin\n" +
+    val part = overnightStart?.let {
+        val stamp = DateTimeFormatter.ofPattern("d. M. HH:mm:ss").withZone(zone).format(it)
+        "Dnešní část • začátek $stamp • "
+    }.orEmpty()
+    return "$part${session.label} • ${session.minutes} min • $origin\n" +
         "${clock.format(session.start)}–${clock.format(session.end)} • ${session.pulseText(pulse)}"
 }
 
@@ -46,7 +53,9 @@ internal fun reconcileToday(
     decision: (String) -> String?
 ): CoachResult {
     if (activity == null) return CoachResult(original)
-    val records = activity.records.distinctBy { it.session }
+    // Clipped overnight records can look identical after midnight. Preserve
+    // their original identity for review. Only exact reimports collapse.
+    val records = activity.records.distinctBy { it.session to it.overnightStart }
     if (records.isEmpty()) return CoachResult(original)
     val complete = records.filter { it.completed && it.session.minutes > 0 &&
         it.session.start.atZone(zone).toLocalDate() == day }.sortedBy { it.session.start }
@@ -68,7 +77,10 @@ internal fun reconcileToday(
     }
     val matches = suggestWorkouts(listOf(plan), records.map { it.session }, zone)
     val exact = matches[0]?.takeIf { it.source.isNotBlank() && complete.count { r -> plan.accepts(r.session.type) } == 1 }
-    val options = complete.map { MatchOption(it.session.fingerprint(), it.describe(zone)) }
+    val options = complete.map {
+        val original = it.session.copy(start = it.overnightStart ?: it.session.start)
+        MatchOption(original.fingerprint(), it.describe(zone))
+    }
     val key = "pair.$day.$kind"
     val selected = decision(key)
     val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
@@ -76,13 +88,14 @@ internal fun reconcileToday(
     val chosen = when {
         confirmed != null -> complete[confirmed]
         selected != null -> null
-        else -> complete.singleOrNull { it.session == exact }
+        else -> complete.singleOrNull { it.overnightStart == null && it.session == exact }
     }
     if (chosen == null) {
         val why = when {
             selected != null && !declined -> "Údaje se změnily. Zkontroluj znovu předchozí volbu."
             declined -> "Párování odmítnuto. Nic není započítáno."
             complete.size > 1 -> "Více možných záznamů. Vyber jeden, souběžné zdroje nesčítám."
+            complete.single().overnightStart != null -> "Aktivita začala včera. Potvrď pouze dnešní část."
             else -> "Typ, délka nebo zdroj se neshodují jednoznačně. Zatím nic nezapočítávám."
         }
         val text = "$before\n${options.last().label}\n$why\nKvůli zaznamenané zátěži další trénink nepřidávám."
@@ -94,18 +107,30 @@ internal fun reconcileToday(
     val credited = minOf(session.minutes, plan.minutes.toLong())
     val remaining = plan.minutes - credited
     val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
-    val info = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
-    val pulse = chosen.pulse.filter { it.time >= session.start && it.time < session.end }
+    val importSummary = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
+    val pulse = session.uniquePulse(records.map { it.session }, chosen.pulse)
     // A personal walking range is not a cycling or running zone.
     val matchedTargets = suggestWorkouts(savedTargets.map { it.first }, records.map { it.session }, zone)
     val targetIndex = matchedTargets.entries.singleOrNull { it.value == session }?.key
-    val limit = if (session.type == Session.EXERCISE_TYPE_WALKING) recovery.target?.last
-        else targetIndex?.let { savedTargets[it].second.last }
+    val target = when {
+        session.type == Session.EXERCISE_TYPE_WALKING -> recovery.target
+        // Today's clipped slice cannot establish the duration of a whole workout.
+        chosen.overnightStart != null -> null
+        else -> targetIndex?.let { savedTargets[it].second }
+    }
+    // A burst of many samples cannot cover gaps. Count observed minute buckets,
+    // never interpolate time in zone or transfer walking limits to another sport.
+    val buckets = pulse.map { Duration.between(session.start, it.time).toMinutes() }.toSet().size
+    val slots = session.minutes + if (session.start.plusSeconds(session.minutes * 60) < session.end) 1 else 0
+    val coverage = if (pulse.isEmpty()) "" else "\nTep zaznamenán v $buckets/$slots minutových úsecích."
+    val comparison = session.pulseZone(pulse,target)?.let { " ${it.summary}" }.orEmpty()
+    val info = importSummary + coverage + comparison
     val reason = when {
-        limit != null && pulse.any { it.bpm > limit } -> "Tep překročil tvou horní mez $limit tep/min."
+        target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
         remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
         pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."
+        target != null && buckets * 2 < slots -> "Tep chybí ve více než polovině minutových úseků."
         activity.sleep == null || activity.sleep.upperMinutes < 420 -> "Regenerace není dostatečně doložená."
         remaining < 2 -> "Zbývá méně než dvě minuty."
         else -> null
