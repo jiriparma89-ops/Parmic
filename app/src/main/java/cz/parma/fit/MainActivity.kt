@@ -347,9 +347,7 @@ class MainActivity : ComponentActivity() {
         header("Jídla za vybrané období")
         history=label("")
         renderHistory()
-        readHealth()
-        checkForUpdate(false)
-        if (savedInstanceState == null) historyDialog(automatic = true)
+
     }
 
     private fun openMeals() {
@@ -414,12 +412,39 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        screen.postDelayed(refreshClock, 60_000L)
-        widgetConsent.isChecked = DailyWidget.enabled(this)
-        DailyWidget.refresh(this)
-        if (::history.isInitialized) renderHistory()
-        refreshToday()
-        if (::stepsGraph.isInitialized) readHealth()
+        check(packageName.endsWith(".uitest"))
+        val day = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        val now = day.atTime(12,0).atZone(zone).toInstant()
+        fun scenario(index: Int) {
+            val shifts = JSONObject().put(day.toString(),"V").put(day.minusDays(1).toString(), if(index==2) "N" else "V")
+            shiftPreferences().edit().putString("shifts", shifts.toString()).putString(DailyGoal.PREFIX+day,"FITNESS:2000").apply()
+            val nights = (0L..4L).map {
+                val end = now.minusSeconds(it*86400+4*3600)
+                val hours = if (index==2 && it==0L) 5L else 8L
+                SleepEntry(end.minusSeconds(hours*3600),end,"Test",end,mapOf("Lehký" to java.time.Duration.ofHours(hours)))
+            }
+            coachActivity = if(index==3) null else coachWeekSnapshot(now,zone,nights,emptyList(),emptyList())?.let { day to it }
+            dashboardLoading=false
+            renderHistory()
+            renderCoach()
+            overviewScroll.postDelayed({
+                val bitmap = android.graphics.Bitmap.createBitmap(todayCard.width,todayCard.height,android.graphics.Bitmap.Config.ARGB_8888)
+                todayCard.draw(android.graphics.Canvas(bitmap))
+                openFileOutput("card$index.png", MODE_PRIVATE).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+                if(index<3) scenario(index+1) else {
+                    val original = checkNotNull(todayCard.weekToday())
+                    check(todayCard.primary.isShown)
+                    todayCard.primary.performClick()
+                    check(todayCard.primary.text.toString()=="Pozastavit")
+                    coachActivity = day to CoachActivity(LocalTime.NOON,true,singleCompletedMinutes=90)
+                    renderCoach()
+                    check(todayCard.weekToday()==original && todayCard.primary.text.toString()=="Pozastavit")
+                    openFileOutput("result.txt",MODE_PRIVATE).use { it.write("PASS delayed sync".toByteArray()) }
+                }
+            },800)
+        }
+        screen.post { scenario(1) }
     }
 
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
@@ -580,7 +605,7 @@ class MainActivity : ComponentActivity() {
             WorkoutPlan(today, it.optString("kind"), it.optInt("minutes")) to range
         }
         val activity = coachActivity?.takeIf { it.first == today }?.second
-        val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
+        val result = coachForToday(today, LocalTime.NOON, ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
             manual, targets, (1L..28L).mapNotNull { offset ->

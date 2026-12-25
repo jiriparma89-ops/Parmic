@@ -56,7 +56,7 @@ internal class TodayCard(
     private val readiness = line(14, cyan)
     private val historyReason = line(16, cyan)
     private val clock = line(18, cyan)
-    private val primary = action("Začít trénink") { startOrToggle() }.apply {
+    val primary = action("Začít trénink") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
     }
     private val stop = action("Ukončit") { finish() }

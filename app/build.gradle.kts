@@ -29,6 +29,7 @@ android {
       }
     }
   }
+  buildTypes.getByName("debug") { applicationIdSuffix = ".uitest" }
   buildTypes {
     getByName("release") {
       if (canSign) signingConfig = signingConfigs.getByName("parmicRelease")
