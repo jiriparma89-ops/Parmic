@@ -1,0 +1,29 @@
+name: Signed Preview 22 to 23
+on:
+  push:
+    branches: [cloud/upgrade75]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51795733516 -n Parmic-Preview-0.7.5-23-638f53f476b12cce1b704feee2c1dac57162757d -D dist
+          gh release download preview-v0.7.4 -p Parmic-Preview.apk -O old.apk
+          echo '1c5faf4ef8a91ac4e40b7c1c268df4d06dd2e8c94ba114552c264b730bbe4ec9  old.apk' | sha256sum -c -
+          (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          script: bash upgrade.sh
