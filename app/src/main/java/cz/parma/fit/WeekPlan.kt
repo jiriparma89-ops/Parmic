@@ -111,6 +111,20 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         }, stock)
     }
 
+    // Display total demand alongside the editable stock. The target stays
+    // valid as quantities change, unlike a snapshot of the current shortage.
+    fun pantryTargets(): Map<PantryItem,Int> {
+        val needed = shoppingList(days.flatMap { pending(it).values }, emptyMap())
+        return stock.keys.sortedBy { item ->
+            val grams = needed[item] ?: 0
+            when {
+                grams > stock.getValue(item) -> 0
+                grams > 0 -> 1
+                else -> 2
+            }
+        }.associateWith { needed[it] ?: 0 }
+    }
+
     fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)
 
     fun savedMeals(): Map<String,String> = buildMap {
