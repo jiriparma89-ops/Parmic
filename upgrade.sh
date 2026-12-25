@@ -1,12 +1,9 @@
 set -euo pipefail
 pkg=cz.parma.fit.preview
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
-adb root
-adb wait-for-device
 adb install old.apk
-dir=/data/user/0/$pkg/shared_prefs
-uidapp=$(adb shell stat -c %u /data/user/0/$pkg | tr -d '\r')
-adb shell mkdir -p "$dir"
+dir=shared_prefs
+adb shell run-as "$pkg" mkdir -p "$dir"
 cat > parma_fit.xml <<'XML'
 <map>
 <string name="shifts">{"2026-03-03":"D","2026-03-04":"SD"}</string>
@@ -16,9 +13,7 @@ cat > parma_fit.xml <<'XML'
 </map>
 XML
 echo '<map><string name="2026-03-04">83.75</string></map>' >parmic_manual_weight_kg.xml
-for name in parma_fit parmic_manual_weight_kg; do adb push "$name.xml" "$dir/"; done
-adb shell chown -R "$uidapp:$uidapp" "$dir"
-adb shell restorecon -R "$dir"
+for name in parma_fit parmic_manual_weight_kg; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
 for perm in READ_SLEEP READ_STEPS; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
 for code in 21 22; do
  if [ "$code" = 22 ]; then adb install -r dist/Parmic-Preview.apk; fi
@@ -32,7 +27,7 @@ for code in 21 22; do
  adb shell pidof "$pkg"
  adb shell am force-stop "$pkg"
  for name in parma_fit parmic_manual_weight_kg; do
-  adb exec-out cat "$dir/$name.xml" > "$name$code.xml"
+  adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
  done
 done
 cmp permissions21 permissions22
