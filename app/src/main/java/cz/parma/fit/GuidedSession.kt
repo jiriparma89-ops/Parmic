@@ -11,7 +11,8 @@ internal data class GuidedSession private constructor(
     val day: LocalDate,
     private val savedMillis: Long,
     private val since: Long?,
-    private val boot: Int
+    private val boot: Int,
+    val skippedIndices: Set<Int> = emptySet()
 ) {
     val paused get() = since == null
     private val duration = plan.steps.sumOf { it.seconds.toLong() } * 1000
@@ -33,6 +34,25 @@ internal data class GuidedSession private constructor(
     fun toggle(now: Long) = if (paused) copy(since = now)
         else copy(savedMillis = elapsedMillis(now), since = null)
 
+    // A skip advances the cursor, never evidence of a completed interval.
+    fun skipMove(now: Long): GuidedSession {
+        val index = plan.intervalIndex(elapsed(now))
+        if (plan.steps.getOrNull(index)?.moveId == null) return this
+        val end = plan.steps.take(index+1).sumOf { it.seconds.toLong() } * 1000
+        return copy(savedMillis = end, since = if (paused) null else now, skippedIndices = skippedIndices + index)
+    }
+
+    fun replaceMove(now: Long, move: Move): GuidedSession {
+        if (!paused || !move.safe) return this
+        val index = plan.intervalIndex(elapsed(now))
+        val id = plan.steps.getOrNull(index)?.moveId ?: return this
+        if (moves.none { it.id == id && it.position == move.position }) return this
+        val steps = plan.steps.mapIndexed { i, step ->
+            if (i >= index && step.moveId == id) step.replaceWith(move) else step
+        }
+        return copy(plan = plan.copy(steps = steps))
+    }
+
     fun encode(): String = JSONObject().apply {
         put("version", 1)
         put("day", day.toString())
@@ -42,11 +62,14 @@ internal data class GuidedSession private constructor(
         put("title", plan.title)
         put("note", plan.note)
         plan.mix?.let { put("mix",it.encode()) }
+        plan.focus?.let { put("focus",it) }
+        put("easy",plan.easy)
+        put("skipped",JSONArray(skippedIndices.toList()))
         plan.mode?.let { put("mode", it.name) }
         val rows = JSONArray()
         plan.steps.forEach { step ->
             rows.put(JSONObject().put("title", step.title)
-                .put("seconds", step.seconds).put("description", step.description))
+                .put("seconds", step.seconds).put("description", step.description).put("move",step.moveId))
         }
         put("steps", rows)
     }.toString()
@@ -61,16 +84,20 @@ internal data class GuidedSession private constructor(
             val rows = obj.getJSONArray("steps")
             val steps = List(rows.length()) { i ->
                 val row = rows.getJSONObject(i)
-                GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"))
+                GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"), row.optString("move").ifBlank { null })
             }
             val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"),
-                CoachMode.entries.find { it.name == obj.optString("mode") }, Mix.parse(obj.optString("mix")))
+                CoachMode.entries.find { it.name == obj.optString("mode") }, Mix.parse(obj.optString("mix")),
+                obj.optInt("focus",-1).takeIf { it in 0..3 }, obj.optBoolean("easy",true))
+            val skipped = obj.optJSONArray("skipped") ?: JSONArray()
+            val indices = (0 until skipped.length()).map { skipped.getInt(it) }.toSet()
+            require(indices.all { it in steps.indices && steps[it].moveId != null })
             val since = obj.getLong("since")
             require(since >= -1L)
             // elapsedRealtime is valid only on the same boot. Never count shutdown as exercise.
             val sameBoot = obj.getInt("boot") == boot
             GuidedSession(plan, LocalDate.parse(obj.getString("day")), obj.getLong("saved"),
-                since.takeIf { sameBoot && it >= 0 }, boot)
+                since.takeIf { sameBoot && it >= 0 }, boot, indices)
         }.getOrNull()
     }
 }

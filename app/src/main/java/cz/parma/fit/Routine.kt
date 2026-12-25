@@ -43,9 +43,15 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     // Prefer movements in the next focus. If restricted, fill from the same posture.
     val byPosition = allowedMoves(read).filter { it.id !in adverse && (!light || it.position == "vsedě") }
         .groupBy { it.position }.values.filter { it.size >= 2 }
+    val previousPose = last?.let { date ->
+        val previousIds = ids(date)
+        moves.firstOrNull { it.id in previousIds }?.position
+    }
+    val positions = listOf("vsedě","vestoje","vleže")
+    val rotation = (positions.indexOf(previousPose) + 1) % positions.size
     val pool = byPosition.maxByOrNull { group ->
-        group.count { it.focus == next }.coerceAtMost(2) * 2 +
-            if (group.first().position == "vsedě") 0 else 1
+        val distance = (positions.indexOf(group.first().position) - rotation + positions.size) % positions.size
+        (if (group.any { it.focus == next }) 10 else 0) - distance
     } ?: return GuidedPlan("Odpočinek • omezený výběr",emptyList(),
         "Po zohlednění omezení a hodnocení nezbývá vhodná dvojice cviků. Dnes odpočívej.")
     val selected = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }

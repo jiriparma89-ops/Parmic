@@ -422,6 +422,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        todayCard.resumeTimer()
         screen.postDelayed(refreshClock, 60_000L)
         widgetConsent.isChecked = DailyWidget.enabled(this)
         DailyWidget.refresh(this)

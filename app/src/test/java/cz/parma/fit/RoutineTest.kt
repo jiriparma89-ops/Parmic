@@ -76,4 +76,19 @@ class RoutineTest {
         assertEquals(other.id,replaced.moveId)
         assertEquals(step.seconds,replaced.seconds)
     }
+
+    @Test fun enabledPosturesActuallyRotateButNeverDuringOneBlock() {
+        val log = mutableMapOf("standing" to "true","lying" to "true")
+        val sequence = (0L..3L).map { offset ->
+            val day = today.plusDays(offset)
+            val routine = adaptRoutine(original(), day, log::get)
+            val ids = routine.steps.mapNotNull { it.moveId }.toSet()
+            log["focus.$day"] = routine.focus.toString()
+            log["moves.$day"] = ids.joinToString(",")
+            moves.filter { it.id in ids }.map { it.position }.distinct().single()
+        }
+        assertEquals(listOf("vsedě","vestoje","vleže","vsedě"),sequence)
+        val light = plan(mapOf("standing" to "true","lying" to "true"),easy=true)
+        assertTrue(light.steps.mapNotNull { it.moveId }.all { id -> moves.single { it.id == id }.position == "vsedě" })
+    }
 }
