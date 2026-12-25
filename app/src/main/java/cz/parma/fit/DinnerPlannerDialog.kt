@@ -99,6 +99,25 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
                     render()
                 }.show()
         }
+        if (plan.length > 1) body.action("Navrhnout celé období podle směn") {
+            val proposal = plan.proposePeriod { DailyGoal.on(it, goals) }
+            val preview = plan.days.joinToString("\n\n") { date ->
+                val meals = proposal.changes[date]
+                val title = "${date.format(fmt)} • ${plan.schedule(date)}"
+                if (meals == null) "$title\nBeze změny • chybí cíl nebo příjem, případně není co doplnit do rozpočtu."
+                else title + "\n" + meals.entries.joinToString("\n") { (slot, batch) ->
+                    "${slot.label} • ${batch.dish.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
+                }
+            }
+            val review = AlertDialog.Builder(this).setTitle("Návrh jídel na celé období")
+                .setMessage("Přepíše jen nezapsaná jídla v návrhu pro uvedené dny. Před uložením zkontroluj porce i alergeny.\n\n$preview\n\nDokoupit na celé období\n${groceries(proposal.missing)}")
+                .setNegativeButton("Zrušit", null)
+            if (proposal.changes.isNotEmpty()) review.setPositiveButton("Použít v návrhu") { _,_ ->
+                proposal.changes.forEach { (date, meals) -> plan[date].putAll(meals) }
+                render()
+            }
+            review.show()
+        }
         body.action("Upravit zásoby") { quantities(null) { render() } }
         val missing = plan.missing()
         val picked = checks.reconcile(missing)
