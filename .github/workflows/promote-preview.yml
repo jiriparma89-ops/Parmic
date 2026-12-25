@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.7.3 (21)
+on:
+  push:
+    branches: [cloud/promote-preview-21]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 8e20351c43e2406a99e7186f75c704a2af04aa67
+      RUN: '51757766942'
+      TAG: preview-v0.7.3
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.7.3-21-$SOURCE" -D dist
+          cd dist
+          echo '73472e2c214fb1c1b6cae900accf9d05c92180cbe9e2593549fc66178c8a66b7  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='21' versionName='0.7.3-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.7.3" --notes "Testovací aktualizace 21 pro cz.parma.fit.preview. Automatický trénink podle spánku, předchozí zátěže, směn a cíle. Připravenost je orientační odhad Parmicu bez Garmin Body Battery. V popředí se aktualizuje nezahájený plán. Aktualizujte přes stávající Preview bez odinstalace. Ověření na fyzickém telefonu zbývá."
