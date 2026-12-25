@@ -64,6 +64,10 @@ internal fun progressReport(
                 "průměr ${duration(nightsHere.average().roundToLong())} (${nightsHere.size}/$size dní)")
             appendLine("Regenerace • " + if (rest.isEmpty()) "–" else
                 "hlavní spánek pod 7 h v ${rest.count { it < 420 }}/${rest.size} záznamech")
+            val responses = observedResponses(now, zone, workouts, valid)
+                .filter { it.day.plusDays(1) >= first }.mapNotNull { it.shortSleep }
+            if (responses.isNotEmpty())
+                appendLine("Po tréninku • spánek pod 7 h v ${responses.count { it }}/${responses.size} měřených nocí")
             appendLine("Příjem vůči cíli do včerejška • " + if (ratios.isEmpty()) "–" else
                 "${percent(ratios)} (${ratios.size}/$size dní)")
             appendLine()

@@ -24,6 +24,7 @@ class DailyWidget : AppWidgetProvider() {
 
     companion object {
         internal val stepReads = StepReadOrder()
+        const val OPEN_COACH = "cz.parma.fit.widget.OPEN_COACH"
         const val OPEN_TODAY = "cz.parma.fit.widget.OPEN_TODAY"
         private fun cache(context: Context) =
             context.getSharedPreferences("daily_widget", Context.MODE_PRIVATE)
@@ -79,7 +80,15 @@ class DailyWidget : AppWidgetProvider() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val views = RemoteViews(context.packageName, R.layout.daily_widget).apply {
-                setTextViewText(R.id.widget_date, summary.date)
+                setTextViewText(R.id.widget_date, if (enabled(context)) summary.date + "   •   Trenér ›" else summary.date)
+                if (enabled(context)) {
+                    setContentDescription(R.id.widget_date,"Otevřít dnešní trénink")
+                    setOnClickPendingIntent(R.id.widget_date, PendingIntent.getActivity(context, 1,
+                        Intent(open).setAction(OPEN_COACH), PendingIntent.FLAG_IMMUTABLE))
+                } else {
+                    setContentDescription(R.id.widget_date,summary.date)
+                    setOnClickPendingIntent(R.id.widget_date,null)
+                }
                 setTextViewText(R.id.widget_steps, summary.steps)
                 setTextViewText(R.id.widget_time, summary.time)
                 setTextViewText(R.id.widget_shift, summary.shift)

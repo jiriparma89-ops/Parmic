@@ -348,6 +348,7 @@ class MainActivity : ComponentActivity() {
         history=label("")
         renderHistory()
         readHealth()
+        if (savedInstanceState == null) openWidgetCoach(intent)
         checkForUpdate(false)
         if (savedInstanceState == null) historyDialog(automatic = true)
     }
@@ -375,7 +376,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openWidgetCoach(intent)
         if (intent.action == DailyWidget.OPEN_TODAY) openDashboardDay(LocalDate.now())
+    }
+
+    private fun openWidgetCoach(intent: Intent) {
+        if (intent.action == DailyWidget.OPEN_COACH && DailyWidget.enabled(this)) {
+            overviewScroll.post { overviewScroll.smoothScrollTo(0, todayCard.top) }
+        }
     }
 
     private fun openDashboardDay(day: LocalDate) {
