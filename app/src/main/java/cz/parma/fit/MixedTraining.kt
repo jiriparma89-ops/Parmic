@@ -19,7 +19,7 @@ internal fun mixedPlan(start: String, mode: CoachMode, mix: Mix, easy: Boolean, 
     val cardio = if (mode == CoachMode.BIKE) "Spinning" else "Pás"
     val variant = if (mix.variant == 0) "A" else "B"
     return GuidedPlan("$start • $cardio ${mix.cardio} min + kalistenika $variant ${mix.strength} min",
-        mixedSteps(mode,mix.cardio,mix.strength,mix.variant,easy), note, mode, mix)
+        mixedSteps(mode,mix.cardio,mix.strength,mix.variant,easy), note, mode, mix, easy = easy)
 }
 
 // Advance at most one two-minute step after two confirmed sessions at this level.

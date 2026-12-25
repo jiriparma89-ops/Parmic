@@ -55,11 +55,29 @@ internal class TodayCard(
     private val title = line(20).apply { setTypeface(null, Typeface.BOLD) }
     private val readiness = line(14, cyan)
     private val historyReason = line(16, cyan)
-    private val clock = line(18, cyan)
+    private val countdown = line(52, cyan).apply {
+        typeface = Typeface.MONOSPACE
+        gravity = android.view.Gravity.CENTER
+    }
+    private val clock = line(18)
+    private val upcoming = line(15, cyan)
     private val primary = action("Začít trénink") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
     }
     private val stop = action("Ukončit") { finish() }
+    private val skipMove = action("Přeskočit cvik") {
+        active?.let { saveActive(it.skipMove(SystemClock.elapsedRealtime())) }
+    }
+    private val replace = action("Nahradit cvik") { replaceExercise() }
+    private val status = line(13, Color.LTGRAY)
+    private val settings = action("Hlas, intervaly a polohy") {
+        context.coachSettings(storage,active != null,refresh)
+    }
+    private val library = action("Knihovna cviků") { context.moveLibrary(storage,changed=refresh) }
+    private val moveRating = action("Ohodnotit jednotlivé cviky") {
+        context.moveLibrary(storage,trainedMoves(),refresh)
+    }
+    private fun trainedMoves() = decision("moves.$shownDay").orEmpty().split(",").filter { it.isNotBlank() }.toSet()
     private val discard = action("Ukončit bez potvrzení") { finish(discarded = true) }
     private val rateButton = action("Jaký byl trénink?") { shownDay?.let { rate(it) } }
     private val details = line(16)
@@ -140,6 +158,8 @@ internal class TodayCard(
         stop.visibility = clock.visibility
         val canRate = done && session == null && !unreadable && storage.contains("completed.$day")
         rateButton.visibility = if (canRate) VISIBLE else GONE
+        moveRating.visibility = if (done && session == null && trainedMoves().isNotEmpty()) VISIBLE else GONE
+        library.visibility = if (session == null) VISIBLE else GONE
         val savedEffort = storage.getString("effort.$day", null)
         rateButton.text = Effort.entries.find { it.name == savedEffort }?.let {
             "Hodnocení • ${it.label} (upravit)"
@@ -162,7 +182,36 @@ internal class TodayCard(
             val plan = shown?.takeIf { it.steps.isNotEmpty() } ?: return
             active = GuidedSession.start(plan, today, now, boot)
         }
-        storage.edit().putString("running", active!!.encode()).apply()
+        saveActive(requireNotNull(active))
+    }
+
+    fun resumeTimer() {
+        if (active != null) TrainingService.sync(context)
+        tick()
+    }
+
+    private fun replaceExercise() {
+        val session = active ?: return
+        val now = SystemClock.elapsedRealtime()
+        val id = session.plan.current(session.elapsed(now))?.first?.moveId ?: return
+        val current = moves.find { it.id == id } ?: return
+        val choices = allowedMoves(::decision).filter { it.id != id && it.position == current.position }
+        if (choices.isEmpty()) {
+            Toast.makeText(context,"Bez další vhodné náhrady. Cvik můžeš přeskočit.",Toast.LENGTH_LONG).show()
+            return
+        }
+        val paused = if (session.paused) session else session.toggle(now)
+        saveActive(paused)
+        AlertDialog.Builder(context).setTitle("Nahradit i ve zbývajících kolech")
+            .setItems(choices.map { it.name + " • " + it.muscle }.toTypedArray()) { _, index ->
+                if (active === paused) saveActive(paused.replaceMove(now,choices[index]))
+            }.setNegativeButton("Zpět",null).show()
+    }
+
+    private fun saveActive(session: GuidedSession) {
+        active = session
+        storage.edit().putString("running",session.encode()).apply()
+        TrainingService.sync(context)
         refresh()
     }
 
@@ -187,15 +236,20 @@ internal class TodayCard(
                 remove("running")
                 if (complete && !discarded) {
                     putString("done", session.day.toString())
-                    session.plan.mode?.let { mode ->
+                    val performed = session.plan.steps.filterIndexed { i,_ -> i !in session.skippedIndices }
+                        .mapNotNull { it.moveId }.distinct()
+                    putString("moves.${session.day}",performed.joinToString(","))
+                    if (performed.isNotEmpty()) session.plan.focus?.let { putString("focus.${session.day}",it.toString()) }
+                    if (session.skippedIndices.isEmpty()) session.plan.mode?.let { mode ->
                         putString("mix.${session.day}", session.plan.mix?.encode())
                         putString("completed.${session.day}", "${mode.name}:${session.plan.totalSeconds / 60}")
                     }
                 }
             }.apply()
             active = null
+            TrainingService.sync(context)
             refresh()
-            if (complete && !discarded && session.plan.mode != null) rate(session.day)
+            if (complete && !discarded && session.plan.mode != null && session.skippedIndices.isEmpty()) rate(session.day)
         }
         if (complete) close()
         else AlertDialog.Builder(context).setTitle("Ukončit trénink předčasně?")
@@ -211,13 +265,22 @@ internal class TodayCard(
         val current = session?.plan?.current(elapsed)
         keepScreenOn = current != null && !session.paused
         discard.visibility = if (session != null && current == null) VISIBLE else GONE
+        val work = current?.first?.moveId != null
+        skipMove.visibility = if (work) VISIBLE else GONE
+        replace.visibility = skipMove.visibility
+        countdown.visibility = if (current != null) VISIBLE else GONE
+        upcoming.visibility = countdown.visibility
+        status.text = if (session != null) decision("voiceStatus") else null
+        status.visibility = if (status.text.isNullOrBlank()) GONE else VISIBLE
         if (session == null) return
         val running = !session.paused
         primary.visibility = if (current == null) GONE else VISIBLE
         primary.text = if (running) "Pozastavit" else "Pokračovat"
         stop.text = if (current == null) "Potvrdit dokončení" else "Ukončit"
         if (current == null) {
-            clock.text = "Čas vypršel. Potvrď dokončení, pokud jsi trénink odcvičil."
+            clock.text = if (session.skippedIndices.isNotEmpty())
+                "Čas vypršel. S přeskočenými cviky se sestava nezapočte pro zvýšení zátěže."
+            else "Čas vypršel. Potvrď dokončení, pokud jsi trénink odcvičil."
             return
         }
         val (step, left) = current
@@ -225,7 +288,15 @@ internal class TodayCard(
         val state = if (running) "" else "Pozastaveno • "
         val totalLeft = session.plan.totalSeconds - elapsed
         val remaining = String.format(Locale.ROOT, "%02d:%02d",totalLeft / 60,totalLeft % 60)
-        clock.text = "${state}Do konce $remaining\n${step.title} • $time\n${step.description}"
+        countdown.text = time
+        countdown.setTextColor(if (step.title.startsWith("Pauza")) Color.rgb(255,205,116) else cyan)
+        clock.text = "$state${step.title}\n${step.description}"
+        val index = session.plan.intervalIndex(elapsed)
+        val next = session.plan.steps.getOrNull(index + 1)
+        val nextWork = session.plan.steps.drop(index + 1).firstOrNull { it.moveId != null }
+        upcoming.text = "Do konce $remaining • krok ${index+1}/${session.plan.steps.size}" +
+            (next?.let { "\nPotom • ${it.title}" } ?: "") +
+            (if (nextWork != null && next != nextWork) "\nDalší cvik • ${nextWork.title}" else "")
         if (running && isAttachedToWindow) postDelayed(update, 500)
     }
 

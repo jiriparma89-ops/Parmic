@@ -226,8 +226,10 @@ internal fun coachForToday(
         mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
             mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
     } else single
-    val result = reconcileToday(proposed, day, zone, sport, activity, recovery, targets, decision)
-    val reason = if (result.plan.steps != proposed.steps) null else
+    val personalized = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision)
+    val result = reconcileToday(personalized, day, zone, sport, activity, recovery, targets, decision)
+    val reason = if (result.plan.steps != personalized.steps ||
+        (personalized.steps.isEmpty() && proposed.mix != null)) null else
         if (proposed.mix != null) when {
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
@@ -246,7 +248,7 @@ internal fun coachForToday(
             activity.sleep.upperMinutes < 420 -> "Po kratším spánku dnes zvolníš."
             else -> "Dnes lehká chůze podle směny a dostupné regenerace."
         }
-    return result.copy(historyReason = if (result.plan.steps == proposed.steps) change?.reason ?: adjust?.reason else null,
+    return result.copy(historyReason = if (result.plan.steps == personalized.steps) change?.reason ?: adjust?.reason else null,
         explanation = reason,
         readiness = readinessLabel(result.plan, activity, shift, previous, adjust))
 }

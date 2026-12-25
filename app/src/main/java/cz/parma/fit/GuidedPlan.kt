@@ -1,14 +1,24 @@
 package cz.parma.fit
 
-internal data class GuidedStep(val title: String, val seconds: Int, val description: String)
+internal data class GuidedStep(val title: String, val seconds: Int, val description: String, val moveId: String? = null)
 
-internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, val note: String, val mode: CoachMode? = null, val mix: Mix? = null) {
+internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, val note: String, val mode: CoachMode? = null, val mix: Mix? = null,
+    val focus: Int? = null, val easy: Boolean = true) {
     val totalSeconds = steps.sumOf { it.seconds }
     val summary: String get() = listOf(title, instructions, note).filter { it.isNotBlank() }.joinToString("\n")
 
     val instructions: String get() = steps.joinToString("\n\n") {
         val duration = if (it.seconds % 60 == 0) "${it.seconds / 60} min" else "${it.seconds} s"
         "${it.title} · $duration\n${it.description}"
+    }
+
+    fun intervalIndex(elapsed: Int): Int {
+        var end = 0
+        for ((index,step) in steps.withIndex()) {
+            end += step.seconds
+            if (elapsed < end) return index
+        }
+        return steps.size
     }
 
     fun current(elapsed: Int): Pair<GuidedStep, Int>? {
