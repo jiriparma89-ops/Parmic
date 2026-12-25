@@ -96,6 +96,11 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
             Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
         } else {
             prefs.edit()
+                .putString("response.$day", when {
+                    tired.isChecked -> "TIRED"
+                    lowEnergy.isChecked -> "LOW"
+                    else -> null
+                })
                 .putString("coachBedtime", bedtime?.toString())
                 .putString("coachMode", "$day:${CoachMode.entries[mode.selectedItemPosition].name}")
                 .putString("coachShortDay", if (shorter.isChecked) day.toString() else null)

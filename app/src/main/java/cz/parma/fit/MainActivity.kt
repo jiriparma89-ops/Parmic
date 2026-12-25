@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         screen.addView(todayCard)
+        button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         button("Jídelníček a nákup") { openMeals() }
         button("Výsledky za 7 a 28 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
@@ -585,7 +586,9 @@ class MainActivity : ComponentActivity() {
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
-            }.toMap(), todayCard::decision)
+            }.toMap()) { key ->
+                if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
+            }
         todayCard.show(today, result, skipped)
         updateDashboardSummary()
     }
@@ -976,19 +979,19 @@ class MainActivity : ComponentActivity() {
             records.flatMap { record -> record.samples.map { WorkoutPulse(it.time, it.beatsPerMinute) } }
         }
         val time = DateTimeFormatter.ofPattern("d. M. HH:mm")
-        fun describe(session: WorkoutSession): String {
+        fun describe(session: WorkoutSession, range: IntRange? = null): String {
             val pulse = if (pulses == null) "tep nedostupný"
-                else session.pulseText(session.uniquePulse(sessions, pulses[session.source].orEmpty()))
+                else session.pulseText(session.uniquePulse(sessions, pulses[session.source].orEmpty()), range)
             return "${session.start.atZone(zone).format(time)} • ${session.label} • ${session.minutes} min\n" +
                 "${session.source} • $pulse"
         }
         val rows = plans.mapIndexed { index, plan ->
             val target = if (plan.has("lowHr") && plan.has("highHr"))
                 " • cílový tep ${plan.optInt("lowHr")}–${plan.optInt("highHr")} tep/min" else ""
-            val actual = matches[index]?.let { "Možná shoda\n" + describe(it) } ?: "Bez jednoznačné shody"
+            val actual = matches[index]?.let { "Možná shoda\n" + describe(it,coachRange(plan.optString("lowHr"),plan.optString("highHr"))) } ?: "Bez jednoznačné shody"
             "${plan.optString("day")} • ${plan.optString("kind")} • plán ${plan.optInt("minutes")} min$target\n$actual"
         }
-        val imported = sessions.take(8).map(::describe)
+        val imported = sessions.take(8).map { describe(it) }
         workoutHistory.text="NAPLÁNOVÁNO\n"+(if(rows.isEmpty()) "Žádné tréninky pro období" else rows.joinToString("\n\n"))+
             "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
             "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."

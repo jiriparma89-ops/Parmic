@@ -15,7 +15,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val records: List<CoachRecord> = emptyList(),
     val history: CoachHistory? = null,
     val yesterdayWalks: List<List<WorkoutPulse>> = emptyList(),
-    val sleepSignals: SleepSignals = SleepSignals()
+    val sleepSignals: SleepSignals = SleepSignals(),
+    val responses: List<AfterTraining> = emptyList()
 )
 
 internal fun dailyAdvice(
@@ -157,7 +158,17 @@ internal fun coachForToday(
         WeekAdvice(WeekAdjustment.LIGHT,
             "Při včerejší chůzi byl tep opakovaně nad tvou mezí $limit tep/min, proto je dnes plán lehčí.")
     else history
-    val warning = recoveryWarning(activity, recovery, repeatedHigh)
+    val defaultSport = autoSport(shift, goal, recovery, day, completed)
+    val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
+        decision("response.$it")
+    }
+    val alternate = sensitive && recovery.mode == CoachMode.AUTO && defaultSport != CoachMode.STRENGTH &&
+        manual == null && activity?.records.isNullOrEmpty()
+    val sport = if (alternate) CoachMode.STRENGTH else defaultSport
+    val adaptation = if (sensitive) WeekAdvice(WeekAdjustment.LIGHT,
+        "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
+    val warning = listOfNotNull(sleepDebt(day,activity?.history),
+        recoveryWarning(activity, recovery, repeatedHigh), adaptation).maxByOrNull { it.adjustment.ordinal }
     val week = when {
         load?.adjustment == WeekAdjustment.REST -> load
         warning != null && load?.adjustment == WeekAdjustment.LIGHT ->
@@ -165,7 +176,6 @@ internal fun coachForToday(
         warning != null -> warning
         else -> load
     }
-    val sport = autoSport(shift, goal, recovery, day, completed)
     val range = personalRange(day,sport,recovery,targets)
     val afterNight = previous == "N" || previous == "N2"
     val initial = dailyAdvice(now, shift, previous, goal, baseline, skipped,

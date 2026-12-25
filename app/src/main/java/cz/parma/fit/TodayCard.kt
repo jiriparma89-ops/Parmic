@@ -67,6 +67,14 @@ internal class TodayCard(
     private var review: CoachResult? = null
     private val pairButton = action("Ověřit aktivitu") { reviewActivity() }
 
+    fun weekToday(): GuidedPlan? = when {
+        active != null -> active?.plan
+        storage.contains("running") || shownDay != LocalDate.now() -> null
+        storage.getString("done", null) == shownDay.toString() ->
+            GuidedPlan("Dokončeno • odpočinek", emptyList(), "")
+        else -> shown
+    }
+
     fun decision(key: String) = storage.getString(key, null)
 
     private fun reviewActivity() {
