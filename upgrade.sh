@@ -13,7 +13,8 @@ cat > parma_fit.xml <<'XML'
 </map>
 XML
 echo '<map><string name="2026-03-04">83.75</string></map>' >parmic_manual_weight_kg.xml
-for name in parma_fit parmic_manual_weight_kg; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
+echo '<map><string name="completed.2026-03-04">WALK:12</string><string name="effort.2026-03-04">RIGHT</string></map>' >guided_session_v1.xml
+for name in parma_fit parmic_manual_weight_kg guided_session_v1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
 for perm in READ_SLEEP READ_STEPS READ_HEART_RATE READ_EXERCISE READ_ACTIVE_CALORIES_BURNED; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
 for code in 22 23; do
  if [ "$code" = 23 ]; then adb install -r dist/Parmic-Preview.apk; fi
@@ -21,19 +22,20 @@ for code in 22 23; do
  grep "versionCode=$code " package$code
  grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|ACTIVE_CALORIES_BURNED): granted=' package$code | sort > permissions$code || true
  cat permissions$code
+ test "$(grep -c 'granted=true' permissions$code)" = 5
  adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
  sleep 6
  adb logcat -d -s AndroidRuntime:E
  adb shell pidof "$pkg"
  adb shell am force-stop "$pkg"
- for name in parma_fit parmic_manual_weight_kg; do
+ for name in parma_fit parmic_manual_weight_kg guided_session_v1; do
   adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
  done
 done
 cmp permissions22 permissions23
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
-for name in ['parma_fit','parmic_manual_weight_kg']:
+for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1']:
  def fields(s): return {x.get('name'):x.text for x in ET.parse(name+s+'.xml').getroot()}
  for key,value in fields('').items():
   assert value==fields('23')[key]==fields('22')[key]
