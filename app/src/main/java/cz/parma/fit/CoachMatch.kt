@@ -45,6 +45,14 @@ private fun CoachRecord.describe(zone: ZoneId): String {
         "${clock.format(session.start)}–${clock.format(session.end)} • ${session.pulseText(pulse)}"
 }
 
+// Only use a known segment. Manual confirmation may substitute outdoor cardio,
+// but cannot turn a strength session into cardio or an unknown type into either.
+private fun WorkoutSession.isStrength() = type == Session.EXERCISE_TYPE_CALISTHENICS ||
+    type == Session.EXERCISE_TYPE_STRENGTH_TRAINING
+
+private fun WorkoutSession.isCardio() = type in setOf(Session.EXERCISE_TYPE_RUNNING_TREADMILL,
+    Session.EXERCISE_TYPE_WALKING, Session.EXERCISE_TYPE_BIKING, Session.EXERCISE_TYPE_BIKING_STATIONARY)
+
 // Recompute a single credit from the current snapshot. Never append to the diary,
 // sum competing sources or treat the number of steps as an exercise session.
 internal fun reconcileToday(
@@ -68,27 +76,40 @@ internal fun reconcileToday(
         CoachMode.STRENGTH -> BODY_WEIGHT
         CoachMode.AUTO -> error("Unresolved training mode")
     }
-    val plan = WorkoutPlan(day, kind, original.totalSeconds / 60)
+    val mix = original.mix
+    val plan = WorkoutPlan(day, kind, mix?.cardio ?: (original.totalSeconds / 60))
     val sync = activity.readAt.format(DateTimeFormatter.ofPattern("HH:mm"))
     val before = "Původní návrh • ${original.title}\nHealth Connect • načteno $sync"
     if (complete.isEmpty()) {
         val note = "$before\n$observed\nAktivita probíhá, přesahuje půlnoc nebo je kratší než minutu. Zatím nic nezapočítávám."
         return CoachResult(GuidedPlan("Vyčkat na dokončený záznam", emptyList(), note), importText = note)
     }
+    val eligible = if (mix == null) complete else complete.filter {
+        it.session.isStrength() || it.session.isCardio()
+    }
+    if (eligible.isEmpty()) {
+        val note = "$before\n$observed\nTyp aktivity nelze přiřadit ke kardiu ani kalistenice. Dnes další zátěž nepřidávám."
+        return CoachResult(GuidedPlan("Odpočinek po aktivitě", emptyList(), note), importText = note)
+    }
     val matches = suggestWorkouts(listOf(plan), records.map { it.session }, zone)
     val exact = matches[0]?.takeIf { it.source.isNotBlank() && complete.count { r -> plan.accepts(r.session.type) } == 1 }
-    val options = complete.map {
+    val options = eligible.map {
         val original = it.session.copy(start = it.overnightStart ?: it.session.start)
-        MatchOption(original.fingerprint(), it.describe(zone))
+        val block = when {
+            mix == null -> ""
+            it.session.isStrength() -> "Jen kalistenika • "
+            else -> "Jen kardio • "
+        }
+        MatchOption(original.fingerprint(), block + it.describe(zone))
     }
     val key = "pair.$day.$kind"
     val selected = decision(key)
     val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
     val declined = selected == options.declineKey()
     val chosen = when {
-        confirmed != null -> complete[confirmed]
+        confirmed != null -> eligible[confirmed]
         selected != null -> null
-        else -> complete.singleOrNull { it.overnightStart == null && it.session == exact }
+        else -> eligible.singleOrNull { it.overnightStart == null && it.session == exact }
     }
     if (chosen == null) {
         val why = when {
@@ -104,10 +125,17 @@ internal fun reconcileToday(
     }
 
     val session = chosen.session
-    val credited = minOf(session.minutes, plan.minutes.toLong())
-    val remaining = plan.minutes - credited
+    val strength = mix != null && session.isStrength()
+    val blockMinutes = if (strength) requireNotNull(mix).strength else plan.minutes
+    val credited = minOf(session.minutes, blockMinutes.toLong())
+    val remaining = blockMinutes - credited
     val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
-    val importSummary = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
+    val blockNote = when {
+        mix == null -> ""
+        strength -> " Jen kalistenika. Kardio tím není potvrzené."
+        else -> " Jen kardio. Kalistenika tím není potvrzená."
+    }
+    val importSummary = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z $blockMinutes min.$blockNote"
     val pulse = session.uniquePulse(records.map { it.session }, chosen.pulse)
     // A personal walking range is not a cycling or running zone.
     val matchedTargets = suggestWorkouts(savedTargets.map { it.first }, records.map { it.session }, zone)
@@ -127,6 +155,7 @@ internal fun reconcileToday(
     val info = importSummary + coverage + comparison
     val reason = when {
         target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
+        mix != null -> "Po zaznamenané aktivitě už další zátěž nepřidávám."
         remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
         pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."
@@ -136,7 +165,7 @@ internal fun reconcileToday(
         else -> null
     }
     val updated = if (reason != null) GuidedPlan(
-        if (remaining == 0L) "Plán pokrytý • odpočinek" else "Částečně započteno • odpočinek",
+        if (remaining == 0L && mix == null) "Plán pokrytý • odpočinek" else "Částečně započteno • odpočinek",
         emptyList(), "$info\n$reason Dnes už trénink neopakuj.")
     else {
         val seconds = minOf(remaining, 3).toInt() * 60
