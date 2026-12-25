@@ -1,0 +1,86 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+
+private val focusLabels = listOf("horní část těla", "střed těla", "kondice", "celé tělo")
+
+// A position preference never overrides a knee restriction or an adverse rating.
+internal fun allowedMoves(read: (String) -> String?): List<Move> = moves.filter {
+    it.safe && read("rating.${it.id}") !in setOf("HARD","PAIN") && when (it.position) {
+        "vsedě" -> true
+        "vestoje" -> read("standing") == "true"
+        "vleže" -> read("lying") == "true"
+        else -> false
+    }
+}
+
+private fun timedMove(move: Move, seconds: Int, round: String): GuidedStep {
+    val reps = if (seconds <= 20) 4 else 6
+    return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}", moveId = move.id)
+}
+
+internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
+    timedMove(move, seconds, title.substringAfterLast(" • "))
+
+// Only apply to an unstarted mixed proposal. Keep cardio, transition time, and total duration.
+// Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?): GuidedPlan {
+    val mix = plan.mix ?: return plan
+    if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
+    val dates = (1L..28L).map { day.minusDays(it) }
+        .filter { (read("focus.$it")?.toIntOrNull() ?: -1) in 0..3 }
+    val last = dates.firstOrNull()
+    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1) % 4
+    fun ids(date: LocalDate) = read("moves.$date").orEmpty().split(',').toSet()
+    fun difficult(date: LocalDate) = read("effort.$date") == "HARD" ||
+        read("response.${date.plusDays(1)}") in setOf("LOW","TIRED")
+    val recent = dates.filter { it >= day.minusDays(7) }
+    val adverse = recent.filter(::difficult).flatMap(::ids).toSet()
+    val useCount = dates.flatMap(::ids).groupingBy { it }.eachCount()
+    val light = plan.easy || recent.firstOrNull()?.let(::difficult) == true
+
+    // A single posture for the entire block avoids timed chair/floor transfers.
+    // Prefer movements in the next focus. If restricted, fill from the same posture.
+    val byPosition = allowedMoves(read).filter { it.id !in adverse && (!light || it.position == "vsedě") }
+        .groupBy { it.position }.values.filter { it.size >= 2 }
+    val pool = byPosition.maxByOrNull { group ->
+        group.count { it.focus == next }.coerceAtMost(2) * 2 +
+            if (group.first().position == "vsedě") 0 else 1
+    } ?: return GuidedPlan("Odpočinek • omezený výběr",emptyList(),
+        "Po zohlednění omezení a hodnocení nezbývá vhodná dvojice cviků. Dnes odpočívej.")
+    val selected = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
+        .thenBy { if (read("rating.${it.id}") in setOf("RIGHT","EASY")) 0 else 1 }
+        .thenBy { useCount[it.id] ?: 0 }).take(2)
+    val focus = selected.first().focus
+    val position = selected.first().position
+    val transition = when (position) {
+        "vestoje" -> "Postav se u pevné opory na neklouzavé ploše. Při nestabilitě skonči."
+        "vleže" -> "Přejdi bezpečně na podložku bez klekání. Pokud to nejde bez bolesti, skonči."
+        else -> plan.steps[3].description
+    }
+    val workMinutes = mix.strength - 2
+    val tabata = !light && workMinutes >= 4 && read("tabata") == "true"
+    val steps = buildList {
+        addAll(plan.steps.take(3))
+        add(plan.steps[3].copy(description = transition))
+        fun interval(index: Int, rounds: Int, work: Int, pause: Int, label: String) {
+            val round = "$label ${index + 1}/$rounds"
+            add(timedMove(selected[index % 2],work,round))
+            add(GuidedStep("Pauza • $round",pause,"Odpočívej $position, dýchej volně."))
+        }
+        // One optional 4-minute timing block, always at conversational effort.
+        if (tabata) repeat(8) { interval(it,8,20,10,"Tabata") }
+        val remaining = workMinutes - if (tabata) 4 else 0
+        val work = if (light || tabata) 20 else 30
+        repeat(remaining) { interval(it,remaining,work,60-work,"kolo") }
+        add(if (position == "vsedě") plan.steps.last() else plan.steps.last().copy(
+            description = "Zůstaň $position, uvolni ramena a dýchej klidně. Potom pomalu přejdi do sedu s oporou."))
+    }
+    val format = when {
+        tabata -> "Tabata 8 × 20/10 s jen v lehkém tempu. Necvič na maximum."
+        light -> "Velmi lehce, 20 s pohybu a 40 s pauzy."
+        else -> "Lehce, 30 s pohybu a 30 s pauzy."
+    }
+    return plan.copy(title = plan.title.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
+        steps = steps, focus = focus, note = "$format Při bolesti skonči.\n${plan.note}")
+}
