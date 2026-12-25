@@ -50,7 +50,9 @@ internal fun reconcileToday(
     decision: (String) -> String?
 ): CoachResult {
     if (activity == null) return CoachResult(original)
-    val records = activity.records.distinctBy { it.session }
+    // Clipped overnight records can look identical after midnight. Preserve
+    // their original identity for review. Only exact reimports collapse.
+    val records = activity.records.distinctBy { it.session to it.overnightStart }
     if (records.isEmpty()) return CoachResult(original)
     val complete = records.filter { it.completed && it.session.minutes > 0 &&
         it.session.start.atZone(zone).toLocalDate() == day }.sortedBy { it.session.start }
@@ -103,22 +105,22 @@ internal fun reconcileToday(
     val remaining = plan.minutes - credited
     val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
     val importSummary = "$before\n${chosen.describe(zone)}\n$why. Započteno $credited z ${plan.minutes} min."
-    val pulse = chosen.pulse.filter { it.time >= session.start && it.time < session.end }
+    val pulse = session.uniquePulse(records.map { it.session }, chosen.pulse)
     // A personal walking range is not a cycling or running zone.
     val matchedTargets = suggestWorkouts(savedTargets.map { it.first }, records.map { it.session }, zone)
     val targetIndex = matchedTargets.entries.singleOrNull { it.value == session }?.key
-    val target = if (session.type == Session.EXERCISE_TYPE_WALKING) recovery.target
-        else targetIndex?.let { savedTargets[it].second }
+    val target = when {
+        session.type == Session.EXERCISE_TYPE_WALKING -> recovery.target
+        // Today's clipped slice cannot establish the duration of a whole workout.
+        chosen.overnightStart != null -> null
+        else -> targetIndex?.let { savedTargets[it].second }
+    }
     // A burst of many samples cannot cover gaps. Count observed minute buckets,
     // never interpolate time in zone or transfer walking limits to another sport.
     val buckets = pulse.map { Duration.between(session.start, it.time).toMinutes() }.toSet().size
     val slots = session.minutes + if (session.start.plusSeconds(session.minutes * 60) < session.end) 1 else 0
     val coverage = if (pulse.isEmpty()) "" else "\nTep zaznamenán v $buckets/$slots minutových úsecích."
-    val comparison = if (target == null || pulse.isEmpty()) "" else {
-        val inside = pulse.count { it.bpm in target.first.toLong()..target.last.toLong() }
-        val above = pulse.count { it.bpm > target.last }
-        " V rozmezí ${target.first}–${target.last} tep/min $inside/${pulse.size} vzorků, nad ním $above."
-    }
+    val comparison = session.pulseZone(pulse,target)?.let { " ${it.summary}" }.orEmpty()
     val info = importSummary + coverage + comparison
     val reason = when {
         target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
