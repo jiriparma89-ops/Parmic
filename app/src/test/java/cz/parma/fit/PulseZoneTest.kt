@@ -41,6 +41,7 @@ class PulseZoneTest {
         val result = reconcileToday(GuidedPlan("Kolo",guidedSteps(CoachMode.BIKE,4,"lehce"),""),day,zone,
             CoachMode.BIKE,snapshot,CoachRecovery()) { null }
         assertEquals(2,result.options.map { it.key }.distinct().size)
+        assertEquals(2,result.options.map { it.label }.distinct().size)
         assertEquals(0L,result.credit)
     }
 }

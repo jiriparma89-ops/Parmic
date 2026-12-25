@@ -37,7 +37,10 @@ private fun CoachRecord.describe(zone: ZoneId): String {
         "" -> "neznámý zdroj"
         else -> session.source
     }
-    val part = if (overnightStart != null) "Dnešní část • " else ""
+    val part = overnightStart?.let {
+        val stamp = DateTimeFormatter.ofPattern("d. M. HH:mm:ss").withZone(zone).format(it)
+        "Dnešní část • začátek $stamp • "
+    }.orEmpty()
     return "$part${session.label} • ${session.minutes} min • $origin\n" +
         "${clock.format(session.start)}–${clock.format(session.end)} • ${session.pulseText(pulse)}"
 }
