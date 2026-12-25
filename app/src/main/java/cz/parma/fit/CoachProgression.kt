@@ -6,7 +6,7 @@ internal enum class Effort(val label: String) {
     EASY("Příliš lehké"), RIGHT("Akorát"), HARD("Příliš těžké")
 }
 
-internal data class Completion(val day: LocalDate, val mode: CoachMode, val minutes: Int, val rating: Effort?)
+internal data class Completion(val day: LocalDate, val mode: CoachMode, val minutes: Int, val rating: Effort?, val mix: Mix? = null)
 internal data class Progression(val minutes: Int, val reason: String)
 
 // Only a confirmed, complete guided session is eligible. A stopped timer, imported
@@ -17,10 +17,13 @@ internal fun recentCompletions(day: LocalDate, read: (String) -> String?): List<
         val raw = read("completed.$date") ?: return@mapNotNull null
         val mode = CoachMode.entries.find { it != CoachMode.AUTO && it.name == raw.substringBefore(':') }
             ?: return@mapNotNull null
-        val minutes = raw.substringAfter(':').toIntOrNull()?.takeIf { it in setOf(8,10,12,14) }
+        val mix = Mix.parse(read("mix.$date"))
+        val minutes = raw.substringAfter(':').toIntOrNull()?.takeIf {
+            if (mix == null) it in setOf(8,10,12,14) else it == mix.total && mode != CoachMode.STRENGTH
+        }
             ?: return@mapNotNull null
         val rating = read("effort.$date")
-        Completion(date, mode, minutes, Effort.entries.find { it.name == rating })
+        Completion(date, mode, minutes, Effort.entries.find { it.name == rating }, mix)
     }
 
 // A guided session may be the watch session. Never add those totals together.
@@ -44,6 +47,7 @@ internal fun progression(
             Progression(0, "Minule bylo cvičení příliš těžké, dnes raději odpočívej.")
         else Progression(8, "Minule bylo cvičení příliš těžké, dnes zkus jen 8 minut velmi lehce.")
     }
+    if (last.mix != null) return null
     // Never override a light fallback, a different exercise or a manually chosen mode.
     if (normal <= 8 || state.mode != CoachMode.AUTO || mode != last.mode) return null
     val recent = last.day >= day.minusDays(7)

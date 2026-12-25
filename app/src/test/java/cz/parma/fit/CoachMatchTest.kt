@@ -39,7 +39,7 @@ class CoachMatchTest {
         assertEquals(10L,result(later,ride,ride).credit)
         assertTrue("96 / 103 / 110" in result(later,ride).plan.note)
         assertEquals(0L,result().credit)
-        assertEquals(3,result().plan.steps.size)
+        assertEquals(Mix(10,4,0),result().plan.mix)
     }
 
     @Test fun outdoorBikeNeedsConfirmationAndReimportReusesOnlyThatDecision() {
@@ -106,7 +106,7 @@ class CoachMatchTest {
         assertTrue(imported.plan.steps.isEmpty())
         val restored = requireNotNull(GuidedSession.decode(running.encode()))
         assertEquals(result().plan,restored.plan)
-        assertEquals(600,restored.plan.totalSeconds)
+        assertEquals(840,restored.plan.totalSeconds)
     }
 
     @Test fun previousDecisionDoesNotTransferToChangedRecordOrUnrelatedTarget() {

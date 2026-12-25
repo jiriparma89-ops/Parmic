@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import org.json.JSONArray
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -22,6 +21,10 @@ internal fun trainingWeek(
         (0 until rows.length()).map { LocalDate.parse(rows.getJSONObject(it).getString("day")) }.toSet()
     }.getOrNull()
     val state = CoachRecovery()
+    // Only confirmed capacity or today's smaller recommendation may set the ceiling.
+    // Projections alternate exercises but never advance the training level.
+    val capacity = current?.mix
+    var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
     var lastMode: CoachMode? = null
     return (0L..6L).map { offset ->
@@ -42,13 +45,18 @@ internal fun trainingWeek(
             else -> {
                 val preferred = autoSport(shift,goal,state,day,emptyList())
                 val mode = when {
-                    preferred == CoachMode.STRENGTH && lastMode == preferred -> null
-                    preferred == CoachMode.WALK && lastMode == preferred && goal == GoalKind.FITNESS -> CoachMode.BIKE
-                    else -> preferred
+                    preferred == CoachMode.BIKE -> CoachMode.BIKE
+                    lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
+                    else -> CoachMode.WALK
                 }
-                if (mode == null) pause("Regenerace po posilování")
-                else dailyAdvice(LocalTime.MIDNIGHT,shift,previous,goal,null,false,false,
-                    today = day,selectedMode = mode).copy(note = "Předběžně velmi lehce")
+                val budget = when (shift) {
+                    "R","R2" -> Mix(8,4,variant)
+                    "SD" -> Mix(minOf(16,capacity?.cardio ?: 10),minOf(6,capacity?.strength ?: 4),variant)
+                    else -> capacity?.copy(variant=variant) ?: Mix(10,4,variant)
+                }
+                variant = 1 - variant
+                mixedPlan("Orientačně",mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
+
             }
         }
         // A saved plan reserves time even though it has not been performed.

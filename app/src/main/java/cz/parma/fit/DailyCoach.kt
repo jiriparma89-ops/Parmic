@@ -158,12 +158,15 @@ internal fun coachForToday(
         WeekAdvice(WeekAdjustment.LIGHT,
             "Při včerejší chůzi byl tep opakovaně nad tvou mezí $limit tep/min, proto je dnes plán lehčí.")
     else history
-    val defaultSport = autoSport(shift, goal, recovery, day, completed)
+    val automatic = manual == null && recovery.mode == CoachMode.AUTO
+    val preferred = autoSport(shift, goal, recovery, day, completed)
+    val defaultSport = if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
     val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
         decision("response.$it")
     }
     val alternate = sensitive && recovery.mode == CoachMode.AUTO && defaultSport != CoachMode.STRENGTH &&
         manual == null && activity?.records.isNullOrEmpty()
+    val longShift = shift in setOf("R","R2")
     val sport = if (alternate) CoachMode.STRENGTH else defaultSport
     val adaptation = if (sensitive) WeekAdvice(WeekAdjustment.LIGHT,
         "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
@@ -197,20 +200,46 @@ internal fun coachForToday(
     }
     val change = if (manual == null && activity?.records.isNullOrEmpty() && adjust == null)
         progression(day, basePlan, completed, shift, goal, recovery) else null
-    val proposed = when {
+    val single = when {
         change == null -> basePlan
         change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             "Dopřej si oddech. Při bolesti kolene zátěž vynech.")
         else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
             today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
     }
+    val last = completed.firstOrNull()
+    val dailyLimit = single.totalSeconds / 60
+    val evening = recovery.bedtime == null && now.hour >= 20
+    val nearBed = recovery.bedtime?.let {
+        val earliest = when (shift) { "R","R2" -> 19; "SD" -> 15; else -> 10 }
+        Duration.between(maxOf(day.atTime(now), day.atTime(earliest,0)), it).toMinutes() <= 90
+    } == true
+    val combine = automatic && single.steps.isNotEmpty() && sport != CoachMode.STRENGTH &&
+        (dailyLimit >= 10 || longShift) && shift in setOf("R","R2","SD","V","D") &&
+        previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
+        (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
+        !recovery.shorter && !recovery.lowEnergy && warning == null && load?.adjustment != WeekAdjustment.LIGHT &&
+        !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
+            (last.mix == null && last.minutes < 10)))
+    val proposed = if (combine) {
+        val mix = nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
+        mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
+            mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
+    } else single
     val result = reconcileToday(proposed, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != proposed.steps) null else
-        change?.reason ?: adjust?.reason ?: when {
+        if (proposed.mix != null) when {
+            longShift -> "Po dlouhé směně jen krátce a velmi lehce."
+            adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
+            last?.mix == null -> "Začni zlehka. K cíli 40 + 12 minut postupuj podle zvládnuté zátěže."
+            proposed.mix.total > last.minutes -> "Po zvládnutých sestavách přidávám dvě minuty bez zvýšení tempa."
+            proposed.mix.total < last.minutes -> "Podle směny a regenerace dnes kratší sestava."
+            else -> "Délku zatím držím. Další krok závisí na zvládnutí sestavy a regeneraci."
+        } else change?.reason ?: adjust?.reason ?: when {
             proposed.steps.isEmpty() -> null
             activity?.sleep == null || activity.activityKnown != true -> "Chybí část měření, proto jen krátce a velmi lehce."
             recovery.mode != CoachMode.AUTO -> "Dnes platí tvoje úprava tréninku."
-            shift in setOf("R","R2") -> "Po dlouhé směně krátce procvičíš horní část těla vsedě."
+            shift in setOf("R","R2") -> "Po dlouhé směně dnes jen velmi lehce."
             shift == "SD" -> "Po krátké směně je v plánu lehké kolo."
             sport == CoachMode.STRENGTH -> "Pro tvůj cíl je dnes v plánu lehké posilování."
             sport == CoachMode.BIKE -> "Po dvou zvládnutých chůzích dnes vystřídáš pás za kolo."

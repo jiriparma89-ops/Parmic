@@ -25,7 +25,7 @@ class AutonomousCoachTest {
     @Test fun sleepContinuityAndLocalRhythmChangeOnePlan() {
         val ready = plan()
         assertTrue("dobrá" in ready.readiness && "Parmicu" in ready.readiness)
-        assertEquals(listOf(180,360,180),ready.plan.steps.map { it.seconds })
+        assertEquals(listOf(180,360,180),ready.plan.steps.take(3).map { it.seconds })
         assertEquals(480,plan(sync(night(0,wake=10))).plan.totalSeconds)
         assertEquals(480,plan(sync(night(0,awake=60))).plan.totalSeconds)
         assertEquals(0,plan(sync(night(0,awake=60,wake=10))).plan.totalSeconds)
@@ -60,8 +60,8 @@ class AutonomousCoachTest {
 
     @Test fun goalAndRecentComfortableWalksChangeSportWithoutCrossingPulseTargets() {
         val strength = plan(goal=GoalKind.GAIN).plan
-        assertEquals(CoachMode.STRENGTH,strength.mode)
-        assertTrue(strength.steps.any { "6×" in it.description })
+        assertEquals(Mix(10,4,0),strength.mix)
+        assertTrue(strength.steps.any { "4×" in it.description })
         assertTrue(strength.steps.any { "Pauza" in it.title })
         val log = (1L..2L).flatMap {
             listOf("completed.${day.minusDays(it)}" to "WALK:10","effort.${day.minusDays(it)}" to "RIGHT")

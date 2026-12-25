@@ -155,7 +155,7 @@ internal fun reconcileToday(
     val info = importSummary + coverage + comparison
     val reason = when {
         target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
-        mix != null -> "Po zaznamenané aktivitě už další zátěž nepřidávám."
+        strength || (mix != null && remaining == 0L) -> "Po zaznamenané aktivitě už další zátěž nepřidávám."
         remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
         pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."

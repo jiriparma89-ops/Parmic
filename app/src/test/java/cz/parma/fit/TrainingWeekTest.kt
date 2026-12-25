@@ -21,7 +21,7 @@ class TrainingWeekTest {
         assertTrue(rows[1].plan.steps.isEmpty())
         assertTrue(rows[2].plan.title.contains("Po noční"))
         assertEquals(CoachMode.BIKE,rows[3].plan.mode)
-        assertEquals(CoachMode.STRENGTH,rows[4].plan.mode)
+        assertEquals(Mix(8,4,1),rows[4].plan.mix)
         assertTrue(rows[5].plan.steps.isEmpty())
         assertEquals(CoachMode.WALK,rows[6].plan.mode)
         assertEquals(before,prefs)
@@ -32,7 +32,7 @@ class TrainingWeekTest {
         prefs[DailyGoal.PREFIX + today.plusDays(1)] = "GAIN:2100"
         prefs["workouts"] = """[{"day":"${today.plusDays(2)}","minutes":10}]"""
         val rows = trainingWeek(today,null,prefs)
-        assertEquals(CoachMode.STRENGTH,rows[1].plan.mode)
+        assertEquals(Mix(10,4,0),rows[1].plan.mix)
         assertTrue(rows[2].plan.title.contains("Vlastní plán"))
         assertTrue(rows.drop(4).all { it.plan.steps.isEmpty() })
         val tomorrow = trainingWeek(today.plusDays(1),active,prefs)
@@ -45,7 +45,7 @@ class TrainingWeekTest {
         prefs[DailyGoal.PREFIX + today] = "FITNESS:1800"
         val rows = trainingWeek(today,active,prefs)
         assertEquals(CoachMode.BIKE,rows[1].plan.mode)
-        assertTrue(rows.drop(1).all { it.plan.totalSeconds <= 480 && !it.plan.note.contains("tep/min") })
+        assertTrue(rows.drop(1).all { it.plan.totalSeconds <= 840 && !it.plan.note.contains("tep/min") })
         val done = GuidedPlan("Dokončeno",emptyList(),"")
         val after = trainingWeek(today,done,prefs,true)
         assertSame(done,after.first().plan)

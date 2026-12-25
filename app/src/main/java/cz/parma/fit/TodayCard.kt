@@ -188,6 +188,7 @@ internal class TodayCard(
                 if (complete && !discarded) {
                     putString("done", session.day.toString())
                     session.plan.mode?.let { mode ->
+                        putString("mix.${session.day}", session.plan.mix?.encode())
                         putString("completed.${session.day}", "${mode.name}:${session.plan.totalSeconds / 60}")
                     }
                 }
@@ -222,7 +223,9 @@ internal class TodayCard(
         val (step, left) = current
         val time = String.format(Locale.ROOT, "%02d:%02d", left / 60, left % 60)
         val state = if (running) "" else "Pozastaveno • "
-        clock.text = "$state${step.title} • $time\n${step.description}"
+        val totalLeft = session.plan.totalSeconds - elapsed
+        val remaining = String.format(Locale.ROOT, "%02d:%02d",totalLeft / 60,totalLeft % 60)
+        clock.text = "${state}Do konce $remaining\n${step.title} • $time\n${step.description}"
         if (running && isAttachedToWindow) postDelayed(update, 500)
     }
 
