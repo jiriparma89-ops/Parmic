@@ -18,7 +18,8 @@ internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
         coachRange(getString("coachLow", "").orEmpty(), getString("coachHigh", "").orEmpty()),
         CoachMode.entries.find { getString("coachMode", null) == "$day:${it.name}" } ?: CoachMode.AUTO,
         getString("coachShortDay", null) == day.toString(),
-        getString("coachBedtime", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        getString("coachBedtime", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+        getString("coachLowEnergyDay", null) == day.toString()
     )
 
 internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit) {
@@ -45,6 +46,7 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
     }
     val shorter = flag("Zkrátit nejvýše na 8 minut", current.shorter)
     val pain = flag("Dnes mě bolí koleno", current.pain)
+    val lowEnergy = flag("Mám dnes málo energie", current.lowEnergy)
     val tired = flag("Jsem unavený nebo nevyspalý", current.tired)
     content.addView(TextView(this).apply {
         text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro lehkou chůzi můžeš zadat své ověřené rozmezí tepu i na další dny. Pokud ho neznáš, nech obě pole prázdná. Tep se nesleduje živě."
@@ -97,6 +99,7 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
                 .putString("coachBedtime", bedtime?.toString())
                 .putString("coachMode", "$day:${CoachMode.entries[mode.selectedItemPosition].name}")
                 .putString("coachShortDay", if (shorter.isChecked) day.toString() else null)
+                .putString("coachLowEnergyDay", if (lowEnergy.isChecked) day.toString() else null)
                 .putString("coachPainDay", if (pain.isChecked) day.toString() else null)
                 .putString("coachFatigueDay", if (tired.isChecked) day.toString() else null)
                 .putString("coachLow", from).putString("coachHigh", to).apply()

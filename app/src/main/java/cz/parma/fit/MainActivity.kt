@@ -391,12 +391,22 @@ class MainActivity : ComponentActivity() {
 
     private val refreshClock = object : Runnable {
         override fun run() {
-            if (coachDay != LocalDate.now()) { renderHistory(); refreshToday() } else renderCoach()
+            if (coachDay != LocalDate.now()) {
+                renderHistory()
+                refreshToday()
+            } else {
+                renderCoach()
+                // Foreground only. Re-read changes from Health Connect even when
+                // the dashboard is showing an older date. Keep the current card
+                // in place until the next complete, uncancelled snapshot arrives.
+                if (coachRead?.isActive != true) refreshToday(periodic = true)
+            }
             screen.postDelayed(this, 60_000L)
         }
     }
 
     override fun onPause() {
+        coachRead?.cancel()
         screen.removeCallbacks(refreshClock)
         super.onPause()
     }
@@ -526,13 +536,15 @@ class MainActivity : ComponentActivity() {
     private var coachRead: Job? = null
     private var dashboardLoading = true
 
-    private fun refreshToday() {
+    private fun refreshToday(periodic: Boolean = false) {
         coachRead?.cancel()
         val day = LocalDate.now()
         coachDay = day
-        coachActivity = null
-        dashboardLoading = true
-        renderCoach()
+        if (!periodic) {
+            coachActivity = null
+            dashboardLoading = true
+            renderCoach()
+        }
         coachRead = lifecycleScope.launch {
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day)
@@ -540,6 +552,10 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (_: Exception) { null }
             ensureActive()
+            if (day != LocalDate.now()) {
+                refreshToday()
+                return@launch
+            }
             dashboardLoading = false
             coachActivity = result?.let { day to it }
             renderCoach()

@@ -53,9 +53,10 @@ internal class TodayCard(
         line(15, cyan).text = "Dnešní trénink"
     }
     private val title = line(20).apply { setTypeface(null, Typeface.BOLD) }
+    private val readiness = line(14, cyan)
     private val historyReason = line(16, cyan)
     private val clock = line(18, cyan)
-    private val primary = action("Začít") { startOrToggle() }.apply {
+    private val primary = action("Začít trénink") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
     }
     private val stop = action("Ukončit") { finish() }
@@ -114,8 +115,10 @@ internal class TodayCard(
             done -> "Dnešní trénink je dokončený. Odpočívej."
             else -> plan.title
         }
-        historyReason.text = result.historyReason
-        historyReason.visibility = if (idle && plan === result.plan && result.historyReason != null) VISIBLE else GONE
+        readiness.text = result.readiness
+        readiness.visibility = if (idle && plan === result.plan && readiness.text.isNotBlank()) VISIBLE else GONE
+        historyReason.text = result.explanation ?: result.historyReason
+        historyReason.visibility = if (idle && plan === result.plan && historyReason.text.isNotBlank()) VISIBLE else GONE
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
         note.text = when {
@@ -125,7 +128,7 @@ internal class TodayCard(
         }
         clock.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
-        primary.text = "Začít"
+        primary.text = "Začít trénink"
         stop.visibility = clock.visibility
         val canRate = done && session == null && !unreadable && storage.contains("completed.$day")
         rateButton.visibility = if (canRate) VISIBLE else GONE
