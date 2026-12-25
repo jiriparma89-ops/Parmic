@@ -41,11 +41,18 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
             return EditText(this).also {
                 it.inputType = InputType.TYPE_CLASS_NUMBER
                 it.setText(initial.toString())
+                it.setSelectAllOnFocus(true)
                 fields.addView(it)
             }
         }
         val count = batch?.let { number("Počet porcí (1–12)", it.portions) }
-        val inputs = (batch?.perPlate ?: stock).mapValues { (item,g) -> number(item.label + " (g)", g) }
+        val inputs = if (batch == null) {
+            fields.note("Zadej, kolik máš doma. Nejdřív jsou suroviny, které podle plánu chybí.")
+            plan.pantryTargets().mapValues { (item, needed) ->
+                val hint = if (needed > 0) "na celý plán $needed g" else "mimo plán"
+                number("${item.label} • $hint\nDoma (g)", stock.getValue(item))
+            }
+        } else batch.perPlate.mapValues { (item,g) -> number(item.label + " (g)", g) }
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (batch == null) "Domácí zásoby" else "Množství na jednu porci")
             .setView(ScrollView(this).apply { addView(fields) })
