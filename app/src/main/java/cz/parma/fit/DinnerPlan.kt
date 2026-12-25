@@ -51,7 +51,16 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
     LENTIL_EGG("Čočka s vejcem a chlebem", "Vařenou čočku prohřej, přidej půlky vejce. Podávej s chlebem a okurkou.",
         mapOf(PantryItem.LENTILS to 220, PantryItem.EGG to 100, PantryItem.RYE to 65, PantryItem.CUCUMBER to 100)),
     EGG_SALAD("Bramborový salát s vejcem", "Vychladlé brambory, vejce a okurku nakrájej na kostičky, spoj jogurtem. Uchovej v chladu.",
-        mapOf(PantryItem.POTATO to 270, PantryItem.EGG to 100, PantryItem.CUCUMBER to 90, PantryItem.YOGURT to 75))
+        mapOf(PantryItem.POTATO to 270, PantryItem.EGG to 100, PantryItem.CUCUMBER to 90, PantryItem.YOGURT to 75)),
+    LENTIL_SOUP("Hustá čočková polévka s bramborem",
+        "Vařenou čočku s nakrájenými bramborami zalij vodou, přidej rajčata, krátce povař a část rozmačkej. Podávej s žitným chlebem.",
+        mapOf(PantryItem.LENTILS to 180, PantryItem.POTATO to 140, PantryItem.TOMATO to 80, PantryItem.RYE to 50)),
+    APPLE_RICE("Jablečná rýže s jogurtem",
+        "Do teplé vařené rýže vmíchej nastrouhané jablko, prohřej a podávej s jogurtem.",
+        mapOf(PantryItem.RICE to 175, PantryItem.APPLE to 120, PantryItem.YOGURT to 100)),
+    LENTIL_SPREAD("Žitný chléb s čočkovou pomazánkou",
+        "Vařenou čočku rozmačkej s jogurtem a nasekaným rajčetem. Na směnu vezmi pomazánku v chladu a chléb zvlášť.",
+        mapOf(PantryItem.LENTILS to 85, PantryItem.YOGURT to 35, PantryItem.TOMATO to 50, PantryItem.RYE to 55))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -88,6 +97,6 @@ internal fun shoppingList(plan: List<DinnerBatch>, stock: Map<PantryItem,Int>) =
 
 internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
     Dinner.BOWL, Dinner.SALAD, Dinner.POTATOES, Dinner.SHIFT_BOX, Dinner.OAT_PATTIES,
-    Dinner.TOMATO_POTATO_BOWL, Dinner.LENTIL_EGG, Dinner.EGG_SALAD
+    Dinner.TOMATO_POTATO_BOWL, Dinner.LENTIL_EGG, Dinner.EGG_SALAD, Dinner.LENTIL_SOUP
 ).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }

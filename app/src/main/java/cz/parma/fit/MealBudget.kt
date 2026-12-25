@@ -42,7 +42,11 @@ internal fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
     return best
 }
 
-internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?): Map<MealSlot,DinnerBatch>? {
+internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?) =
+    proposeDay(day, goal, days.takeWhile { it < day }.flatMap { pending(it).values }, false)
+
+private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<DinnerBatch>,
+    vary: Boolean): Map<MealSlot,DinnerBatch>? {
     val target = goal?.kcal ?: return null
     val eaten = intake(day) ?: return null
     var remaining = target - eaten.kcal
@@ -55,7 +59,7 @@ internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?): Map<MealSlot,Di
             available[item] = (available.getValue(item) - g * batch.portions).coerceAtLeast(0)
         }
     }
-    days.takeWhile { it < day }.forEach { date -> pending(date).values.forEach(::reserve) }
+    earlier.forEach(::reserve)
     for ((slot, original) in slots) {
         val limit = if (MealSlot.SNACK in slots) {
             fun weight(key: MealSlot) = when (key) {
@@ -68,6 +72,8 @@ internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?): Map<MealSlot,Di
         } else remaining / (slots.size - result.size)
         val choice = options(slot,day).mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
             .minWithOrNull(compareBy<DinnerBatch>(
+                { vary && shoppingList(listOf(it), available).isNotEmpty() },
+                { candidate -> if (vary) earlier.count { it.dish == candidate.dish } else 0 },
                 { shoppingList(listOf(it), available).values.sum() },
                 { candidate -> result.values.count { it.dish == candidate.dish } },
                 { limit - it.kcal }
@@ -77,4 +83,20 @@ internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?): Map<MealSlot,Di
         reserve(choice)
     }
     return result
+}
+
+// Build a separate proposal. A cancelled preview never touches the draft or inventory.
+internal data class PeriodMeals(val changes: Map<LocalDate,Map<MealSlot,DinnerBatch>>,
+    val missing: Map<PantryItem,Int>)
+
+internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodMeals {
+    val earlier = mutableListOf<DinnerBatch>()
+    val changes = linkedMapOf<LocalDate,Map<MealSlot,DinnerBatch>>()
+    for (date in days) {
+        val proposal = proposeDay(date, goalFor(date), earlier, true)
+        if (proposal != null) changes[date] = proposal
+        // Days without a usable budget keep their current meals and grocery reservation.
+        earlier.addAll((proposal ?: pending(date)).values)
+    }
+    return PeriodMeals(changes,shoppingList(earlier,stock))
 }

@@ -59,8 +59,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             (shift in setOf("N","N2") && slot == MealSlot.DINNER)
         val choices = when {
             packed -> listOf(Dinner.SHIFT_BOX, Dinner.EGG_SALAD, Dinner.SALAD)
-            slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD)
-            slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD)
+            slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD, Dinner.APPLE_RICE)
+            slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD, Dinner.LENTIL_SPREAD)
             else -> return suggestDinners(stock)
         }
         return choices.map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
