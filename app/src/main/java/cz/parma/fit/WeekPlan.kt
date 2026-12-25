@@ -43,7 +43,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             val raw = settings[slot.key(date)]
             if (raw != null) requireNotNull(DinnerBatch.decode(raw as String))
             else {
-                val choices = options(slot,date)
+                val choices = options(slot,date).filterNot { it.dish in setOf(
+                    Dinner.LENTIL_SOUP, Dinner.LENTIL_SPREAD, Dinner.APPLE_RICE) } // Preserve original draft rotation.
                 val shift = if (slot == MealSlot.DINNER) 1 else 0
                 choices[(offset + shift) % choices.size]
             }
