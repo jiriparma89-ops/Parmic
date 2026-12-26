@@ -63,7 +63,7 @@ internal class ShiftMeals(
         setTextColor(Color.WHITE)
         backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(18,115,158))
         visibility = View.GONE
-        parent.addView(this)
+        this@ShiftMeals.parent.addView(this)
     }
     private val night = button()
     private val repeat = button()
