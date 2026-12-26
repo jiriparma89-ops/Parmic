@@ -38,6 +38,14 @@ class GarminBaselineTest {
         assertEquals(CoachMode.WALK,result(rides.map { it.copy(type=Session.EXERCISE_TYPE_WALKING) }).plan.mode)
     }
 
+    @Test fun todayImportPreservesTheHistoricalProposalAndCreditsOnlyOnce() {
+        val today = ride(0,24).copy(type=Session.EXERCISE_TYPE_BIKING_STATIONARY)
+        val actual = result(rides + today)
+        assertEquals(24L, actual.credit)
+        assertEquals(actual,result(rides + today + today))
+        assertTrue(actual.plan.steps.isEmpty())
+    }
+
     @Test fun missingOrAmbiguousObservationsNeverBoostThePlan() {
         val original = result(emptyList()).plan.mix
         assertEquals(original,result(listOf(ride(5),ride(5))).plan.mix)

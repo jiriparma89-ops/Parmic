@@ -11,7 +11,7 @@ internal data class GarminBaseline(val mode: CoachMode, val observed: Long, val 
 // excludes mixed days, ambiguous overlapping sources and sleep preceding the activity.
 internal fun garminBaseline(day: LocalDate, zone: ZoneId, activity: CoachActivity, shift: String,
     recovery: CoachRecovery, read: (String) -> String?): GarminBaseline? {
-    if (!activity.activityKnown || activity.hasActivity || activity.records.isNotEmpty() ||
+    if (!activity.activityKnown ||
         activity.excessiveLoad || shift !in setOf("V","D","SD")) return null
     val records = activity.completedRecords.filter { it.completed && it.overnightStart == null &&
         it.session.source == GARMIN_ORIGIN && it.session.start < it.session.end }
