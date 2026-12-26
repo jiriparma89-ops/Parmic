@@ -20,7 +20,7 @@ for code in 24 25; do
  if [ "$code" = 25 ]; then adb install -r dist/Parmic-Preview.apk; fi
  adb shell dumpsys package "$pkg" > package$code
  grep "versionCode=$code " package$code
- grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|ACTIVE_CALORIES_BURNED): granted=' package$code | sort > permissions$code || true
+ grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|ACTIVE_CALORIES_BURNED): granted=' package$code | sed 's@, flags=.*@@' | sort > permissions$code || true
  cat permissions$code
  test "$(grep -c 'granted=true' permissions$code)" = 5
  adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
@@ -104,7 +104,7 @@ width=$(adb shell wm size | head -1 | sed 's/.*: //;s/x.*//')
 adb shell input tap "$x" "$((y+43*width/350))"
 sleep 1
 adb exec-out screencap -p >prompt.png
-adb shell input keyevent KEYCODE_TAB KEYCODE_TAB KEYCODE_ENTER
+adb shell input keyevent KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER
 sleep 2
 adb exec-out screencap -p >unavailable.png
 dump_timer | grep 'wake=true'
