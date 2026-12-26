@@ -63,5 +63,8 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
         total >= 22 -> 6
         else -> 4
     }
-    return Mix(total-strength,strength,variant)
+    // A longer first cardio session from Garmin does not qualify as strength practice.
+    val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12
+    val work = minOf(strength,strengthLimit)
+    return Mix(total-work,work,variant)
 }
