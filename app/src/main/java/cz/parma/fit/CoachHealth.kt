@@ -17,7 +17,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 // A failed source must not erase a warning from another source, e.g. a short night.
-private suspend fun <T> coachSource(read: suspend () -> T): T? = try {
+internal suspend fun <T> coachSource(read: suspend () -> T): T? = try {
     kotlinx.coroutines.withTimeoutOrNull(2500L) { read() }.also { currentCoroutineContext().ensureActive() }
 } catch (e: CancellationException) {
     throw e
@@ -70,6 +70,7 @@ private fun List<WorkoutSession>.yesterdayWalks(day: LocalDate, zone: ZoneId): L
 // Today's training is independent of the selected dashboard period and step permissions.
 internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
     settings: Map<String,*> = emptyMap<String,String>(), fullHistory: Boolean = false,
+    prior: PersonalHistory = PersonalHistory(), personal: (PersonalHistory) -> Unit = {},
     movement: (Movement) -> Unit = {},
     diagnostics: (Set<String>,Boolean,Instant?) -> Unit = { _,_,_ -> }): CoachActivity? {
     val zone = ZoneId.systemDefault()
@@ -77,10 +78,12 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
     val midnight = day.atStartOfDay(zone).toInstant()
     if (now.atZone(zone).toLocalDate() != day || now <= midnight) return null
     val granted = coachSource { client.permissionController.getGrantedPermissions() } ?: return null
+    val cached = prior.takeIf { !fullHistory && it.day == day && it.zone == zone }
     // Include a leading day for sessions that cross into the first day.
     suspend fun <T> readWindow(load: suspend (TimeRangeFilter) -> T): T? {
         fun range(days: Long) = TimeRangeFilter.between(day.minusDays(days).atStartOfDay(zone).toInstant(), now)
         // If a longer query fails, retain the previous Preview's daily read.
+        if (cached == null) coachSource { load(range(91)) }?.let { return it }
         return coachSource { load(range(29)) } ?: coachSource { load(range(8)) } ?: coachSource { load(range(1)) }
     }
     val nights = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) readWindow { range ->
@@ -106,6 +109,13 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
         }
     } else null
     diagnostics(granted,sessions != null,modified.takeIf { sessions != null })
+    val aggregates = readPersonalMetrics(client,day,zone,granted,cached)
+    val profile = personalHistory(now,zone,sessions,nights,aggregates)
+    val boundary = day.minusDays(28)
+    personal(profile.copy(
+        minutes = if (sessions == null) emptyMap() else cached?.minutes.orEmpty().filterKeys { it < boundary } + profile.minutes,
+        sleep = if (nights == null) emptyMap() else cached?.sleep.orEmpty().filterKeys { it < boundary } + profile.sleep
+    ))
     // One paged request for the entire exercise window, never one query per activity.
     val today = sessions.orEmpty().todaySessions(midnight, now)
     // Today's records always take priority. Only query yesterday if there is
@@ -144,7 +154,8 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
             }
         }
     }
-    return coachWeekSnapshot(now, zone, nights, sessions, samples + extra)
+    val first = day.minusDays(29).atStartOfDay(zone).toInstant()
+    return coachWeekSnapshot(now, zone, nights?.filter { it.end > first }, sessions?.filter { it.end > first }, samples + extra)
 }
 
 internal fun coachWeekSnapshot(

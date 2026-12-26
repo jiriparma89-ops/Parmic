@@ -18,12 +18,12 @@ private fun Double.kgText() = toString().removeSuffix(".0").replace('.', ',')
 
 internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
     val today = LocalDate.now()
-    val settings = getSharedPreferences("parmic_manual_weight_kg", Context.MODE_PRIVATE)
+    val settings = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE)
     val measurements = weightHistory(settings.all, today)
     val entries = measurements.entries.toList()
     val trend = weightTrend(measurements, today)?.summary()
         ?: "Pro trend je potřeba vážení alespoň ve 3 různých dnech za posledních 7 dní i za předchozích 7 dní."
-    val targets = getSharedPreferences("parmic_weight_target", Context.MODE_PRIVATE)
+    val targets = diaryPrefs("parmic_weight_target", Context.MODE_PRIVATE)
     val target = targets.getString("kg", null)?.let(::parseWeightKg)
     lateinit var historyDialog: AlertDialog
     fun editTarget() {

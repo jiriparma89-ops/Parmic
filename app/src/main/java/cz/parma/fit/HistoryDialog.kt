@@ -20,7 +20,7 @@ private suspend fun Context.currentCounts(): HistoryCheck {
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) { null }
-    fun read(name: String) = runCatching { getSharedPreferences(name, Context.MODE_PRIVATE).all }.getOrNull()
+    fun read(name: String) = runCatching { diaryPrefs(name, Context.MODE_PRIVATE).all }.getOrNull()
     return historyCheck(packageManager.getPackageInfo(packageName,0).longVersionCode,
         read("parma_fit"), read("parmic_manual_weight_kg"), granted)
 }

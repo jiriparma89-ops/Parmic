@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
         if(uri!=null) importShiftFile(uri)
     }
 
+    private var personal = PersonalHistory()
+    private lateinit var shiftMeals: ShiftMeals
+    private val backup = LocalBackup(this)
     private val voiceMeal = VoiceMeal(this, {
         food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
             photoUri.isEmpty() && portionWeight.text.isBlank()
@@ -195,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle("Můj den")
                     .setMessage(agendaText).setPositiveButton("Zavřít",null)
+                    .setNegativeButton("Zálohy") { _,_ -> backup.show() }
                     .setNeutralButton("Mám čas do…") { _,_ -> timeChoice() }.show()
             }
         }
@@ -214,7 +218,7 @@ class MainActivity : ComponentActivity() {
         button("Garmin • porovnání a regenerace") {
             val today = LocalDate.now()
             val activity = coachActivity?.takeIf { it.first == today }?.second
-            val logs = getSharedPreferences("guided_session_v1",MODE_PRIVATE).all
+            val logs = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
             val comparison = postTraining(activity,logs,today,ZoneId.systemDefault()).summary
             val map = recoveryMap(today,activity?.history,shiftPreferences().all,logs)
             android.app.AlertDialog.Builder(this).setTitle("Plán a skutečnost • 28 dní")
@@ -224,7 +228,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         button("Jídelníček a nákup") { openMeals() }
-        button("Týdenní souhrn • 7 a 28 dní") { showProgressReport() }
+        button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -305,8 +309,9 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(16),dp(12),dp(16),dp(12))
         }
         button("Upravit dnešní cíl") {
-            editDailyGoal(getSharedPreferences("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
+            editDailyGoal(diaryPrefs("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
         }
+        button("Zálohy a obnova") { backup.show() }
         button("Kontrola historie před a po aktualizaci") { historyDialog() }
         button("Hmotnost a trend") {
             showWeightHistory { day ->
@@ -365,6 +370,17 @@ class MainActivity : ComponentActivity() {
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
         button("Nadiktovat jídlo") { voiceMeal.start() }
+        shiftMeals = ShiftMeals(this, screen) { slot, portion ->
+            if (food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
+                photoUri.isEmpty() && portionWeight.text.isBlank()) {
+                meal.setSelection(slot.diaryIndex)
+                food.setText(portion.name)
+                calories.setText(portion.kcal)
+                protein.setText(portion.protein.orEmpty())
+                overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
+                toast("Zkontroluj porci a potvrď uložení jídla.")
+            } else toast("Nejdřív dokonči rozepsané jídlo.")
+        }
         button("Najít potravinu podle EAN") {
             fun draft() = FoodDraft(food.text.toString(), calories.text.toString(), protein.text.toString(),
                 photoUri, portionWeight.text.toString())
@@ -557,7 +573,7 @@ class MainActivity : ComponentActivity() {
         if(::workoutHistory.isInitialized) renderWorkouts(emptyList(),null)
         readHealth()
     }
-    private fun shiftPreferences()=getSharedPreferences("parma_fit",MODE_PRIVATE)
+    private fun shiftPreferences()=diaryPrefs("parma_fit",MODE_PRIVATE)
 
     private fun readShifts() = runCatching { checkedShifts(shiftPreferences().all["shifts"]) }.getOrNull()
     private fun getStoredShifts() = readShifts() ?: JSONObject()
@@ -640,10 +656,11 @@ class MainActivity : ComponentActivity() {
         antState = AntHeart.check(this)
         coachRead = lifecycleScope.launch {
             var load = Movement()
+            var history = PersonalHistory()
             var check = "Health Connect • oprávnění nelze ověřit"
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day,
-                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, movement = { load = it }) { granted, read, stamp ->
+                    diaryPrefs("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, prior = personal, personal = { history = it }, movement = { load = it }) { granted, read, stamp ->
                     val missing = (permissions - granted).map {
                         when (it.substringAfterLast('.')) {
                             "READ_SLEEP" -> "spánek"
@@ -667,6 +684,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             movementToday = day to load
+            personal = history
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
@@ -691,7 +709,7 @@ class MainActivity : ComponentActivity() {
             WorkoutPlan(today, it.optString("kind"), it.optInt("minutes")) to range
         }
         val activity = coachActivity?.takeIf { it.first == today }?.second
-        val performance = postTraining(activity, getSharedPreferences("guided_session_v1",MODE_PRIVATE).all,
+        val performance = postTraining(activity, diaryPrefs("guided_session_v1",MODE_PRIVATE).all,
             today, ZoneId.systemDefault())
         val now = LocalTime.now()
         val original = coachForToday(today, now, ZoneId.systemDefault(),
@@ -710,12 +728,13 @@ class MainActivity : ComponentActivity() {
         val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
-        val result = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
+        val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
+        val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
         todayCard.show(today, result, skipped, dashboardLoading)
-        val guided = getSharedPreferences("guided_session_v1",MODE_PRIVATE).all
+        val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
-            prefs.all,guided,busy,movement.steps,available,getSharedPreferences("dinnerPlanV1",MODE_PRIVATE).all)
+            prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         dayAdvice.visibility = if (running) View.GONE else View.VISIBLE
         heavy.visibility = dayAdvice.visibility
         dayAdvice.text = agenda.headline + "\nMůj den • plán a čas ›"
@@ -724,6 +743,7 @@ class MainActivity : ComponentActivity() {
         heavy.setTextColor(Color.WHITE)
         heavy.backgroundTintList = android.content.res.ColorStateList.valueOf(
             if (busy) Color.rgb(130,74,32) else Color.rgb(37,66,85))
+        if (::shiftMeals.isInitialized) shiftMeals.refresh()
         feedback.text = performance.latest
         feedback.visibility = if (performance.latest == null) View.GONE else View.VISIBLE
         updateDashboardSummary()
@@ -1081,7 +1101,7 @@ class MainActivity : ComponentActivity() {
         if(!validWorkoutHr(low,high)) {
             toast("Zadej platné tepové rozmezí nebo obě pole nech prázdná.");return
         }
-        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) {
             toast("Uložené tréninky nelze přečíst. Nový plán jsem neuložil.")
             return
@@ -1098,7 +1118,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderWorkouts(exercises:List<ExerciseSessionRecord>, heartRates:List<HeartRateRecord>?) {
-        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) { JSONArray() }
         val plans=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter {
             val d=try { LocalDate.parse(it.optString("day")) } catch (_:Exception) { null }
@@ -1161,13 +1181,14 @@ class MainActivity : ComponentActivity() {
                 return
             }
         } else if (confirmed != null) return
-        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             toast("Deník nelze načíst. Původní data zůstala zachována.")
             return
         }
         val now=java.time.LocalDateTime.now()
         arr.put(JSONObject().apply {
+            put("recordedAt",now.toString())
             put("day",now.toLocalDate().toString());put("time",now.toLocalTime().toString().take(5))
             put("meal",meal.selectedItem.toString());put("name",name)
             put("kcal",kcal)
@@ -1187,7 +1208,7 @@ class MainActivity : ComponentActivity() {
     private var nextFood = "Jídlo • načítám…"
 
     private fun renderHistory() {
-        val prefs=getSharedPreferences("parma_fit",MODE_PRIVATE)
+        val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             nextFood = "Jídlo • deník nelze načíst"
             history.text="Deník nelze načíst."
@@ -1225,7 +1246,7 @@ class MainActivity : ComponentActivity() {
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
-            getSharedPreferences("dinnerPlanV1",MODE_PRIVATE).all)
+            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()

@@ -21,7 +21,7 @@ internal class TodayCard(
     edit: () -> Unit,
     skip: () -> Unit
 ) : LinearLayout(context) {
-    private val storage = context.getSharedPreferences("guided_session_v1", Context.MODE_PRIVATE)
+    private val storage = context.diaryPrefs("guided_session_v1", Context.MODE_PRIVATE)
     private val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private var active = storage.getString("running", null)?.let { GuidedSession.decode(it, boot) }
     private var shown: GuidedPlan? = null

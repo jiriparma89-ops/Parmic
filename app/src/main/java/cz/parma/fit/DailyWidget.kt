@@ -68,7 +68,7 @@ class DailyWidget : AppWidgetProvider() {
                 val now = Instant.now()
                 val zone = ZoneId.systemDefault()
                 val code = runCatching {
-                    val raw = context.getSharedPreferences("parma_fit", Context.MODE_PRIVATE)
+                    val raw = context.diaryPrefs("parma_fit", Context.MODE_PRIVATE)
                         .getString("shifts", "{}") ?: "{}"
                     JSONObject(raw).optString(now.atZone(zone).toLocalDate().toString())
                 }.getOrNull()

@@ -39,9 +39,10 @@ private fun lookupProduct(code: String): FoodProduct? {
     }
 }
 
-internal fun ComponentActivity.showFoodLookup(prefill: (FoodPortion) -> Unit) {
+internal fun ComponentActivity.showFoodLookup(initial: String = "", prefill: (FoodPortion) -> Unit) {
     val input = EditText(this).apply {
         hint = "EAN (8 nebo 13 číslic)"
+        if (validEan(initial)) setText(initial)
         inputType = InputType.TYPE_CLASS_NUMBER
     }
     val dialog = AlertDialog.Builder(this)

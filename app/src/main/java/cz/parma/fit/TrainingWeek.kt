@@ -69,8 +69,8 @@ internal fun trainingWeek(
 
 internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
     val today = LocalDate.now()
-    val settings = getSharedPreferences("parma_fit", Context.MODE_PRIVATE).all
-    val finished = getSharedPreferences("guided_session_v1", Context.MODE_PRIVATE)
+    val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
+    val finished = diaryPrefs("guided_session_v1", Context.MODE_PRIVATE)
         .getString("done", null) == today.toString()
     val rows = trainingWeek(today,todayPlan,settings,finished)
     val fmt = DateTimeFormatter.ofPattern("EEEE d. M.",Locale.forLanguageTag("cs-CZ"))

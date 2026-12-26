@@ -19,7 +19,7 @@ class TrainingService : Service() {
         private const val INTERRUPTED = "Android nepovolil pokyny na pozadí. Časovač běží v aplikaci."
 
         private fun session(context: Context): GuidedSession? {
-            val raw = context.getSharedPreferences("guided_session_v1", MODE_PRIVATE)
+            val raw = context.diaryPrefs("guided_session_v1", MODE_PRIVATE)
                 .getString("running", null) ?: return null
             val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
             return GuidedSession.decode(raw, boot)
@@ -34,14 +34,14 @@ class TrainingService : Service() {
             runCatching {
                 if (running) context.startForegroundService(intent) else context.stopService(intent)
             }.onFailure {
-                context.getSharedPreferences("guided_session_v1",MODE_PRIVATE)
+                context.diaryPrefs("guided_session_v1",MODE_PRIVATE)
                     .edit().putString("voiceStatus",INTERRUPTED).apply()
             }
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("guided_session_v1", MODE_PRIVATE) }
+    private val prefs by lazy { diaryPrefs("guided_session_v1", MODE_PRIVATE) }
     private var lock: PowerManager.WakeLock? = null
     private var tts: TextToSpeech? = null
     private var ready = false

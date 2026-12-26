@@ -18,6 +18,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
     val moment = day.atTime(now)
     val night = shift in setOf("N","N2")
     val afterNight = previous in setOf("N","N2")
+    val atWork = afterNight && now.hour < 6
     val garden = day.monthValue in 4..10
     val bedtime = (prefs["coachBedtime"] as? String)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
         ?.takeIf { it >= moment && it <= moment.plusDays(1) }
@@ -35,6 +36,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
     val training = when {
         running -> "Rozjetý trénink zůstává beze změny."
         done -> "Trénink v Parmicu je hotový. Další nepřidávám."
+        atWork -> "Noční běží do 06:00. Po návratu domů dej přednost spánku."
         afterNight -> "Po noční dej přednost spánku."
         night -> "Před noční šetři síly, dnes bez dalšího tréninku."
         lost -> "Před dalším cvičením ověř dříve načtenou aktivitu."
@@ -71,6 +73,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         appendLine("POHYB A ODPOČINEK")
         appendLine(training)
         if (!running && !done && !lost && !afterNight && !night) {
+            trainingWindow(day,now,shift,result.plan,available)?.let { appendLine(it) }
             available?.let { appendLine("Čas na cvičení • $it min") }
             result.explanation?.let { appendLine(it) }
         }
@@ -88,7 +91,10 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         }
         appendLine()
         appendLine("JÍDLA • orientační časy, nic nedoháněj")
+        if (atWork && MealSlot.SNACK !in logged)
+            appendLine("Noční stále běží do 06:00. Návrh svačiny najdeš u přidání jídla. Záznam patří ke skutečnému datu.")
         val times = when {
+            atWork -> listOf("Po probuzení","Do 06:00 v práci","Podle probuzení",if (night) "17:00" else "18:30")
             afterNight && night -> listOf("Po probuzení","22:00 do práce","Odpoledne","17:00")
             afterNight -> listOf("Po probuzení","Odpoledne","Podle probuzení","18:30")
             night -> listOf("08:00","22:00 do práce","12:30","17:00")
