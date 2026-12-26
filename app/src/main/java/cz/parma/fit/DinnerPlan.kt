@@ -60,7 +60,20 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
         mapOf(PantryItem.RICE to 175, PantryItem.APPLE to 120, PantryItem.YOGURT to 100)),
     LENTIL_SPREAD("Žitný chléb s čočkovou pomazánkou",
         "Vařenou čočku rozmačkej s jogurtem a nasekaným rajčetem. Na směnu vezmi pomazánku v chladu a chléb zvlášť.",
-        mapOf(PantryItem.LENTILS to 85, PantryItem.YOGURT to 35, PantryItem.TOMATO to 50, PantryItem.RYE to 55))
+        mapOf(PantryItem.LENTILS to 85, PantryItem.YOGURT to 35, PantryItem.TOMATO to 50, PantryItem.RYE to 55)),
+    BANANA_CUP("Banánový kelímek s vločkami",
+        "Banán rozmačkej, vmíchej do jogurtu s vločkami. Nech deset minut změknout v lednici. Na směnu vezmi v chladu.",
+        mapOf(PantryItem.YOGURT to 200, PantryItem.BANANA to 85, PantryItem.OATS to 22)),
+    EGG_ROLL("Žitný sendvič s vejcem a rajčetem",
+        "Vejce a rajčata nakrájej na plátky. Vlož mezi krajíce chleba, zabal a uchovej v chladu.",
+        mapOf(PantryItem.EGG to 65, PantryItem.RYE to 60, PantryItem.TOMATO to 60)),
+    LENTIL_BOX("Čočková krabička s vejcem a okurkou",
+        "Vychladlou čočku smíchej s jogurtem a nakrájenou okurkou. Přidej vejce a chléb zabal zvlášť. Uchovej v chladu.",
+        mapOf(PantryItem.LENTILS to 150, PantryItem.EGG to 80, PantryItem.CUCUMBER to 90,
+            PantryItem.YOGURT to 60, PantryItem.RYE to 55)),
+    TRAINING_RICE("Rýže s čočkou a vejcem po tréninku",
+        "Čočku prohřej s krájenými rajčaty a trochou vody. Přidej čerstvě uvařenou rýži a nakrájené vejce.",
+        mapOf(PantryItem.RICE to 145, PantryItem.LENTILS to 150, PantryItem.EGG to 80, PantryItem.TOMATO to 100))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {

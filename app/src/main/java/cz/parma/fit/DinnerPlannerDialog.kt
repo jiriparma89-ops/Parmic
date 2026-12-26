@@ -21,7 +21,7 @@ internal fun pantryBalance(needed: Int, input: String): String {
     }
 }
 
-internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealSlot, DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
@@ -30,7 +30,9 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
     val shifts = (0L..6L).map { today.plusDays(it) }.associateWith {
         rawShifts?.optString(it.toString()).orEmpty()
     }
-    val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true) }.getOrNull() ?: run {
+    val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
+        getSharedPreferences("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
+    val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
@@ -119,6 +121,8 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
     val checks = ShoppingChecks()
     fun render() {
         body.removeAllViews()
+        if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
+            body.note(workout.note).textSize = 17f
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {
             AlertDialog.Builder(this).setTitle("Kolik dní od dneška?")
@@ -135,7 +139,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
                 val title = "${date.format(fmt)} • ${plan.schedule(date)}"
                 if (meals == null) "$title\nBeze změny • chybí cíl nebo příjem, případně není co doplnit do rozpočtu."
                 else title + "\n" + meals.entries.joinToString("\n") { (slot, batch) ->
-                    "${slot.label} • ${batch.dish.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
+                    "${slot.label}${if (plan.afterWorkout(date)?.slot == slot) " po tréninku" else ""} • ${batch.dish.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
                 }
             }
             val review = AlertDialog.Builder(this).setTitle("Návrh jídel na celé období")
@@ -190,7 +194,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, prefill: (MealS
                     Toast.makeText(this, "Do zůstatku se návrh nevejde. Uprav porce ručně.", Toast.LENGTH_LONG).show()
                 } else {
                     val details = proposal.entries.joinToString("\n") { (slot, batch) ->
-                        "${slot.label} • ${batch.dish.label} • ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal"
+                        "${slot.label}${if (plan.afterWorkout(day)?.slot == slot) " po tréninku" else ""} • ${batch.dish.label} • ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal"
                     }
                     val rest = remaining - proposal.values.sumOf { it.kcal }
                     AlertDialog.Builder(this).setTitle("Návrh na ${day.format(fmt)}")
