@@ -8,7 +8,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal const val GARMIN_ORIGIN = "com.garmin.android.apps.connectmobile"
-internal data class Performance(val summary: String, val reduce: Boolean)
+internal data class Performance(val summary: String, val reduce: Boolean, val latest: String? = null)
 internal data class TrainingWindow(val session: GuidedSession, val start: Instant, val end: Instant) {
     val plan get() = session.plan
     val cardio get() = plan.mix?.cardio?.times(60) ?: plan.totalSeconds
@@ -69,6 +69,7 @@ internal fun postTraining(activity: CoachActivity?, settings: Map<String,*>, day
     val matches = matchedWorkouts(timers,records.keys.toList())
     val clock = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(zone)
     var reduce = false
+    var latest: String? = null
     val summary = timers.joinToString("\n\n") { timer ->
         val plan = timer.plan
         val work = plan.steps.withIndex().filter { it.value.moveId != null }
@@ -101,12 +102,24 @@ internal fun postTraining(activity: CoachActivity?, settings: Map<String,*>, day
             val high = target?.let { range -> pulse.filter { it.bpm > range.last } }.orEmpty()
             val above = high.size >= 2 && Duration.between(high.first().time,high.last().time).seconds >= 60
             val longer = Duration.between(row.start,row.end).seconds * 5 > plan.totalSeconds * 6L
+            val recent = timer.start.atZone(zone).toLocalDate() >= day.minusDays(1)
             if (above || longer) {
                 appendLine(if (above) "Opakovaný tep nad osobní mezí." else "Záznam přesahuje plán o více než pětinu.")
-                if (timer.start.atZone(zone).toLocalDate() >= day.minusDays(1)) reduce = true
+                if (recent) reduce = true
+            }
+            val impact = when {
+                !recent -> "Starší záznam zůstává v historii zátěže."
+                above -> "Kvůli vyššímu tepu dnes nebo den po tréninku jen lehce či odpočinek."
+                longer -> "Kvůli delšímu výkonu dnes nebo den po tréninku jen lehce či odpočinek."
+                else -> "Délku započtu do zátěže. Další plán závisí i na spánku a únavě."
+            }
+            appendLine(impact)
+            if (latest == null && recent) {
+                val rate = pulse.maxOfOrNull { it.bpm }?.let { "maximum $it tep/min" } ?: "tep chybí"
+                latest = "Garmin ${clock.format(row.start)} • ${row.minutes} min, $rate. $impact"
             }
             append("Hodinky nepotvrzují provedení cviků. Minuty a kalorie znovu nepřičítám.")
         }
     }
-    return Performance(summary,reduce)
+    return Performance(summary,reduce,latest)
 }

@@ -12,7 +12,8 @@ internal enum class MealSlot(val label: String, val diaryIndex: Int) {
 internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val todayIntake: MealIntake? = MealIntake(0, emptySet()),
     private val shifts: Map<LocalDate,String> = emptyMap(),
-    private val withSnack: Boolean = false) {
+    private val withSnack: Boolean = false, private val workout: WorkoutMeal? = null) {
+    fun afterWorkout(day: LocalDate) = workout?.takeIf { day == start }
     fun schedule(day: LocalDate) = when (shifts[day]) {
         "R", "R2" -> "Ranní • svačina a oběd do práce"
         "SD" -> "Krátká do 14 h • svačina s sebou"
@@ -44,7 +45,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             if (raw != null) requireNotNull(DinnerBatch.decode(raw as String))
             else {
                 val choices = options(slot,date).filterNot { it.dish in setOf(
-                    Dinner.LENTIL_SOUP, Dinner.LENTIL_SPREAD, Dinner.APPLE_RICE) } // Preserve original draft rotation.
+                    Dinner.LENTIL_SOUP, Dinner.LENTIL_SPREAD, Dinner.APPLE_RICE,
+                    Dinner.EGG_ROLL, Dinner.BANANA_CUP, Dinner.LENTIL_BOX, Dinner.TRAINING_RICE) } // Preserve original draft rotation.
                 val shift = if (slot == MealSlot.DINNER) 1 else 0
                 choices[(offset + shift) % choices.size]
             }
@@ -60,9 +62,9 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             (shift in setOf("N","N2") && slot == MealSlot.DINNER)
         val choices = when {
             packed -> listOf(Dinner.SHIFT_BOX, Dinner.EGG_SALAD, Dinner.SALAD)
-            slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD, Dinner.APPLE_RICE)
-            slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD, Dinner.LENTIL_SPREAD)
-            else -> return suggestDinners(stock)
+            slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD, Dinner.APPLE_RICE, Dinner.BANANA_CUP)
+            slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD, Dinner.LENTIL_SPREAD, Dinner.BANANA_CUP, Dinner.EGG_ROLL)
+            else -> suggestDinners(stock).map { it.dish } + listOf(Dinner.LENTIL_BOX, Dinner.TRAINING_RICE)
         }
         return choices.map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }

@@ -157,6 +157,8 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         screen.addView(todayCard)
+        feedback = label("").apply { visibility = View.GONE }
+        button("Garmin • kontrola připojení") { garminGuide() }
         button("Garmin • porovnání a regenerace") {
             val today = LocalDate.now()
             val activity = coachActivity?.takeIf { it.first == today }?.second
@@ -170,7 +172,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         button("Jídelníček a nákup") { openMeals() }
-        button("Výsledky za 7 a 28 dní") { showProgressReport() }
+        button("Týdenní souhrn • 7 a 28 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -365,7 +367,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openMeals() {
-        showDinnerPlanner(onSave = ::renderHistory) { slot, batch ->
+        showDinnerPlanner(onSave = ::renderHistory, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {
@@ -551,6 +553,22 @@ class MainActivity : ComponentActivity() {
         } catch (_:Exception) { toast("Podklad nelze otevřít. Nahraj ho prosím znovu.") }
     }
 
+    private lateinit var feedback: TextView
+    private var healthCheck = "Health Connect • zatím bez ověření"
+    private var antState = ""
+    private fun garminGuide() {
+        antState = AntHeart.check(this)
+        android.app.AlertDialog.Builder(this).setTitle("Garmin • kontrola připojení")
+            .setMessage("$antState\n\n$healthCheck\n\n" +
+                "1. Pro živý tep potřebuješ přijímač ANT+, ANT Radio Service a ANT+ Plugins Service. Bluetooth párování nestačí.\n\n" +
+                "2. Na Venu Sq zapni vysílání tepu. V Parmicu spusť trénink, klepni na Připojit ANT+ a vyber svůj snímač.\n\n" +
+                "3. Porovnej tep s hodinkami. Po výpadku zkusím třikrát stejný snímač. Po pauze ho připoj znovu.\n\n" +
+                "4. I bez ANT+ můžeš cvičit. Po dokončení synchronizuj hodinky v Garmin Connect a povol sdílení do Health Connect. Čas synchronizace samotných hodinek není dostupný.")
+            .setPositiveButton("Zavřít",null)
+            .setNegativeButton("Obnovit") { _,_ -> refreshToday() }
+            .setNeutralButton("Oprávnění") { _,_ -> grant() }.show()
+    }
+
     private lateinit var todayCard: TodayCard
     private var coachActivity: Pair<LocalDate, CoachActivity>? = null
     private var coachDay = LocalDate.now()
@@ -566,10 +584,26 @@ class MainActivity : ComponentActivity() {
             dashboardLoading = true
             renderCoach()
         }
+        antState = AntHeart.check(this)
         coachRead = lifecycleScope.launch {
+            var check = "Health Connect • oprávnění nelze ověřit"
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day,
-                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic)
+                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic) { granted, read, stamp ->
+                    val missing = (permissions - granted).map {
+                        when (it.substringAfterLast('.')) {
+                            "READ_SLEEP" -> "spánek"
+                            "READ_EXERCISE" -> "aktivity"
+                            "READ_HEART_RATE" -> "tep"
+                            "READ_STEPS" -> "kroky"
+                            else -> "aktivní kalorie"
+                        }
+                    }
+                    val format = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(ZoneId.systemDefault())
+                    check = "Health Connect • " + (if (missing.isEmpty()) "všech 5 oprávnění" else "chybí " + missing.joinToString()) +
+                        (if (read) "\nAktivity načteny " + format.format(Instant.now()) else "\nAktivity nedostupné") +
+                        "\nPoslední změna aktivity Garminu v načtených datech: " + (stamp?.let { format.format(it) } ?: "nezjištěna")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) { null }
@@ -578,6 +612,7 @@ class MainActivity : ComponentActivity() {
                 refreshToday()
                 return@launch
             }
+            healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
             renderCoach()
@@ -613,6 +648,8 @@ class MainActivity : ComponentActivity() {
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
         todayCard.show(today, result, skipped)
+        feedback.text = performance.latest
+        feedback.visibility = if (performance.latest == null) View.GONE else View.VISIBLE
         updateDashboardSummary()
     }
 

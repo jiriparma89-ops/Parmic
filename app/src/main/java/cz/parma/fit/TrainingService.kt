@@ -149,6 +149,7 @@ class TrainingService : Service() {
             return
         }
         val now = SystemClock.elapsedRealtime()
+        AntHeart.tick(this,now)
         val message = alerts.poll(now,AntHeart.pulse.sample(now),snapshot?.cardioTarget(now),cue.index == 1)
         if (message != null && prefs.getString("mutePulse",null) != "true") {
             if (voiceEnabled && ready) runCatching {
