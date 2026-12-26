@@ -9,13 +9,13 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToLong
 
 // Parse the diary once. A missing day is unknown rather than a day with no intake.
-private fun dailyIntakes(today: LocalDate, settings: Map<String, *>): Map<LocalDate, Int> = runCatching {
+internal fun dailyIntakes(today: LocalDate, settings: Map<String, *>, days: Long = 28): Map<LocalDate, Int> = runCatching {
     val meals = JSONArray(settings["foods"] as? String ?: "[]")
     val rows = mutableMapOf<LocalDate, MutableList<Double?>>()
     for (i in 0 until meals.length()) {
         val meal = meals.getJSONObject(i)
         val day = LocalDate.parse(meal.getString("day"))
-        if (day >= today.minusDays(28) && day < today)
+        if (day >= today.minusDays(days) && day < today)
             rows.getOrPut(day) { mutableListOf() }.add(mealNumber(meal.optString("kcal")))
     }
     rows.mapNotNull { (day, values) ->
