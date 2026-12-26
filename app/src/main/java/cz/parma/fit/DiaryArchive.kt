@@ -53,7 +53,7 @@ internal fun sealDiary(copy: DiaryCopy, password: CharArray): ByteArray {
     DataOutputStream(buffer).use { out ->
         fun text(s: String) {
             val b = s.encodeToByteArray(throwOnInvalidSequence=true)
-            require(b.size + buffer.size < MAX_ARCHIVE)
+            require(b.size + buffer.size() < MAX_ARCHIVE)
             out.writeInt(b.size)
             out.write(b)
         }

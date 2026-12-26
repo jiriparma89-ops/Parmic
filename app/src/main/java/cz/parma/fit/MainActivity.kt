@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
         if(uri!=null) importShiftFile(uri)
     }
 
+    private var personal = PersonalHistory()
+    private lateinit var shiftMeals: ShiftMeals
     private val backup = LocalBackup(this)
     private val voiceMeal = VoiceMeal(this, {
         food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
@@ -226,7 +228,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         button("Jídelníček a nákup") { openMeals() }
-        button("Týdenní souhrn • 7 a 28 dní") { showProgressReport() }
+        button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         val prev=Button(this).apply { text="‹"; setOnClickListener { shiftPeriod(-1) } }
@@ -368,6 +370,17 @@ class MainActivity : ComponentActivity() {
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
         button("Nadiktovat jídlo") { voiceMeal.start() }
+        shiftMeals = ShiftMeals(this, screen) { slot, portion ->
+            if (food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
+                photoUri.isEmpty() && portionWeight.text.isBlank()) {
+                meal.setSelection(slot.diaryIndex)
+                food.setText(portion.name)
+                calories.setText(portion.kcal)
+                protein.setText(portion.protein.orEmpty())
+                overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
+                toast("Zkontroluj porci a potvrď uložení jídla.")
+            } else toast("Nejdřív dokonči rozepsané jídlo.")
+        }
         button("Najít potravinu podle EAN") {
             fun draft() = FoodDraft(food.text.toString(), calories.text.toString(), protein.text.toString(),
                 photoUri, portionWeight.text.toString())
@@ -643,10 +656,11 @@ class MainActivity : ComponentActivity() {
         antState = AntHeart.check(this)
         coachRead = lifecycleScope.launch {
             var load = Movement()
+            var history = PersonalHistory()
             var check = "Health Connect • oprávnění nelze ověřit"
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day,
-                    diaryPrefs("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, movement = { load = it }) { granted, read, stamp ->
+                    diaryPrefs("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, prior = personal, personal = { history = it }, movement = { load = it }) { granted, read, stamp ->
                     val missing = (permissions - granted).map {
                         when (it.substringAfterLast('.')) {
                             "READ_SLEEP" -> "spánek"
@@ -670,6 +684,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             movementToday = day to load
+            personal = history
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
@@ -713,7 +728,8 @@ class MainActivity : ComponentActivity() {
         val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
-        val result = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
+        val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
+        val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
@@ -727,6 +743,7 @@ class MainActivity : ComponentActivity() {
         heavy.setTextColor(Color.WHITE)
         heavy.backgroundTintList = android.content.res.ColorStateList.valueOf(
             if (busy) Color.rgb(130,74,32) else Color.rgb(37,66,85))
+        if (::shiftMeals.isInitialized) shiftMeals.refresh()
         feedback.text = performance.latest
         feedback.visibility = if (performance.latest == null) View.GONE else View.VISIBLE
         updateDashboardSummary()
@@ -1171,6 +1188,7 @@ class MainActivity : ComponentActivity() {
         }
         val now=java.time.LocalDateTime.now()
         arr.put(JSONObject().apply {
+            put("recordedAt",now.toString())
             put("day",now.toLocalDate().toString());put("time",now.toLocalTime().toString().take(5))
             put("meal",meal.selectedItem.toString());put("name",name)
             put("kcal",kcal)
