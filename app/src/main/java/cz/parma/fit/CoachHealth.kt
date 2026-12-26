@@ -66,7 +66,8 @@ private fun List<WorkoutSession>.yesterdayWalks(day: LocalDate, zone: ZoneId): L
 }
 
 // Today's training is independent of the selected dashboard period and step permissions.
-internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate): CoachActivity? {
+internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
+    settings: Map<String,*> = emptyMap<String,String>(), fullHistory: Boolean = false): CoachActivity? {
     val zone = ZoneId.systemDefault()
     val now = Instant.now()
     val midnight = day.atStartOfDay(zone).toInstant()
@@ -99,8 +100,8 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
     // Today's records always take priority. Only query yesterday if there is
     // no workout today, so a failed historical read cannot erase today's HR.
     val window = today.ifEmpty { sessions.orEmpty().yesterdayWalks(day, zone) }
-    val samples = if (window.isNotEmpty() && HealthPermission.getReadPermission(HeartRateRecord::class) in granted) coachSource {
-        val interval = TimeRangeFilter.between(window.minOf { it.start }, minOf(window.maxOf { it.end }, now))
+    val canRead = HealthPermission.getReadPermission(HeartRateRecord::class) in granted
+    suspend fun readPulse(interval: TimeRangeFilter) =
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, interval, pageToken = token))
             currentCoroutineContext().ensureActive()
@@ -108,8 +109,22 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate)
                 record.samples.map { record.metadata.dataOrigin.packageName to WorkoutPulse(it.time, it.beatsPerMinute) }
             } to page.pageToken
         }
-    } else null
-    return coachWeekSnapshot(now, zone, nights, sessions, samples.orEmpty())
+    val samples = if (window.isNotEmpty() && canRead) coachSource {
+        readPulse(TimeRangeFilter.between(window.minOf { it.start }, minOf(window.maxOf { it.end }, now)))
+    }.orEmpty() else emptyList()
+    // Limit automatic background reads to recent matched intervals. Never scan
+    // weeks of unrelated continuous pulse or drop today's data if a query fails.
+    val extra = mutableListOf<Pair<String,WorkoutPulse>>()
+    if (canRead && sessions != null) {
+        val matched = matchedWorkouts(trainingWindows(settings,day,zone),sessions.filter { it.end <= now })
+        val older = matched.values.filterNot { it in window }
+        coachSource {
+            for (record in if (fullHistory) older else older.take(4)) {
+                extra.addAll(readPulse(TimeRangeFilter.between(record.start, record.end)))
+            }
+        }
+    }
+    return coachWeekSnapshot(now, zone, nights, sessions, samples + extra)
 }
 
 internal fun coachWeekSnapshot(
@@ -138,7 +153,12 @@ internal fun coachWeekSnapshot(
             walk.uniquePulse(emptyList(), bySource[walk.source].orEmpty())
         }
     }
-    return snapshot.copy(history = history, records = records, yesterdayWalks = walks,
+    val garmin = sessions.orEmpty().filter {
+        it.source == GARMIN_ORIGIN && it.start < it.end && it.end <= now
+    }.distinct().sortedByDescending { it.start }
+    val observed = samples.filter { it.first == GARMIN_ORIGIN }.map { it.second }
+    val completed = garmin.map { CoachRecord(it,it.uniquePulse(garmin,observed),true) }
+    return snapshot.copy(completedRecords = completed, history = history, records = records, yesterdayWalks = walks,
         responses = observedResponses(now,zone,sessions.orEmpty(),nights.orEmpty()),
         sleepSignals = sleepSignals(nights, now, zone),
         latestPulse = records.lastOrNull()?.pulse.orEmpty())
