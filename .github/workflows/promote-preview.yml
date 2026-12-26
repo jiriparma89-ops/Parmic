@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.7.8 (26)
+on:
+  push:
+    branches: [cloud/promote-preview-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 8b909c7f268cebe2c0725afdd8f9afc9caea3f78
+      RUN: '51902150232'
+      TAG: preview-v0.7.8
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.7.8-26-$SOURCE" -D dist
+          cd dist
+          echo '66b872fe7fd531f50a081e27b376bc4098abadf9bcfa2281fba924be55fe34fd  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='26' versionName='0.7.8-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.7.8" --notes "Testovací aktualizace 26 pro cz.parma.fit.preview. Volitelný příjem tepu přes ANT+ vyžaduje kompatibilní přijímač a služby ANT. Přenos z Venu Sq není fyzicky ověřen. Nově kontrola připojení a obnovení stejného snímače, barevné zóny, úvodní délka podle historie Garminu, vyhodnocení tréninku, jídlo po cvičení a souhrn dvou týdnů. Při bolesti zastavte. Aktualizujte přes stávající Preview bez odinstalace. Ověření na fyzickém telefonu zbývá."
