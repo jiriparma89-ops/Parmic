@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
         screen=design.pages[0]
         setContentView(design.root)
         design.slot.setOnClickListener{design.go(1)}
-        design.load.setOnClickListener{heavy.performClick()}
+        design.load.setOnClickListener{dayAdvice.performClick()}
 
         dashboardSummary = label("Dnes • načítám…").apply {
             background = panel()
@@ -225,15 +225,19 @@ class MainActivity : ComponentActivity() {
                 val key = "heavy."+LocalDate.now()
                 val prefs = shiftPreferences()
                 prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply()
+                DailyWidget.refresh(this@MainActivity)
                 renderCoach()
             }
         }
+        screen.removeView(dayAdvice)
+        screen.addView(design.details)
+        design.details.addView(dayAdvice)
+        design.details.addView(design.timeline)
         screen.addView(heavy)
-        screen.addView(design.timeline)
         design.trainer=todayCard
         todayCard.onStarted={ design.go(1) }
         screen.removeView(dashboardSummary)
-        screen.addView(dashboardSummary)
+        design.details.addView(dashboardSummary)
         screen=design.pages[1]
         feedback = label("").apply { visibility = View.GONE }
         button("Garmin • kontrola připojení") { garminGuide() }
@@ -316,16 +320,19 @@ class MainActivity : ComponentActivity() {
         summary.setLineSpacing(dp(5).toFloat(),1f)
         button("Obnovit údaje z Health Connect") { refreshToday(); readHealth() }
         button("Spravovat oprávnění") { grant() }
+        val loadConsent=DailyWidget.loadConsent(this, design.ink)
         widgetConsent = CheckBox(this).apply {
             text = "Zobrazovat kroky a směnu ve widgetu na ploše"
             setTextColor(design.ink)
             isChecked = DailyWidget.enabled(this@MainActivity)
             setOnClickListener {
                 DailyWidget.setEnabled(this@MainActivity, isChecked)
+                loadConsent.isChecked=false
                 if (isChecked) readHealth()
             }
             screen.addView(this)
         }
+        screen.addView(loadConsent)
         screen=design.pages[0]
         button("Dostupné aktualizace") { checkForUpdate(true) }
         header("Můj cíl dnes")
@@ -371,7 +378,7 @@ class MainActivity : ComponentActivity() {
         shiftHistory=label("")
         renderShifts()
         screen=design.pages[1]
-        button("Vybrat datum ve statistikách") { openDashboardDay(selectedDate) }
+
         header("Plán tréninku")
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
@@ -386,6 +393,9 @@ class MainActivity : ComponentActivity() {
         label("Tepová zóna je pouze orientační; pokud není individuálně nastavená, pole nech prázdná.")
         button("Uložit plán na vybraný den") { saveWorkout() }
         workoutHistory=label("")
+        screen.removeView(workoutHistory)
+        screen.addView(workoutHistory,1)
+        fold(workoutHistory)
         renderWorkouts(emptyList(),null)
         screen=design.pages[2]
         header("Přidat jídlo")
@@ -399,16 +409,18 @@ class MainActivity : ComponentActivity() {
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
         button("Nadiktovat jídlo") { voiceMeal.start() }
-        shiftMeals = ShiftMeals(this, screen) { slot, portion ->
+        shiftMeals = ShiftMeals(this, screen) { slot, portion, instant ->
             if (food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
                 photoUri.isEmpty() && portionWeight.text.isBlank()) {
                 meal.setSelection(slot.diaryIndex)
                 food.setText(portion.name)
                 calories.setText(portion.kcal)
                 protein.setText(portion.protein.orEmpty())
-                design.go(2)
-                overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
-                toast("Zkontroluj porci a potvrď uložení jídla.")
+                if(instant) saveFood() else {
+                    design.go(2)
+                    overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
+                    toast("Zkontroluj porci a potvrď uložení jídla.")
+                }
             } else toast("Nejdřív dokonči rozepsané jídlo.")
         }
         button("Najít potravinu podle EAN") {
@@ -456,11 +468,27 @@ class MainActivity : ComponentActivity() {
         }
         button("Uložit jídlo na dnešek") { saveFood() }
         button("Recepty a jídelníček na 1–7 dní") { openMeals() }
-        header("Jídla za vybrané období")
+
         history=label("")
+        screen.removeView(history)
+        screen.addView(history,1)
+        fold(history)
         renderHistory()
         readHealth()
+        savedInstanceState?.let { saved ->
+            draftFields().forEachIndexed { i,f -> saved.getString("draft$i")?.let { f.setText(it) } }
+            meal.setSelection(saved.getInt("draftSlot",0))
+            workoutKind.setSelection(saved.getInt("draftSport",0))
+            photoUri=saved.getString("draftPhoto").orEmpty()
+            if(photoUri.isNotEmpty()){
+                portionWeight.visibility=View.VISIBLE
+                photoLabel.text="Fotografie vybrána • potvrď hmotnost celé porce v gramech"
+            }
+        }
         design.go(savedInstanceState?.getInt("page") ?: if(todayCard.isRunning) 1 else 0)
+        if(savedInstanceState?.getBoolean("gym")==true) todayCard.post {
+            if (!isFinishing && !isDestroyed) todayCard.openGym()
+        }
         onBackPressedDispatcher.addCallback(this,object:androidx.activity.OnBackPressedCallback(true){
             override fun handleOnBackPressed(){
                 if(design.index!=0) design.go(0) else {
@@ -491,7 +519,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun draftFields()=listOf(food,calories,protein,portionWeight,workoutMinutes,workoutMinHr,workoutMaxHr)
+
+    override fun onDestroy(){
+        if(::todayCard.isInitialized) todayCard.closeGym()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
+        draftFields().forEachIndexed { i,f ->
+            if(f.text.length<=8000) outState.putString("draft$i",f.text.toString())
+        }
+        outState.putString("draftPhoto",photoUri)
+        outState.putInt("draftSlot",meal.selectedItemPosition)
+        outState.putInt("draftSport",workoutKind.selectedItemPosition)
+        outState.putBoolean("gym",todayCard.gymVisible)
         outState.putInt("page",design.index)
         outState.putLong("dashboardDate", selectedDate.toEpochDay())
         outState.putInt("dashboardPeriod", period)
@@ -511,6 +553,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal fun selectDay(day:LocalDate){
+        selectedDate=day
+        period=0
+        refreshPeriod()
+    }
     private fun openDashboardDay(day: LocalDate) {
         design.go(3)
         selectedDate = day
@@ -561,6 +608,15 @@ class MainActivity : ComponentActivity() {
 
     private fun panel() = design.box()
 
+    private fun fold(text: TextView) {
+        text.maxLines=3
+        text.ellipsize=android.text.TextUtils.TruncateAt.END
+        text.background=panel()
+        text.setPadding(dp(12),dp(10),dp(12),dp(10))
+        text.setOnClickListener {
+            text.maxLines=if(text.maxLines==3) Int.MAX_VALUE else 3
+        }
+    }
     private fun header(t:String) {
         screen.addView(TextView(this).apply {
             text=t; textSize=25f; setTextColor(design.ink); setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(14))
@@ -585,6 +641,7 @@ class MainActivity : ComponentActivity() {
     private fun periodStart() = dashboardStart(selectedDate, period)
     private fun periodEnd() = dashboardEnd(selectedDate, period)
     private fun updatePeriodHeading() {
+        design.select(selectedDate)
         val fmt=DateTimeFormatter.ofPattern("d. M. yyyy")
         dateHeading.text=when(period) {
             1 -> periodStart().format(fmt)+" – "+periodEnd().minusDays(1).format(fmt)
@@ -665,6 +722,35 @@ class MainActivity : ComponentActivity() {
     private lateinit var feedback: TextView
     private var healthCheck = "Health Connect • zatím bez ověření"
     private var antState = ""
+    internal fun diagnose(sleep:Boolean) {
+        val title=if(sleep) "Spánek" else "Kroky"
+        val available=HealthConnectClient.getSdkStatus(this)==HealthConnectClient.SDK_AVAILABLE
+        val dialog=AlertDialog.Builder(this).setTitle("$title • Health Connect")
+            .setMessage("Ověřuji přístup a poslední záznam…")
+            .setNegativeButton("Zavřít",null)
+            .setPositiveButton("Obnovit"){_,_-> refreshToday();readHealth()}
+            .setNeutralButton("Oprávnění"){_,_->grant()}.show()
+        val job=lifecycleScope.launch {
+            val client=if(available) coachSource { HealthConnectClient.getOrCreate(this@MainActivity) } else null
+            val key=if(sleep) HealthPermission.getReadPermission(SleepSessionRecord::class)
+                else HealthPermission.getReadPermission(StepsRecord::class)
+            val allowed=client?.let { coachSource { key in it.permissionController.getGrantedPermissions() } }
+            val now=Instant.now()
+            val range=TimeRangeFilter.between(now.minusSeconds(7*86400L),now)
+            val times=if(client!=null && allowed==true) coachSource {
+                val records=if(sleep) client.readRecords(ReadRecordsRequest(SleepSessionRecord::class,
+                    range,ascendingOrder=false,pageSize=20)).records.map{it.endTime}
+                else client.readRecords(ReadRecordsRequest(StepsRecord::class,
+                    range,ascendingOrder=false,pageSize=20)).records.map{it.endTime}
+                records.filter { it<=now }
+            } else null
+            fun stamp(t:Instant)=stepTime(t,ZoneId.systemDefault())
+            if(dialog.isShowing)dialog.setMessage(missingReading(available,allowed,
+                times?.let { stamp(Instant.now()) },times?.maxOrNull()?.let(::stamp),times==null))
+        }
+        dialog.setOnDismissListener{job.cancel()}
+    }
+
     private fun garminGuide() {
         antState = AntHeart.check(this)
         android.app.AlertDialog.Builder(this).setTitle("Garmin • kontrola připojení")
@@ -723,6 +809,13 @@ class MainActivity : ComponentActivity() {
                 refreshToday()
                 return@launch
             }
+            if (periodic && DailyWidget.enabled(this@MainActivity)) {
+                val stillAllowed=coachSource { HealthPermission.getReadPermission(StepsRecord::class) in
+                    HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions() }
+                ensureActive()
+                if(stillAllowed==true) DailyWidget.record(this@MainActivity,load.steps,Instant.now(),ZoneId.systemDefault())
+                else DailyWidget.hideSteps(this@MainActivity)
+            }
             movementToday = day to load
             personal = history
             healthCheck = check
@@ -776,6 +869,7 @@ class MainActivity : ComponentActivity() {
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
             prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)
+        design.fieldValues(fieldGuide(now,agenda.events,nextFood,shift,design.load.text.toString(),agenda.headline,busy,agenda.detail))
         dayAdvice.visibility = if (running) View.GONE else View.VISIBLE
         heavy.visibility = dayAdvice.visibility
         dayAdvice.text = agenda.headline + "\nMůj den • plán a čas ›"
@@ -1245,6 +1339,7 @@ class MainActivity : ComponentActivity() {
         portionWeight.text.clear()
         portionWeight.visibility=View.GONE
         renderHistory()
+        renderCoach()
         toast("Jídlo uloženo")
     }
     private var nextFood = "Jídlo • načítám…"
@@ -1677,6 +1772,23 @@ class MainActivity : ComponentActivity() {
 private class HourlyStepsChart(context:Context):View(context) {
     // Incoming Health Connect values are steps PER HOUR. Garmin-style day chart
     // displays the cumulative total, not a series of isolated hourly spikes.
+    private var picked = -1
+    init {
+        isClickable=true
+        setOnClickListener {
+            if(picked in 0..23 && (chartDate!=LocalDate.now() || picked<=LocalTime.now().hour)){
+                val total=values.take(picked+1).sum()
+                Toast.makeText(context,"$picked h • celkem do konce intervalu $total kroků",Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    override fun onTouchEvent(event:android.view.MotionEvent):Boolean{
+        if(event.actionMasked==android.view.MotionEvent.ACTION_UP){
+            val left=maxOf(dp(46f),labelPaint.measureText("999.9k")+dp(8f))
+            picked=kotlin.math.floor((event.x-left)*24/(width-dp(16f)-left).coerceAtLeast(1f)).toInt()
+        }
+        return super.onTouchEvent(event)
+    }
     var values=IntArray(24)
         set(v) {
             field=v.copyOf()

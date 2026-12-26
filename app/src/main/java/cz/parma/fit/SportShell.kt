@@ -59,10 +59,25 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     private val metrics=List(3){txt("—",20,ink,true)}
     val timeline=stack()
     val slot=stack()
-    private val greeting=txt("",25,ink,true)
     private val titles=listOf("Dnes","Trénink","Strava","Statistiky")
     var index=0
-    private var stats: View?=null
+    private var stats: ProgressPanel?=null
+    private var selected = LocalDate.now()
+    val days=DayStrip(host){ host.selectDay(it) }
+    val field=stack()
+    private val fieldValues=List(3){txt("",17,ink,true)}
+    private val showDetails=txt("Podrobnosti dne  ›",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER_VERTICAL}
+    val details=stack().apply{visibility=View.GONE}
+    private fun fieldMode(on:Boolean){
+        field.visibility=if(on) View.VISIBLE else View.GONE
+        host.getSharedPreferences("appearance",0).edit().putBoolean("field",on).apply()
+    }
+    fun select(day:LocalDate){
+        selected=day
+        days.showDay(day)
+        stats?.showDay(day)
+    }
+    fun fieldValues(values:List<String>){values.forEachIndexed{i,v->fieldValues[i].text=v}}
     private val frames=FrameLayout(host)
     init {
         root.setBackgroundColor(base)
@@ -70,6 +85,7 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
             v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
             i
         }
+        root.addView(days)
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         scroll.addView(frames)
         root.addView(nav)
@@ -102,7 +118,27 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
             },weighted())
         }
         pages[0].apply{
-            addView(greeting);addView(date)
+            addView(slot)
+            val toolbar=stack(true)
+            toolbar.addView(date,weighted())
+            toolbar.addView(txt("Terén",15,accent,true).apply{
+                gravity=Gravity.CENTER
+                minWidth=dp(70); minHeight=dp(48)
+                setOnClickListener{fieldMode(field.visibility!=View.VISIBLE)}
+            })
+            addView(toolbar)
+            addView(field)
+            field.background=box()
+            field.setPadding(dp(13),dp(10),dp(13),dp(12))
+            listOf("DALŠÍ JÍDLO","ŽIVOTNÍ ZÁTĚŽ","VEČER").forEachIndexed{i,name->
+                field.addView(txt(name,12,accent,true))
+                field.addView(fieldValues[i].apply{setPadding(0,dp(4),0,dp(10))})
+            }
+            fieldValues[0].setOnClickListener{ go(2) }
+            field.addView(txt("Zavřít terén",15,accent,true).apply{
+                minHeight=dp(48);gravity=Gravity.CENTER;setOnClickListener{fieldMode(false)}
+            })
+            field.visibility=if(host.getSharedPreferences("appearance",0).getBoolean("field",false)) View.VISIBLE else View.GONE
             addView(stack(true).apply {
                 background=box();setPadding(dp(12),dp(12),dp(12),dp(12))
                 addView(FrameLayout(host).apply{addView(dial); addView(symbol)},LinearLayout.LayoutParams(dp(82),dp(82)))
@@ -121,20 +157,34 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
                         addView(txt(listOf("dnes","nejvýše","kcal")[i],12,soft))
                         addView(View(host).apply{setBackgroundColor(listOf(accent,0xffa38ae6.toInt(),0xffee995b.toInt())[i])},
                             LinearLayout.LayoutParams(-1,dp(3)).apply{topMargin=dp(6)})
-                        setOnClickListener{go(if(i==2)2 else 3)}
+                        setOnClickListener{
+                            if(i<2 && value.text=="—") host.diagnose(i==1)
+                            else { host.selectDay(LocalDate.now());go(if(i==2)2 else 3) }
+                        }
                     },weighted().apply{if(i>0)leftMargin=dp(6)})
                 }
             })
-            addView(slot)
             addView(stack(true).apply{
-                minimumHeight=dp(48);addView(txt("Životní zátěž",16,ink,true),weighted());addView(load)
+                minimumHeight=dp(48);addView(txt("Životní zátěž",16,ink,true),weighted());addView(load,weighted())
+            })
+            addView(showDetails.apply{
+                setOnClickListener{
+                    val open=details.visibility!=View.VISIBLE
+                    details.visibility=if(open) View.VISIBLE else View.GONE
+                    text=if(open) "Skrýt podrobnosti  ‹" else "Podrobnosti dne  ›"
+                }
             })
         }
     }
     lateinit var trainer:TodayCard
     fun go(i:Int){
         index=i
-        if(i==3 && stats==null) { stats=host.progressPanel();pages[3].addView(stats,1) }
+        days.visibility=if(i==0 || i==1 && trainer.isRunning) View.GONE else View.VISIBLE
+        if(i==3 && stats==null) {
+            stats=host.progressPanel { host.selectDay(it) }
+            pages[3].addView(stats,1)
+            stats?.showDay(selected)
+        }
         if(i<=1){
             (trainer.parent as? ViewGroup)?.removeView(trainer)
             trainer.compact=i==0 && !trainer.isRunning
@@ -151,7 +201,6 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     }
     fun energy(value:Int?){ metrics[2].text=value?.toString()?:"—" }
     fun show(now:LocalTime,shift:String,agenda:DailyAgenda,result:CoachResult,m:Movement,sport:Long?,hard:Boolean,sleep:Long?){
-        greeting.text=when(now.hour){in 4..9->"Dobré ráno";in 10..17->"Dobrý den";else->"Dobrý večer"}
         date.text=LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d. MMMM",Locale.forLanguageTag("cs-CZ")))+"  •  "+shift
         val status=result.readiness.substringBefore("\n").substringAfter(" • ").substringBefore(" • ")
         val grade=when{
@@ -172,6 +221,7 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         symbol.text=when(grade){"Dobrá"->"✓";"Běžná"->"≈";"Snížená"->"↓";"Bez další zátěže"->"Ⅱ";else->"—"}
         metrics[0].text=m.steps?.let{"%,d".format(Locale.FRANCE,it)}?:"—"
         metrics[1].text=sleep?.let{"%d:%02d".format(it/60,it%60)}?:"—"
+        if(index==1) days.visibility=if(trainer.isRunning) View.GONE else View.VISIBLE
         load.text=loadBand(m,sport,hard)
         timeline.removeAllViews()
         timeline.background=box()
