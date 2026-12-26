@@ -1,6 +1,16 @@
 package cz.parma.fit
 
-internal data class LiveSample(val bpm: Int, val beat: Long, val at: Long) {
+// Continuity of incoming beats only. No claim about sensor accuracy or heart rhythm.
+private const val MAX_BEAT_GAP = 2500L
+
+internal data class LiveSample(val bpm: Int, val beat: Long, val at: Long, val since: Long = at) {
+    fun continuous(now: Long) = now-at in 0L..MAX_BEAT_GAP && at-since >= 3000L
+    fun quality(now: Long) = when {
+        !fresh(now) -> "bez signálu"
+        now-at > MAX_BEAT_GAP -> "mezera v přenosu"
+        continuous(now) -> "souvislý přenos"
+        else -> "ověřuji přenos"
+    }
     fun fresh(now: Long) = now-at in 0L until 5000L
 }
 
@@ -8,13 +18,20 @@ internal data class LiveSample(val bpm: Int, val beat: Long, val at: Long) {
 // heartbeat must never extend its lifetime. All times use elapsedRealtime.
 internal class LivePulse {
     private var last: LiveSample? = null
+    private var lastBeat: Long? = null
     fun sample(now: Long) = last?.takeIf { it.fresh(now) }
-    fun clear() { last = null }
+    fun clear() { last = null; lastBeat = null }
     fun accept(bpm: Int, beat: Long, received: Long, live: Boolean, buffered: Boolean) {
-        if (!live || buffered || bpm !in 1..250 || beat < 0) return clear()
         val previous = last
-        if (previous != null && (previous.beat == beat || previous.at > received)) return
-        last = LiveSample(bpm,beat,received)
+        if (previous != null && previous.at > received) return
+        if (!live || buffered || bpm !in 1..250 || beat < 0) {
+            last = null
+            return
+        }
+        if (beat == lastBeat) return
+        lastBeat = beat
+        val since = if (previous != null && received - previous.at in 1L..MAX_BEAT_GAP) previous.since else received
+        last = LiveSample(bpm,beat,received,since)
     }
 }
 
@@ -37,7 +54,14 @@ internal class PulseAlerts {
     private var since = 0L
     private val lastAlert = mutableMapOf<Int,Long>()
 
-    fun poll(now: Long, raw: LiveSample?, target: IntRange?, main: Boolean): String? {
+    // Keep actual signal loss distinct from interrupted or just-started measurement.
+    fun during(now: Long, pulse: LivePulse, session: GuidedSession, main: Boolean): String? {
+        val sample = pulse.sample(now)
+        val target = session.cardioTarget(now)?.takeIf { sample?.continuous(now) == true }
+        return poll(now,sample,target,main,session.plan.mode)
+    }
+
+    fun poll(now: Long, raw: LiveSample?, target: IntRange?, main: Boolean, mode: CoachMode? = null): String? {
         val sample = raw?.takeIf { it.fresh(now) }
         val lost = seen && sample == null
         seen = sample != null
@@ -53,7 +77,12 @@ internal class PulseAlerts {
         if (lastAlert[current]?.let { now-it < 60000L } == true) return null
         lastAlert[current] = now
         return when (current) {
-            1 -> "Tep je nad cílovou zónou. Zpomal, při potížích zastav."
+            1 -> when {
+                now-since >= 66000L -> "Tep je stále nad cílem. Bezpečně zastav a dej si pauzu. Časovač zastavíš tlačítkem Pozastavit."
+                mode == CoachMode.BIKE -> "Tep je nad cílem. Zpomal a sniž odpor kola. Při potížích zastav."
+                mode == CoachMode.WALK -> "Tep je nad cílem. Zpomal chůzi a sniž sklon pásu. Při potížích zastav."
+                else -> "Tep je nad cílovou zónou. Zpomal, při potížích zastav."
+            }
             -1 -> "Tep je pod cílovou zónou. Drž pohodlné tempo."
             else -> "Živý tep není dostupný. Řiď se pocitem."
         }
