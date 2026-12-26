@@ -65,7 +65,7 @@ touch_label() {
  python3 - "$1" <<'PY' >pt
 import re,sys,xml.etree.ElementTree as ET
 items=list(ET.parse("day.xml").iter("node"))
-button=next((n for n in items if sys.argv[1] in n.get('text','').lower()),None)
+button=next((n for n in items if sys.argv[1] == n.get('text','').lower()),None)
 if button is None: raise ValueError([n.get('text') for n in items])
 x,y,r,b=map(int,re.findall('[0-9]+',button.get('bounds')))
 print((x+r)//2,(y+b)//2)
@@ -76,6 +76,11 @@ PY
 }
 screen
 adb exec-out screencap -p >home.png
+adb shell input swipe 500 1450 500 400 650
+sleep 1
+adb exec-out screencap -p >agenda.png
+adb shell input swipe 500 380 500 1900 205
+sleep 2
 
 trap 'adb logcat -d -s AndroidRuntime:E' EXIT
 grep -q 'PŘIPRAVENOST PARMICU' day.xml
@@ -86,6 +91,19 @@ adb exec-out screencap -p >light.png
 grep -qi 'tmavý režim' day.xml
 touch_label "tmavý režim"
 sleep 3
+screen
+touch_label "začít trénink"
+screen
+adb exec-out screencap -p >start.png
+grep -q Pozastavit day.xml
+touch_label "pozastavit"
+screen
+grep -q Pokračovat day.xml
+echo PASS one tap start and pause
+adb shell am force-stop "$pkg"
+adb shell -T run-as "$pkg" tee "$dir/guided_session_v1.xml" <guided_session_v1.xml >/dev/null
+adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
+sleep 4
 screen
 touch_label "statistiky"
 sleep 8
