@@ -19,11 +19,7 @@ internal fun sustainedRise(samples: List<WorkoutPulse>, now: Instant): Boolean {
 }
 
 internal fun availableMinutes(day: LocalDate, now: LocalTime, shift: String, bed: LocalDateTime?, until: Int?): Int? {
-    val start = day.atTime(maxOf(now,when (shift) {
-        "R","R2" -> LocalTime.of(19,0)
-        "SD" -> LocalTime.of(15,0)
-        else -> LocalTime.MIN
-    }))
+    val start = day.atTime(trainingStart(shift,now))
     val end = listOfNotNull(until?.takeIf { it in 0..1439 }?.let { day.atStartOfDay().plusMinutes(it.toLong()) },
         bed?.takeIf { it >= day.atStartOfDay() && it <= day.plusDays(1).atTime(12,0) }?.minusMinutes(30))
         .minOrNull() ?: return null
@@ -67,7 +63,7 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
     val mode = plan.mode
     val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
         if (result.importText.isBlank()) "Další trénink dnes není potřeba." else result.importText)
-    else {
+    else (if (load == null) compactSession(plan,remaining) else null) ?: run {
         val minutes = minOf(if (load != null) 8 else 14, remaining, plan.totalSeconds / 60) / 2 * 2
         if (minutes < 8) return result
         GuidedPlan("${plan.title.substringBefore(" • ")} • ${mode.title} $minutes min",

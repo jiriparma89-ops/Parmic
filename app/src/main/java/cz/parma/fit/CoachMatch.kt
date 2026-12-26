@@ -104,6 +104,23 @@ internal fun reconcileToday(
     }
     val key = "pair.$day.$kind"
     val selected = decision(key)
+    // A long block can be recorded in parts on the same watch. Require an exact
+    // indoor sport and disjoint intervals. Avoid crediting the sum of ambiguous
+    // copies, outdoor substitutions, overnight slices or unfinished recordings.
+    if (selected == null && exact == null && plan.kind in setOf(TREADMILL,SPINNING) &&
+        complete.size == records.size && complete.all { it.overnightStart == null &&
+            it.session.source == GARMIN_ORIGIN && plan.accepts(it.session.type) } &&
+        complete.zipWithNext().all { (left,right) -> left.session.end <= right.session.start }) {
+        val elapsed = complete.fold(Duration.ZERO) { duration, row ->
+            duration.plus(Duration.between(row.session.start,row.session.end))
+        }
+        val minutes = minOf(elapsed.toMinutes(),plan.minutes.toLong())
+        val details = complete.joinToString("\n") { it.describe(zone) }
+        val text = "$before\n$details\nGarmin • shodný typ kardia. Započteno $minutes z ${plan.minutes} min." +
+            (if (mix != null) " Kalisteniku tím nepotvrzuji." else "") +
+            "\nSkutečný pohyb je v denní zátěži. Další trénink dnes nepřidávám."
+        return CoachResult(GuidedPlan("Kardio započteno • odpočinek",emptyList(),text),options,key,minutes,text)
+    }
     val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
     val declined = selected == options.declineKey()
     val chosen = when {
