@@ -4,10 +4,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal data class WidgetSummary(val date: String, val steps: String, val time: String, val shift: String)
+internal data class WidgetSummary(val date: String, val steps: String, val time: String, val shift: String, val load: String = "")
 
 internal fun widgetSummary(
-    now: Instant, zone: ZoneId, code: String?, total: Long, readAt: Instant, readZone: String?
+    now: Instant, zone: ZoneId, code: String?, total: Long, readAt: Instant, readZone: String?, showLoad: Boolean = false, heavy: Boolean = false
 ): WidgetSummary {
     val day = now.atZone(zone).toLocalDate()
     val stamp = readAt.atZone(zone)
@@ -29,7 +29,15 @@ internal fun widgetSummary(
                 "Starší údaj • načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
             else -> "Načteno " + stamp.format(DateTimeFormatter.ofPattern("HH:mm"))
         },
-        shift
+        shift,
+        when {
+            !showLoad -> ""
+            heavy -> "Zátěž • náročný den"
+            !available -> "Zátěž • bez údajů"
+            java.time.Duration.between(readAt,now).toMinutes() >= 60 -> "Zátěž • obnov kroky"
+            total < 12000 -> "Zátěž • pod 12 tis. kroků"
+            else -> "Zátěž • " + loadBand(Movement(total),null,false).lowercase()
+        }
     )
 }
 
