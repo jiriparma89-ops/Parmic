@@ -70,9 +70,12 @@ private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<
             }
             remaining * weight(slot) / (slots.keys - result.keys).sumOf { weight(it) }
         } else remaining / (slots.size - result.size)
-        val choice = options(slot,day).mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
+        val recovery = afterWorkout(day)?.takeIf { it.slot == slot }
+        val candidates = recovery?.choices?.map { DinnerBatch(it) } ?: options(slot,day)
+        val choice = candidates.mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
             .minWithOrNull(compareBy<DinnerBatch>(
-                { vary && shoppingList(listOf(it), available).isNotEmpty() },
+                { (vary || recovery != null) && shoppingList(listOf(it), available).isNotEmpty() },
+                { if (recovery == null) 0 else -it.protein },
                 { candidate -> if (vary) earlier.count { it.dish == candidate.dish } else 0 },
                 { shoppingList(listOf(it), available).values.sum() },
                 { candidate -> result.values.count { it.dish == candidate.dish } },
