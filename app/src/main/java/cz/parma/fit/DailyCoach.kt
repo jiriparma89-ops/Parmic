@@ -162,7 +162,11 @@ internal fun coachForToday(
     else history
     val automatic = manual == null && recovery.mode == CoachMode.AUTO
     val preferred = autoSport(shift, goal, recovery, day, completed)
-    val defaultSport = if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
+    val seed = if (automatic && completed.isEmpty() && load == null && goal != null && goal != GoalKind.GAIN &&
+        activity != null && (activity.sleep?.upperMinutes ?: 0L) >= 420 && !recovery.shorter &&
+        !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
+        garminBaseline(day,zone,activity,shift,recovery,decision) else null
+    val defaultSport = seed?.mode ?: if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
     val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
         decision("response.$it")
     }
@@ -226,7 +230,8 @@ internal fun coachForToday(
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (last.mix == null && last.minutes < 10)))
     val proposed = if (combine) {
-        val mix = nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
+        val mix = seed?.let { Mix(it.cardio,4,0) }
+            ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
         mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
             mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
     } else single
@@ -238,6 +243,7 @@ internal fun coachForToday(
         if (proposed.mix != null) when {
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
+            seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
             last?.mix == null -> "Začni zlehka. K cíli 40 + 12 minut postupuj podle zvládnuté zátěže."
             proposed.mix.total > last.minutes -> "Po zvládnutých sestavách přidávám dvě minuty bez zvýšení tempa."
             proposed.mix.total < last.minutes -> "Podle směny a regenerace dnes kratší sestava."
