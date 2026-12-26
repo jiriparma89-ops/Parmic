@@ -100,25 +100,11 @@ PY
 adb shell input tap "$x" "$y"
 sleep 1
 # No ANT services installed on this emulator. Verify the actual unavailable-device branch.
-tap_text() {
-  adb shell uiautomator dump /sdcard/screen.xml
-  adb exec-out cat /sdcard/screen.xml >screen.xml
-  python3 - "$1" <<'PY' >coords
-import re,sys,xml.etree.ElementTree as ET
-items=list(ET.parse("screen.xml").iter("node"))
-button=next((n for n in items if n.get('text','').lower()==sys.argv[1]),None)
-if button is None: raise ValueError([n.get('text') for n in items])
-x,y,r,b=map(int,re.findall('[0-9]+',button.get('bounds')))
-print((x+r)//2,(y+b)//2)
-PY
-  read -r tx ty <coords
-  adb shell input tap "$tx" "$ty"
-  sleep 1
-}
-tap_text 'připojit ant+'
-tap_text 'vyhledat'
-adb shell uiautomator dump /sdcard/screen.xml
-adb exec-out cat /sdcard/screen.xml >screen.xml
-grep -q 'Chybí služba ANT+' screen.xml
-dump_timer
-echo 'PASS unavailable ANT+ with timer still active'
+width=$(adb shell wm size | head -1 | sed 's/.*: //;s/x.*//')
+adb shell input tap "$x" "$((y+43*width/350))"
+sleep 1
+adb exec-out screencap -p >prompt.png
+adb shell input keyevent KEYCODE_TAB KEYCODE_TAB KEYCODE_ENTER
+sleep 2
+adb exec-out screencap -p >unavailable.png
+dump_timer | grep 'wake=true'

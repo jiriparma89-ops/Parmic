@@ -33,6 +33,8 @@ jobs:
           name: Timer
           path: |
             timer.png
+            prompt.png
+            unavailable.png
             before
             asleep
             awake
