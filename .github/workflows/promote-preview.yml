@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.8.0 (28)
+on:
+  push:
+    branches: [cloud/promote-preview-28]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 845e1e50919d25bd390290f61cfd5fba3c960f30
+      RUN: '51942689252'
+      TAG: preview-v0.8.0
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.8.0-28-$SOURCE" -D dist
+          cd dist
+          echo 'd73792289750a7c109f2350a286223e3eb69fe9456f3c088f486a5130853fe85  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='28' versionName='0.8.0-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.8.0" --notes "Testovací aktualizace 28 pro cz.parma.fit.preview. Osobní pokrok za 7, 28 a až 90 dní podle dostupné historie, kratší sestavy, noční svačiny a hlasové porce. Můj den → Zálohy umožní vytvořit šifrovanou kopii. Uschovejte heslo a vyexportujte soubor mimo aplikaci. Fotografie a Health Connect se nepřenášejí. Rozpoznání řeči zajišťuje poskytovatel telefonu a může použít síť. Při bolesti zastavte. Aktualizujte přes stávající Preview bez odinstalace. Ověření na fyzickém telefonu zbývá."
