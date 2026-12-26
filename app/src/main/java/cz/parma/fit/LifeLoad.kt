@@ -1,0 +1,77 @@
+package cz.parma.fit
+
+import androidx.health.connect.client.records.ExerciseSessionRecord as Session
+import java.time.*
+
+internal data class Movement(val steps: Long? = null, val raised: Boolean = false)
+
+// Compare distinct measured minutes within the same Garmin stream. Never infer
+// a sport, calories, a clinical threshold or a personal zone from daily pulse.
+internal fun sustainedRise(samples: List<WorkoutPulse>, now: Instant): Boolean {
+    val minutes = samples.filter { it.time <= now && it.time > now.minusSeconds(7200) && it.bpm in 30L..230L }
+        .groupBy { Duration.between(it.time,now).seconds / 60 }
+        .mapValues { (_, rows) -> rows.distinctBy { it.time }.map { it.bpm }.sorted().let { it[it.size/2] } }
+    val earlier = minutes.filterKeys { it >= 15 }.values.sorted()
+    if (earlier.size < 20) return false
+    val limit = earlier[earlier.size/2] + 25
+    return minutes.count { it.key < 10 && it.value >= limit } >= 7 &&
+        minutes.any { it.key < 2 && it.value >= limit }
+}
+
+internal fun availableMinutes(day: LocalDate, now: LocalTime, shift: String, bed: LocalDateTime?, until: Int?): Int? {
+    val start = day.atTime(maxOf(now,when (shift) {
+        "R","R2" -> LocalTime.of(19,0)
+        "SD" -> LocalTime.of(15,0)
+        else -> LocalTime.MIN
+    }))
+    val end = listOfNotNull(until?.takeIf { it in 0..1439 }?.let { day.atStartOfDay().plusMinutes(it.toLong()) },
+        bed?.takeIf { it >= day.atStartOfDay() && it <= day.plusDays(1).atTime(12,0) }?.minusMinutes(30))
+        .minOrNull() ?: return null
+    return Duration.between(start,end).toMinutes().coerceAtLeast(0).toInt()
+}
+
+internal fun garminMovement(activity: CoachActivity?, day: LocalDate, zone: ZoneId, now: Instant): Long? {
+    val records = activity?.records.orEmpty().filter { it.completed && it.session.source == GARMIN_ORIGIN &&
+        it.session.type in setOf(Session.EXERCISE_TYPE_RUNNING,Session.EXERCISE_TYPE_RUNNING_TREADMILL,
+            Session.EXERCISE_TYPE_WALKING,Session.EXERCISE_TYPE_BIKING,Session.EXERCISE_TYPE_BIKING_STATIONARY,
+            Session.EXERCISE_TYPE_HIKING) }
+    return activityMinutes(records.map { it.session },day.atStartOfDay(zone).toInstant(),now,zone,now)[day]
+}
+
+// Applied to the unstarted recommendation only. Session matching and the diary
+// stay independent: an outdoor ride is workload, not proof of calisthenics.
+internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, hard: Boolean,
+    yesterday: Boolean, available: Int?): CoachResult {
+    val plan = result.plan
+    val steps = movement.steps
+    val load = when {
+        hard -> "Po fyzicky náročném dni je dnes na řadě odpočinek."
+        movement.raised -> "Tep je v posledních minutách vyšší než dříve. Odpočiň si a zkontroluj stav později."
+        steps != null && steps >= 18000 -> "Po $steps krocích dnes nech prostor pro regeneraci."
+        steps != null && steps >= 12000 -> "Po $steps krocích dnes jen velmi lehce."
+        yesterday -> "Po včerejší fyzické práci dnes jen velmi lehce."
+        else -> null
+    }
+    val observed = sport?.let { "Garmin • $it min pohybu v dnešní zátěži. Překryvy počítám jednou." }
+    val reason = listOfNotNull(observed,load).joinToString("\n")
+    val remaining = available ?: Int.MAX_VALUE
+    val rest = hard || movement.raised || (steps ?: 0) >= 18000 || remaining < 8
+    val shorter = load != null || remaining.toLong() * 60 < plan.totalSeconds
+    if (plan.steps.isEmpty() || !shorter && !rest) {
+        val label = if (sport != null && result.options.isNotEmpty() && result.credit == 0L)
+            "Pohyb započten • odpočinek" else plan.title
+        return if (reason.isEmpty()) result else result.copy(plan = plan.copy(title=label),
+            explanation=listOfNotNull(reason,result.explanation).joinToString("\n"))
+    }
+    val why = reason.ifBlank { "Do konce volného času zbývá $remaining min." }
+    val mode = plan.mode
+    val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
+        if (result.importText.isBlank()) "Další trénink dnes není potřeba." else result.importText)
+    else {
+        val minutes = minOf(if (load != null) 8 else 14, remaining, plan.totalSeconds / 60) / 2 * 2
+        if (minutes < 8) return result
+        GuidedPlan("${plan.title.substringBefore(" • ")} • ${mode.title} $minutes min",
+            guidedSteps(mode,minutes-6,"velmi lehce"),plan.note,mode,target=plan.target)
+    }
+    return result.copy(plan=update,explanation=why,historyReason=null,readiness="")
+}

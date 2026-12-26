@@ -124,6 +124,39 @@ class MainActivity : ComponentActivity() {
         if(uri!=null) importShiftFile(uri)
     }
 
+    private val voiceMeal = VoiceMeal(this, {
+        food.text.isBlank() && calories.text.isBlank() && protein.text.isBlank() &&
+            photoUri.isEmpty() && portionWeight.text.isBlank()
+    }) { portion ->
+        food.setText(portion.name)
+        calories.setText(portion.kcal)
+        protein.setText(portion.protein.orEmpty())
+    }
+
+    private lateinit var dayAdvice: TextView
+    private lateinit var heavy: Button
+    private var agendaText = ""
+    private var movementToday: Pair<LocalDate,Movement>? = null
+
+    private fun timeChoice() {
+        val day = LocalDate.now()
+        val key = "freeUntil.$day"
+        val prefs = shiftPreferences()
+        val time = LocalTime.now().plusHours(1)
+        val picker = android.app.TimePickerDialog(this,{ _,hour,minute ->
+            if (day == LocalDate.now()) {
+                prefs.edit().putInt(key,hour*60+minute).apply()
+                renderCoach()
+            }
+        },time.hour,time.minute,true)
+        picker.setTitle("Dnes mám čas do")
+        picker.setButton(android.app.AlertDialog.BUTTON_NEUTRAL,"Bez omezení") { _,_ ->
+            prefs.edit().remove(key).apply()
+            renderCoach()
+        }
+        picker.show()
+    }
+
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let {
@@ -156,6 +189,25 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("coachSkipDay", if (skip) day else null).apply()
                 renderCoach()
             })
+        dayAdvice = label("").apply {
+            setTextColor(Color.rgb(99,221,240))
+            setOnClickListener {
+                renderCoach()
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Můj den")
+                    .setMessage(agendaText).setPositiveButton("Zavřít",null)
+                    .setNeutralButton("Mám čas do…") { _,_ -> timeChoice() }.show()
+            }
+        }
+        heavy = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener {
+                val key = "heavy."+LocalDate.now()
+                val prefs = shiftPreferences()
+                prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply()
+                renderCoach()
+            }
+        }
+        screen.addView(heavy)
         screen.addView(todayCard)
         feedback = label("").apply { visibility = View.GONE }
         button("Garmin • kontrola připojení") { garminGuide() }
@@ -312,6 +364,7 @@ class MainActivity : ComponentActivity() {
         food=field("Co jsi jedl? (např. kaiserka se sýrem)",false)
         calories=field("Kalorie (kcal)",true)
         protein=field("Bílkoviny (g) – nepovinné",true)
+        button("Nadiktovat jídlo") { voiceMeal.start() }
         button("Najít potravinu podle EAN") {
             fun draft() = FoodDraft(food.text.toString(), calories.text.toString(), protein.text.toString(),
                 photoUri, portionWeight.text.toString())
@@ -586,10 +639,11 @@ class MainActivity : ComponentActivity() {
         }
         antState = AntHeart.check(this)
         coachRead = lifecycleScope.launch {
+            var load = Movement()
             var check = "Health Connect • oprávnění nelze ověřit"
             val result = try {
                 readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day,
-                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic) { granted, read, stamp ->
+                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, movement = { load = it }) { granted, read, stamp ->
                     val missing = (permissions - granted).map {
                         when (it.substringAfterLast('.')) {
                             "READ_SLEEP" -> "spánek"
@@ -612,6 +666,7 @@ class MainActivity : ComponentActivity() {
                 refreshToday()
                 return@launch
             }
+            movementToday = day to load
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
@@ -638,7 +693,8 @@ class MainActivity : ComponentActivity() {
         val activity = coachActivity?.takeIf { it.first == today }?.second
         val performance = postTraining(activity, getSharedPreferences("guided_session_v1",MODE_PRIVATE).all,
             today, ZoneId.systemDefault())
-        val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
+        val now = LocalTime.now()
+        val original = coachForToday(today, now, ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
             DailyGoal.on(today, prefs.all)?.kind, activity?.copy(excessiveLoad = performance.reduce), skipped, prefs.coachRecovery(today),
             manual, targets, (1L..28L).mapNotNull { offset ->
@@ -647,7 +703,27 @@ class MainActivity : ComponentActivity() {
             }.toMap()) { key ->
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
+        val busy = prefs.getBoolean("heavy.$today",false)
+        val prev = today.minusDays(1)
+        val shift = shifts.optString(today.toString())
+        val deadline = prefs.all["freeUntil.$today"] as? Int
+        val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
+        val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
+        val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
+        val result = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
         todayCard.show(today, result, skipped)
+        val guided = getSharedPreferences("guided_session_v1",MODE_PRIVATE).all
+        val running = "running" in guided
+        val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
+            prefs.all,guided,busy,movement.steps,available,getSharedPreferences("dinnerPlanV1",MODE_PRIVATE).all)
+        dayAdvice.visibility = if (running) View.GONE else View.VISIBLE
+        heavy.visibility = dayAdvice.visibility
+        dayAdvice.text = agenda.headline + "\nMůj den • plán a čas ›"
+        agendaText = agenda.detail + (deadline?.let { "\nDnes mám čas do " + LocalTime.of(it/60,it%60) } ?: "")
+        heavy.text = if (busy) "✓ Náročný den • zrušit" else "Dnes fyzicky náročný den"
+        heavy.setTextColor(Color.WHITE)
+        heavy.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (busy) Color.rgb(130,74,32) else Color.rgb(37,66,85))
         feedback.text = performance.latest
         feedback.visibility = if (performance.latest == null) View.GONE else View.VISIBLE
         updateDashboardSummary()
