@@ -2,6 +2,7 @@ package cz.parma.fit
 
 import android.content.Context
 import android.graphics.Color
+import android.content.res.Configuration
 import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
@@ -19,6 +20,7 @@ internal class PeriodStepChart(context: Context) : HorizontalScrollView(context)
         displayValues(series.days, "kroků", Color.rgb(64,206,228), select)
 
     fun displayValues(days: Map<LocalDate,Long?>, unit: String, color: Int, select: (LocalDate) -> Unit) {
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val maximum = days.values.filterNotNull().maxOrNull() ?: 0L
         removeAllViews()
         val row = LinearLayout(context)
@@ -37,13 +39,13 @@ internal class PeriodStepChart(context: Context) : HorizontalScrollView(context)
             fun caption(value: String) = TextView(context).apply {
                 text = value
                 textSize = 13f
-                setTextColor(Color.WHITE)
+                setTextColor(if (night) Color.WHITE else Color.rgb(20,39,54))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val height = if (amount == null || amount == 0L) 0 else
                 (dp(82) * (amount.toDouble() / maximum)).roundToInt().coerceAtLeast(dp(2))
             column.addView(caption(amount?.toString() ?: "–"))
-            val bar = View(context).apply { setBackgroundColor(color) }
+            val bar = View(context).apply { setBackgroundColor(if (night) color else Color.rgb(Color.red(color)/2,Color.green(color)/2,Color.blue(color)/2)) }
             column.addView(bar, LinearLayout.LayoutParams(dp(18), height))
             column.addView(caption(day.format(label)))
             row.addView(column, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))

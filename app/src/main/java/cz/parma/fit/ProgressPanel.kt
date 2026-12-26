@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -21,9 +22,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal fun MainActivity.progressPanel(): View = ProgressPanel(this)
+internal fun MainActivity.progressPanel(onDay: (LocalDate) -> Unit = {}) = ProgressPanel(this, onDay)
 
-private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
+internal class ProgressPanel(val host: MainActivity, private val onDay: (LocalDate) -> Unit) : LinearLayout(host) {
     private val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private fun tone(dark: String, light: String) = Color.parseColor(if (night) dark else light)
     private val surface = tone("#1B2B3B","#FFFFFF")
@@ -35,6 +36,14 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
     private fun dp(i: Int) = (density*i).roundToInt()
     private var days = 28
     private var loading: Job? = null
+
+    private var selected: LocalDate? = null
+    private val highlights = mutableListOf<(LocalDate) -> Unit>()
+
+    fun showDay(day: LocalDate) {
+        selected = day
+        highlights.forEach { it(day) }
+    }
 
     init { orientation = VERTICAL }
 
@@ -63,6 +72,7 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
     override fun onVisibilityAggregated(visible: Boolean) {
         super.onVisibilityAggregated(visible)
         loading?.cancel()
+        highlights.clear()
         if (!visible) return
         removeAllViews()
         label("Načítám deník a Health Connect…",15,dim)
@@ -84,6 +94,7 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
 
     private fun showPeriod(model: ChartData) {
         removeAllViews()
+        highlights.clear()
         val end = model.data.today.minusDays(1)
         label("Můj pokrok",26,ink,true)
         val tabs = LinearLayout(context).apply {
@@ -104,6 +115,7 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
             }
         }
         label("${date.format(end.minusDays(days-1L))} – ${date.format(end)}   •   Průměry za dny se záznamy",13,dim)
+        label("Klepnutím do grafu vybereš společný den v deníku.",13,mint)
         fun series(source: Map<java.time.LocalDate,Number>) = ProgressSeries(model.data.today,days,source)
         metric("Hmotnost","kg",series(model.data.weight),mint,true)
         val active = series(model.activity)
@@ -151,28 +163,40 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val high = series.measured.max()
             private val low = if (line) series.measured.min() else 0.0
-            private var index = points.indexOfLast { it != null }
+            private var index = progressIndex(series.start,points.size,selected)
             private var touch: Float? = null
             init {
                 isFocusable = true
                 isClickable = true
                 contentDescription = "$title • klepnutím vyber den"
+                highlights.add { day ->
+                    index = progressIndex(series.start, points.size, day)
+                    update()
+                }
                 update()
             }
             fun update() {
-                val value = points[index]?.let { "${format(it)} $unit" } ?: "bez údajů"
-                detail.text = "${date.format(series.start.plusDays(index.toLong()))}   •   $value"
                 invalidate()
+                val index = index ?: run {
+                    detail.text = "Poslední záznam • " + describe(points.indexOfLast { it != null })
+                    return
+                }
+                detail.text = describe(index)
+            }
+            private fun describe(index:Int): String {
+                val value = points[index]?.let { "${format(it)} $unit" } ?: "bez údajů"
+                return "${date.format(series.start.plusDays(index.toLong()))}   •   $value"
             }
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 touch = if (event.actionMasked == MotionEvent.ACTION_UP) event.x else null
                 return super.onTouchEvent(event)
             }
             override fun performClick(): Boolean {
-                index = touch?.let { (it*points.size/width.coerceAtLeast(1)).toInt().coerceIn(points.indices) }
-                    ?: (index+1)%points.size
+                val day = touch?.let { tappedDay(series.start, points.size, width, it) }
+                    ?: series.start.plusDays(((index ?: -1) + 1L) % points.size)
                 touch = null
-                update()
+                showDay(day)
+                onDay(day)
                 super.performClick()
                 return true
             }
@@ -188,7 +212,7 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
                     val y = dp(11)+i*h/3
                     canvas.drawLine(0f,y,width.toFloat(),y,paint)
                 }
-                canvas.drawLine(x(index),0f,x(index),height.toFloat(),paint)
+                index?.let { canvas.drawLine(x(it),0f,x(it),height.toFloat(),paint) }
                 paint.color=tint
                 paint.strokeWidth=2*density
                 for ((i,n) in points.withIndex()) {
@@ -201,7 +225,9 @@ private class ProgressPanel(val host: MainActivity) : LinearLayout(host) {
                         canvas.drawRoundRect(x(i)-r,y(n),x(i)+r,dp(11)+h,density*3,density*3,paint)
                     }
                 }
-                points[index]?.let { paint.color=ink; canvas.drawCircle(x(index),y(it),density*4,paint) }
+                index?.let { i ->
+                    points[i]?.let { paint.color=ink; canvas.drawCircle(x(i),y(it),density*4,paint) }
+                }
             }
         }
         card.addView(graph,LayoutParams(-1,dp(92)))
