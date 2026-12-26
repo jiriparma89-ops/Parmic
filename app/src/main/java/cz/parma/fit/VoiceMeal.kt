@@ -35,7 +35,7 @@ internal class VoiceMeal(
     fun start() {
         if (!canFill()) return
         AlertDialog.Builder(host).setTitle("Nadiktovat jídlo")
-            .setMessage("Řekni například „banán a 60 gramů ovesných vloček“. Bez gramáže nabídnu porci ke kontrole.\n\nHlas zpracuje aplikace pro rozpoznávání řeči v telefonu. Požádám ji o režim offline, ale může odeslat zvuk svému poskytovateli. Deník jí neposílám.")
+            .setMessage("Řekni například „rýžová miska 300 g a banán“. Rozpoznám místní recepty, suroviny a jednoznačné uložené porce. Můžeš také diktovat samostatný EAN.\n\nHlas zpracuje aplikace pro rozpoznávání řeči v telefonu. Požádám ji o režim offline, ale může odeslat zvuk svému poskytovateli. Deník jí neposílám.")
             .setNeutralButton("Napsat") { _,_ -> review("") }
             .setNegativeButton("Zrušit",null)
             .setPositiveButton("Mluvit") { _,_ ->
@@ -56,7 +56,7 @@ internal class VoiceMeal(
     private fun review(raw: String) {
         val input = EditText(host).apply { setText(raw); hint = "Např. 120 g banánu a jablko" }
         val dialog = AlertDialog.Builder(host).setTitle("Zkontroluj přepis")
-            .setMessage("Oprav název nebo množství v gramech. Více surovin odděl slovem „a“. Bez shody můžeš přenést jen text a doplnit údaje z obalu.")
+            .setMessage("Oprav název nebo množství v gramech. Více položek odděl slovem „a“ nebo čárkou. EAN vyžaduje souhlas s vyhledáním. Bez shody můžeš přenést jen text a doplnit údaje z obalu.")
             .setView(input).setNegativeButton("Zrušit",null)
             .setNeutralButton("Jen text",null).setPositiveButton("Porce",null).show()
         fun transcript(): String? {
@@ -72,21 +72,34 @@ internal class VoiceMeal(
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val text = transcript() ?: return@setOnClickListener
-            val proposal = spokenFood(text)
-            if (proposal == null) {
-                input.error = "Neznám přesnou shodu nebo jednotku. Zkus „vařená rýže 150 g“ nebo Jen text."
+            val ean = spokenEan(text)
+            if (ean != null) {
+                dialog.dismiss()
+                host.showFoodLookup(ean) { portion ->
+                    if (canFill()) AlertDialog.Builder(host).setTitle("Potvrď výrobek a porci")
+                        .setMessage("${portion.name} • ${portion.kcal} kcal • " +
+                            (portion.protein?.let { "$it g bílkovin" } ?: "bílkoviny neznámé"))
+                        .setNegativeButton("Zrušit",null).setPositiveButton("Potvrdit porci") { _,_ ->
+                            if (canFill()) prefill(portion)
+                        }.show()
+                }
                 return@setOnClickListener
             }
-            val estimate = proposal.review()
-            val lines = proposal.amounts.entries.joinToString("\n") { (item,g) ->
-                item.label + " • $g g" + if (item in proposal.suggested) " (návrh)" else ""
+            val foods = host.getSharedPreferences("parma_fit",Activity.MODE_PRIVATE).all["foods"] as? String
+            val parts = dictatedParts(text,foods)
+            if (parts == null) {
+                input.error = "Bez úplné shody. Zkontroluj názvy, jednotky i porce. Použij nejvýše osm různých položek."
+                return@setOnClickListener
             }
+            val estimate = parts.combined()
+            val lines = parts.joinToString("\n\n") { it.line }
+            val protein = estimate.protein?.let { "$it g bílkovin" } ?: "bílkoviny neúplné"
             dialog.dismiss()
             AlertDialog.Builder(host).setTitle("Potvrď jídlo a porci")
-                .setMessage("$lines\n\nOdhad podle USDA FoodData Central (SR Legacy) bez přidaného oleje • ${estimate.kcal} kcal, ${estimate.protein} g bílkovin.\n\nPo potvrzení zkontroluj druh jídla a klepni na Uložit jídlo na dnešek.")
+                .setMessage("$lines\n\nCelkem odhadem ${estimate.kcal} kcal • $protein. Ověř složení i množství. Po potvrzení zkontroluj druh jídla a klepni na Uložit jídlo na dnešek.")
                 .setNegativeButton("Upravit") { _,_ -> review(text) }
                 .setPositiveButton("Potvrdit porci") { _,_ ->
-                    if (canFill()) prefill(FoodPortion(estimate.description,estimate.kcal.toString(),estimate.protein.toString()))
+                    if (canFill()) prefill(estimate)
                 }.show()
         }
     }
