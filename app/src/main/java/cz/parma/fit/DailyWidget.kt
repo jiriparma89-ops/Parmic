@@ -34,6 +34,22 @@ class DailyWidget : AppWidgetProvider() {
 
         fun enabled(context: Context) = cache(context).getBoolean("enabled", false)
 
+        // A widget can be read by bystanders. Existing consent for steps is insufficient.
+        fun loadConsent(context: Context, ink: Int) = android.widget.CheckBox(context).apply {
+            text = "Přidat do widgetu zátěž podle kroků a náročného dne"
+            setTextColor(ink)
+            isChecked = cache(context).getBoolean("load",false)
+            setOnClickListener {
+                if (!enabled(context)) {
+                    isChecked = false
+                    android.widget.Toast.makeText(context,"Nejdřív povol widget s kroky.",android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    cache(context).edit().putBoolean("load",isChecked).apply()
+                    refresh(context)
+                }
+            }
+        }
+
         fun setEnabled(context: Context, enabled: Boolean) {
             stepReads.begin()
             cache(context).edit().clear().putBoolean("enabled", enabled).apply()
@@ -72,15 +88,18 @@ class DailyWidget : AppWidgetProvider() {
                         .getString("shifts", "{}") ?: "{}"
                     JSONObject(raw).optString(now.atZone(zone).toLocalDate().toString())
                 }.getOrNull()
+                val showLoad = prefs.getBoolean("load",false)
+                val heavy = showLoad && context.diaryPrefs("parma_fit",Context.MODE_PRIVATE)
+                    .all["heavy."+now.atZone(zone).toLocalDate()] == true
                 widgetSummary(now, zone, code, prefs.getLong("steps", -1L),
-                    Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null))
+                    Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null), showLoad, heavy)
             }
             val open = Intent(context, MainActivity::class.java).apply {
                 action = OPEN_TODAY
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val views = RemoteViews(context.packageName, R.layout.daily_widget).apply {
-                setTextViewText(R.id.widget_date, if (enabled(context)) summary.date + "   •   Trenér ›" else summary.date)
+                setTextViewText(R.id.widget_date, if (enabled(context)) summary.date.substringAfter(" • ").substringBeforeLast(" ") + "    ▶  Trénink" else summary.date)
                 if (enabled(context)) {
                     setContentDescription(R.id.widget_date,"Otevřít dnešní trénink")
                     setOnClickPendingIntent(R.id.widget_date, PendingIntent.getActivity(context, 1,
@@ -92,8 +111,10 @@ class DailyWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_steps, summary.steps)
                 setTextViewText(R.id.widget_time, summary.time)
                 setTextViewText(R.id.widget_shift, summary.shift)
+                setViewVisibility(R.id.widget_load, if (summary.load.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+                setTextViewText(R.id.widget_load,summary.load)
                 setContentDescription(R.id.widget_panel, listOf(summary.date,summary.steps,summary.time,
-                    summary.shift,"Otevřít dnešní přehled").joinToString(". "))
+                    summary.shift,summary.load,"Otevřít dnešní přehled").joinToString(". "))
                 setOnClickPendingIntent(R.id.widget_panel,
                     PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
             }
