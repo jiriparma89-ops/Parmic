@@ -35,6 +35,7 @@ internal fun autoSport(shift: String, goal: GoalKind?, state: CoachRecovery,
 
 internal fun personalRange(day: LocalDate, mode: CoachMode, state: CoachRecovery,
     targets: List<Pair<WorkoutPlan, IntRange>>): IntRange? {
+    if (mode == CoachMode.BIKE && state.bikeTarget != null) return state.bikeTarget
     if (mode == CoachMode.WALK && state.target != null) return state.target
     val sport = when(mode) {
         CoachMode.BIKE -> SPINNING

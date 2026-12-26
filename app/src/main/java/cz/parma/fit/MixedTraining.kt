@@ -28,6 +28,7 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
     history: CoachHistory?, reduced: Boolean, read: (String) -> String?): Mix {
     val recent = completed.filter { it.mix != null && it.day >= day.minusDays(14) }
     fun poor(c: Completion) = c.rating == Effort.HARD ||
+        read("response.${c.day.plusDays(1)}.knee") == "PAIN" ||
         read("response.${c.day.plusDays(1)}") in setOf("TIRED","LOW") ||
         history?.sleep?.get(c.day.plusDays(1))?.let { it < 420 } == true
     val previous = recent.firstOrNull()

@@ -1,0 +1,2 @@
+ANT+ PluginLib 3.9.0, Garmin Canada Inc., from the public [Android SDK](https://github.com/ant-wireless/ANT-Android-SDKs/tree/0e8cea714a231fb9565170d4ed01eafa868f9798/ANT%2B_Android_SDK/API). Only the public heart rate profile is used. See app/src/main/assets/ANT-LICENSE.txt for the distribution notice. No service APK or FIT library is bundled.
+ba0ead4f393209ca5742738fde058672f4cfe3fd1a6553f12022076d8c279559  app/libs/antpluginlib_3-9-0.aar

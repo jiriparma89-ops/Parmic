@@ -34,7 +34,8 @@ internal data class CoachRecovery(
     val mode: CoachMode = CoachMode.AUTO,
     val shorter: Boolean = false,
     val bedtime: LocalDateTime? = null,
-    val lowEnergy: Boolean = false
+    val lowEnergy: Boolean = false,
+    val bikeTarget: IntRange? = null
 )
 
 // One occurrence, never an inferred recurring schedule.

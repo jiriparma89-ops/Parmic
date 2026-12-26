@@ -3,7 +3,7 @@ package cz.parma.fit
 internal data class GuidedStep(val title: String, val seconds: Int, val description: String, val moveId: String? = null)
 
 internal data class GuidedPlan(val title: String, val steps: List<GuidedStep>, val note: String, val mode: CoachMode? = null, val mix: Mix? = null,
-    val focus: Int? = null, val easy: Boolean = true) {
+    val focus: Int? = null, val easy: Boolean = true, val target: IntRange? = null) {
     val totalSeconds = steps.sumOf { it.seconds }
     val summary: String get() = listOf(title, instructions, note).filter { it.isNotBlank() }.joinToString("\n")
 
