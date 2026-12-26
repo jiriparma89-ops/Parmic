@@ -32,7 +32,7 @@ class PostTrainingTest {
         assertEquals(actual,report(log,listOf(bike,bike,evening,evening)))
         assertEquals(2,Regex("Garmin Connect").findAll(actual.summary).count())
         assertTrue("záznam 41 min" in actual.summary && "záznam 40 min" in actual.summary)
-        assertTrue(actual.summary.indexOf("41 min") < actual.summary.indexOf("40 min"))
+        assertTrue(actual.summary.indexOf("záznam 41 min") < actual.summary.indexOf("záznam 40 min"))
     }
 
     @Test fun competingTimersAndAmbiguousSourcesCannotProduceDuplicateCredit() {
