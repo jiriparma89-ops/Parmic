@@ -64,8 +64,8 @@ internal fun ComponentActivity.showProgressReport() {
                     }
                 }
             }
-            val settings = getSharedPreferences("parma_fit", Context.MODE_PRIVATE).all
-            val weights = getSharedPreferences("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
+            val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
+            val weights = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
             progressReport(now, zone, sessions.await(), sleep.await(), settings, weights)
         }
         if (dialog.isShowing && !isFinishing && !isDestroyed) dialog.setMessage(text)

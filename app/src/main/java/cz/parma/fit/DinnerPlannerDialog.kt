@@ -22,16 +22,16 @@ internal fun pantryBalance(needed: Int, input: String): String {
 }
 
 internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
-    val prefs = getSharedPreferences("dinnerPlanV1", Activity.MODE_PRIVATE)
+    val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
-    val goals = getSharedPreferences("parma_fit", Activity.MODE_PRIVATE).all
+    val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
     val intake = MealIntake.read(today, goals["foods"], withSnack = true)
     val rawShifts = checkedShifts(goals["shifts"])
     val shifts = (0L..6L).map { today.plusDays(it) }.associateWith {
         rawShifts?.optString(it.toString()).orEmpty()
     }
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
-        getSharedPreferences("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
+        diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
