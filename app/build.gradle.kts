@@ -46,6 +46,7 @@ android {
   kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+  implementation(files("libs/antpluginlib_3-9-0.aar"))
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.json:json:20250107")
   implementation("androidx.activity:activity-ktx:1.10.1")

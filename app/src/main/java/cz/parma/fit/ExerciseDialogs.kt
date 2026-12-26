@@ -8,10 +8,11 @@ import android.net.Uri
 import android.widget.Toast
 
 internal fun Context.coachSettings(prefs: SharedPreferences, active: Boolean, changed: () -> Unit) {
-    val keys = listOf("voice","tones","buzz","standing","lying","tabata")
+    val keys = listOf("voice","tones","buzz","standing","lying","tabata","mutePulse")
     val labels = arrayOf("Český hlas v zařízení","Zvukové signály","Vibrace",
         "Zvládnu cvičit vestoje s oporou","Zvládnu bezpečně přejít do lehu i vstát",
-        "Povolit rytmus Tabata 8 × 20/10 s při dobré kondici")
+        "Povolit rytmus Tabata 8 × 20/10 s při dobré kondici",
+        "Ztišit upozornění na tep a ztrátu signálu")
     val selected = BooleanArray(keys.size) { i ->
         if (i < 3) prefs.getBoolean(keys[i],i < 2) else prefs.getString(keys[i],null) == "true"
     }

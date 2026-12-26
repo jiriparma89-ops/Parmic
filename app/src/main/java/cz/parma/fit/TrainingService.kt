@@ -49,6 +49,7 @@ class TrainingService : Service() {
     private var snapshot: GuidedSession? = null
     private var interval = -1
     private var count = 0
+    private val alerts = PulseAlerts()
     private val update = Runnable { tick() }
     private val finish = Runnable { stopSelf() }
     private val voiceEnabled get() = prefs.getBoolean("voice",true)
@@ -142,8 +143,22 @@ class TrainingService : Service() {
             }
             speak(cue)
         }
-        if (cue.left == 0) handler.postDelayed(finish,5000L)
-        else handler.postDelayed(update, (cue.left - 1L) * 1000L + 150L)
+        if (cue.left == 0) {
+            AntHeart.close()
+            handler.postDelayed(finish,5000L)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val message = alerts.poll(now,AntHeart.pulse.sample(now),snapshot?.cardioTarget(now),cue.index == 1)
+        if (message != null && prefs.getString("mutePulse",null) != "true") {
+            if (voiceEnabled && ready) runCatching {
+                tts?.speak(message,TextToSpeech.QUEUE_ADD,null,"pulse-$now")
+            }
+            if (prefs.getBoolean("tones",true)) runCatching {
+                tone?.startTone(ToneGenerator.TONE_PROP_BEEP2,220)
+            }
+        }
+        handler.postDelayed(update,500L)
     }
 
     override fun dump(fd: FileDescriptor, writer: PrintWriter, args: Array<out String>) {
@@ -160,6 +175,7 @@ class TrainingService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        AntHeart.close()
         snapshot = null
         lock?.takeIf { it.isHeld }?.release()
         tone?.release()

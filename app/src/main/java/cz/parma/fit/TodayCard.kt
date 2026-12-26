@@ -59,10 +59,28 @@ internal class TodayCard(
         typeface = Typeface.MONOSPACE
         gravity = android.view.Gravity.CENTER
     }
+    private val guide = MoveGuide(context)
+    init {
+        removeView(countdown)
+        countdown.setAutoSizeTextTypeUniformWithConfiguration(22,52,2,android.util.TypedValue.COMPLEX_UNIT_SP)
+        countdown.maxLines = 1
+        val row = LinearLayout(context).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(countdown, LayoutParams(0,dp(82),1f))
+            addView(guide, LayoutParams(dp(124),dp(116)))
+        }
+        addView(row,LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT))
+    }
+    private val live = line(16,cyan)
     private val clock = line(18)
     private val upcoming = line(15, cyan)
     private val primary = action("Začít trénink") { startOrToggle() }.apply {
         backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
+    }
+    private val connect = action("Připojit ANT+") {
+        AntHeart.offer(context as android.app.Activity) {
+            active?.let { !it.paused && it.elapsed(SystemClock.elapsedRealtime()) < it.plan.totalSeconds } == true
+        }
     }
     private val stop = action("Ukončit") { finish() }
     private val skipMove = action("Přeskočit cvik") {
@@ -180,7 +198,7 @@ internal class TodayCard(
             val today = LocalDate.now()
             if (today != shownDay) return refresh()
             val plan = shown?.takeIf { it.steps.isNotEmpty() } ?: return
-            active = GuidedSession.start(plan, today, now, boot)
+            active = GuidedSession.start(plan, today, now, boot, System.currentTimeMillis())
         }
         saveActive(requireNotNull(active))
     }
@@ -210,6 +228,7 @@ internal class TodayCard(
 
     private fun saveActive(session: GuidedSession) {
         active = session
+        if (session.paused) AntHeart.close()
         storage.edit().putString("running",session.encode()).apply()
         TrainingService.sync(context)
         refresh()
@@ -236,6 +255,12 @@ internal class TodayCard(
                 remove("running")
                 if (complete && !discarded) {
                     putString("done", session.day.toString())
+                    session.startedAt?.let { id ->
+                        if (!storage.contains("session.$id")) {
+                            putString("session.$id",session.encode())
+                            putLong("ended.$id",System.currentTimeMillis())
+                        }
+                    }
                     val performed = session.plan.steps.filterIndexed { i,_ -> i !in session.skippedIndices }
                         .mapNotNull { it.moveId }.distinct()
                     putString("moves.${session.day}",performed.joinToString(","))
@@ -247,6 +272,7 @@ internal class TodayCard(
                 }
             }.apply()
             active = null
+            AntHeart.close()
             TrainingService.sync(context)
             refresh()
             if (complete && !discarded && session.plan.mode != null && session.skippedIndices.isEmpty()) rate(session.day)
@@ -261,10 +287,25 @@ internal class TodayCard(
     private fun tick() {
         removeCallbacks(update)
         val session = active
-        val elapsed = session?.elapsed(SystemClock.elapsedRealtime()) ?: 0
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = session?.elapsed(now) ?: 0
         val current = session?.plan?.current(elapsed)
         keepScreenOn = current != null && !session.paused
         discard.visibility = if (session != null && current == null) VISIBLE else GONE
+        guide.showMove(current?.first?.moveId)
+        live.visibility = if (current != null) VISIBLE else GONE
+        connect.visibility = if (current != null && !session.paused) VISIBLE else GONE
+        connect.text = if (AntHeart.connected) "Odpojit ANT+" else "Připojit ANT+"
+        if (current != null) {
+            val target = session.cardioTarget(now)
+            val band = target?.let { " • cíl ${it.first}–${it.last}" }.orEmpty()
+            val sample = AntHeart.pulse.sample(now)
+            live.text = when {
+                session.paused -> "Pauza • tep se nesleduje"
+                sample == null -> AntHeart.status + band
+                else -> "ANT+ • ${sample.bpm} tep/min$band • ${pulseBand(sample.bpm,target)}"
+            }
+        }
         val work = current?.first?.moveId != null
         skipMove.visibility = if (work) VISIBLE else GONE
         replace.visibility = skipMove.visibility

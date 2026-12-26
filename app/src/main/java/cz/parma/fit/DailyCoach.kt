@@ -16,7 +16,9 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val history: CoachHistory? = null,
     val yesterdayWalks: List<List<WorkoutPulse>> = emptyList(),
     val sleepSignals: SleepSignals = SleepSignals(),
-    val responses: List<AfterTraining> = emptyList()
+    val responses: List<AfterTraining> = emptyList(),
+    val completedRecords: List<CoachRecord> = emptyList(),
+    val excessiveLoad: Boolean = false
 )
 
 internal fun dailyAdvice(
@@ -123,7 +125,7 @@ internal fun dailyAdvice(
     val goalText = goal?.label ?: "bez cíle"
     val caution = if (previous.isBlank()) "Včerejší směna chybí. Po noční odpočívej. " else ""
     val intensity = (range ?: recovery.target?.takeIf { mode == CoachMode.WALK })?.let {
-        "Vlastní rozmezí pro ${when(mode) { CoachMode.WALK -> "chůzi"; CoachMode.BIKE -> "kolo"; else -> "posilování" }} ${it.first}–${it.last} tep/min. Bez živého měření. Tep nedoháněj."
+        "Vlastní rozmezí pro ${when(mode) { CoachMode.WALK -> "chůzi"; CoachMode.BIKE -> "kolo"; else -> "posilování" }} ${it.first}–${it.last} tep/min. Pouze při připojeném senzoru. Tep nedoháněj."
     } ?: "Bez cílového tepu. Měl bys zvládat celé věty."
     val pace = if (reduce != null || sleep == null) "velmi lehce" else "lehce"
     val adjustment = reduce?.let { " • zkráceno $it" }
@@ -171,7 +173,9 @@ internal fun coachForToday(
     val adaptation = if (sensitive) WeekAdvice(WeekAdjustment.LIGHT,
         "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
     val warning = listOfNotNull(sleepDebt(day,activity?.history),
-        recoveryWarning(activity, recovery, repeatedHigh), adaptation).maxByOrNull { it.adjustment.ordinal }
+        recoveryWarning(activity, recovery, repeatedHigh), adaptation,
+        if (activity?.excessiveLoad == true) WeekAdvice(WeekAdjustment.LIGHT,
+            "Po vyšší zátěži v tréninku spárovaném s Garminem dnes jen velmi lehce.") else null).maxByOrNull { it.adjustment.ordinal }
     val week = when {
         load?.adjustment == WeekAdjustment.REST -> load
         warning != null && load?.adjustment == WeekAdjustment.LIGHT ->
@@ -227,7 +231,8 @@ internal fun coachForToday(
             mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
     } else single
     val personalized = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision)
-    val result = reconcileToday(personalized, day, zone, sport, activity, recovery, targets, decision)
+    val measured = personalized.copy(target = range?.takeIf { personalized.steps.isNotEmpty() })
+    val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
         if (proposed.mix != null) when {

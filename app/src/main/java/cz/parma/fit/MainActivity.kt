@@ -157,6 +157,17 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         screen.addView(todayCard)
+        button("Garmin • porovnání a regenerace") {
+            val today = LocalDate.now()
+            val activity = coachActivity?.takeIf { it.first == today }?.second
+            val logs = getSharedPreferences("guided_session_v1",MODE_PRIVATE).all
+            val comparison = postTraining(activity,logs,today,ZoneId.systemDefault()).summary
+            val map = recoveryMap(today,activity?.history,shiftPreferences().all,logs)
+            android.app.AlertDialog.Builder(this).setTitle("Plán a skutečnost • 28 dní")
+                .setMessage(comparison.ifBlank { "Čekám na potvrzený trénink z této verze." } +
+                    "\n\n" + map).setPositiveButton("Zavřít",null)
+                .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
+        }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         button("Jídelníček a nákup") { openMeals() }
         button("Výsledky za 7 a 28 dní") { showProgressReport() }
@@ -557,7 +568,8 @@ class MainActivity : ComponentActivity() {
         }
         coachRead = lifecycleScope.launch {
             val result = try {
-                readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day)
+                readCoachToday(HealthConnectClient.getOrCreate(this@MainActivity), day,
+                    getSharedPreferences("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) { null }
@@ -589,9 +601,11 @@ class MainActivity : ComponentActivity() {
             WorkoutPlan(today, it.optString("kind"), it.optInt("minutes")) to range
         }
         val activity = coachActivity?.takeIf { it.first == today }?.second
+        val performance = postTraining(activity, getSharedPreferences("guided_session_v1",MODE_PRIVATE).all,
+            today, ZoneId.systemDefault())
         val result = coachForToday(today, LocalTime.now(), ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
-            DailyGoal.on(today, prefs.all)?.kind, activity, skipped, prefs.coachRecovery(today),
+            DailyGoal.on(today, prefs.all)?.kind, activity?.copy(excessiveLoad = performance.reduce), skipped, prefs.coachRecovery(today),
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }

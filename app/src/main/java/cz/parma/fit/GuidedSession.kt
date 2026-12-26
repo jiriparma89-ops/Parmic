@@ -12,7 +12,8 @@ internal data class GuidedSession private constructor(
     private val savedMillis: Long,
     private val since: Long?,
     private val boot: Int,
-    val skippedIndices: Set<Int> = emptySet()
+    val skippedIndices: Set<Int> = emptySet(),
+    val startedAt: Long? = null
 ) {
     val paused get() = since == null
     private val duration = plan.steps.sumOf { it.seconds.toLong() } * 1000
@@ -55,6 +56,8 @@ internal data class GuidedSession private constructor(
 
     fun encode(): String = JSONObject().apply {
         put("version", 1)
+        startedAt?.let { put("startedAt",it) }
+        plan.target?.let { put("low",it.first); put("high",it.last) }
         put("day", day.toString())
         put("boot", boot)
         put("saved", savedMillis)
@@ -75,8 +78,8 @@ internal data class GuidedSession private constructor(
     }.toString()
 
     companion object {
-        fun start(plan: GuidedPlan, day: LocalDate, now: Long, boot: Int = 0) =
-            GuidedSession(plan.copy(steps = plan.steps.toList()), day, 0, now, boot)
+        fun start(plan: GuidedPlan, day: LocalDate, now: Long, boot: Int = 0, startedAt: Long? = null) =
+            GuidedSession(plan.copy(steps = plan.steps.toList()), day, 0, now, boot, startedAt = startedAt)
 
         fun decode(raw: String, boot: Int = 0): GuidedSession? = runCatching {
             val obj = JSONObject(raw)
@@ -88,7 +91,8 @@ internal data class GuidedSession private constructor(
             }
             val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"),
                 CoachMode.entries.find { it.name == obj.optString("mode") }, Mix.parse(obj.optString("mix")),
-                obj.optInt("focus",-1).takeIf { it in 0..3 }, obj.optBoolean("easy",true))
+                obj.optInt("focus",-1).takeIf { it in 0..3 }, obj.optBoolean("easy",true),
+                coachRange(obj.optString("low"),obj.optString("high")))
             val skipped = obj.optJSONArray("skipped") ?: JSONArray()
             val indices = (0 until skipped.length()).map { skipped.getInt(it) }.toSet()
             require(indices.all { it in steps.indices && steps[it].moveId != null })
@@ -97,7 +101,7 @@ internal data class GuidedSession private constructor(
             // elapsedRealtime is valid only on the same boot. Never count shutdown as exercise.
             val sameBoot = obj.getInt("boot") == boot
             GuidedSession(plan, LocalDate.parse(obj.getString("day")), obj.getLong("saved"),
-                since.takeIf { sameBoot && it >= 0 }, boot, indices)
+                since.takeIf { sameBoot && it >= 0 }, boot, indices, obj.optLong("startedAt",-1L).takeIf { it > 0 })
         }.getOrNull()
     }
 }
