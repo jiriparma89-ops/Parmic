@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToLong
 
 // Parse the diary once. A missing day is unknown rather than a day with no intake.
-internal fun dailyGoalRatios(today: LocalDate, settings: Map<String, *>): Map<LocalDate, Double> = runCatching {
+private fun dailyIntakes(today: LocalDate, settings: Map<String, *>): Map<LocalDate, Int> = runCatching {
     val meals = JSONArray(settings["foods"] as? String ?: "[]")
     val rows = mutableMapOf<LocalDate, MutableList<Double?>>()
     for (i in 0 until meals.length()) {
@@ -19,15 +19,20 @@ internal fun dailyGoalRatios(today: LocalDate, settings: Map<String, *>): Map<Lo
             rows.getOrPut(day) { mutableListOf() }.add(mealNumber(meal.optString("kcal")))
     }
     rows.mapNotNull { (day, values) ->
-        val goal = DailyGoal.on(day, settings)?.kcal ?: return@mapNotNull null
-        val logged = diaryTotal(values) ?: return@mapNotNull null
-        day to logged * 100.0 / goal
+        diaryTotal(values)?.let { day to it }
     }.toMap()
 }.getOrDefault(emptyMap())
 
+internal fun dailyGoalRatios(today: LocalDate, settings: Map<String, *>,
+    intake: Map<LocalDate, Int> = dailyIntakes(today, settings)): Map<LocalDate, Double> =
+    intake.mapNotNull { (day, logged) ->
+        val goal = DailyGoal.on(day, settings)?.kcal ?: return@mapNotNull null
+        day to logged * 100.0 / goal
+    }.toMap()
+
 internal fun progressReport(
     now: Instant, zone: ZoneId, sessions: List<WorkoutSession>?, sleep: List<SleepEntry>?,
-    settings: Map<String, *>
+    settings: Map<String, *>, weightSettings: Map<String, *> = emptyMap<String, String>()
 ): String {
     val today = now.atZone(zone).toLocalDate()
     val from = today.minusDays(27).atStartOfDay(zone).toInstant()
@@ -41,7 +46,9 @@ internal fun progressReport(
         .filterKeys { it in nights }.mapNotNull { (day, records) ->
             mainSleep(records, records.maxOf { it.end }, zone)?.let { day to it.upperMinutes }
         }.toMap()
-    val goals = dailyGoalRatios(today, settings)
+    val intake = dailyIntakes(today, settings)
+    val goals = dailyGoalRatios(today, settings, intake)
+    val weights = weightHistory(weightSettings, today)
     fun percent(values: List<Double>) = if (values.isEmpty()) "–" else "${values.average().roundToLong()} %"
     fun duration(minutes: Long) = "${minutes / 60} h ${minutes % 60} min"
     fun stamp(last: Instant?, sources: List<String>, accessible: Boolean): String {
@@ -52,6 +59,7 @@ internal fun progressReport(
         return "${sources.distinct().sorted().joinToString()} • ${clock.format(last)} (před $elapsed)"
     }
     return buildString {
+        appendLine(weekReview(today, activity, mainNights, intake, weights, settings))
         for (size in listOf(7, 28)) {
             val first = today.minusDays(size - 1L)
             val active = activity.filterKeys { it >= first }.values
@@ -60,6 +68,7 @@ internal fun progressReport(
             val ratios = goals.filterKeys { it >= first.minusDays(1) }.values.toList()
             appendLine("$size DNÍ   •   ${first.format(formats)} – ${today.format(formats)}")
             appendLine("Trénink • " + if (active.isEmpty()) "–" else "${duration(active.sum())} • dny s aktivitou ${active.size}/$size")
+            appendLine("Hmotnost • " + meanWeight(weights.filterKeys { it >= first }.values, size))
             appendLine("Spánek včetně bdění • " + if (nightsHere.isEmpty()) "–" else
                 "průměr ${duration(nightsHere.average().roundToLong())} (${nightsHere.size}/$size dní)")
             appendLine("Regenerace • " + if (rest.isEmpty()) "–" else
