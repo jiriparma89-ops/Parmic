@@ -85,7 +85,7 @@ internal class VoiceMeal(
                 }
                 return@setOnClickListener
             }
-            val foods = host.getSharedPreferences("parma_fit",Activity.MODE_PRIVATE).all["foods"] as? String
+            val foods = host.diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all["foods"] as? String
             val parts = dictatedParts(text,foods)
             if (parts == null) {
                 input.error = "Bez úplné shody. Zkontroluj názvy, jednotky i porce. Použij nejvýše osm různých položek."

@@ -56,8 +56,8 @@ internal class ShiftMeals(
     private val parent: LinearLayout,
     private val fill: (MealSlot,FoodPortion) -> Unit
 ) {
-    private val diary = host.getSharedPreferences("parma_fit",Activity.MODE_PRIVATE)
-    private val plan = host.getSharedPreferences("dinnerPlanV1",Activity.MODE_PRIVATE)
+    private val diary = host.diaryPrefs("parma_fit",Activity.MODE_PRIVATE)
+    private val plan = host.diaryPrefs("dinnerPlanV1",Activity.MODE_PRIVATE)
     private fun button() = Button(host).apply {
         isAllCaps = false
         setTextColor(Color.WHITE)
