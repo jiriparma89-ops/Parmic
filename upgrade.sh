@@ -1,0 +1,144 @@
+set -euo pipefail
+pkg=cz.parma.fit.preview
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
+adb install old.apk
+dir=shared_prefs
+adb shell run-as "$pkg" mkdir -p "$dir"
+cat > parma_fit.xml <<'XML'
+<map>
+<string name="shifts">{"2026-03-03":"D","2026-03-04":"SD"}</string>
+<string name="foods">[{"day":"2026-03-03","time":"08:15","meal":"Snídaně","name":"Test","kcal":331,"protein":12}]</string>
+<string name="workouts">[{"day":"2026-03-04","kind":"Kolo","minutes":27}]</string>
+<string name="dailyGoal.2026-03-03">FITNESS:2110</string>
+</map>
+XML
+echo '<map><string name="2026-03-04">83.75</string></map>' >parmic_manual_weight_kg.xml
+echo '<map><string name="completed.2026-03-04">WALK:12</string><string name="effort.2026-03-04">RIGHT</string></map>' >guided_session_v1.xml
+for name in parma_fit parmic_manual_weight_kg guided_session_v1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
+for perm in READ_SLEEP READ_STEPS READ_HEART_RATE READ_EXERCISE READ_ACTIVE_CALORIES_BURNED; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
+for code in 25 26; do
+ if [ "$code" = 26 ]; then adb install -r dist/Parmic-Preview.apk; fi
+ adb shell dumpsys package "$pkg" > package$code
+ grep "versionCode=$code " package$code
+ grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|ACTIVE_CALORIES_BURNED): granted=' package$code | sed 's@, flags=.*@@' | sort > permissions$code || true
+ cat permissions$code
+ test "$(grep -c 'granted=true' permissions$code)" = 5
+ adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
+ sleep 6
+ adb logcat -d -s AndroidRuntime:E
+ adb shell pidof "$pkg"
+ adb shell am force-stop "$pkg"
+ for name in parma_fit parmic_manual_weight_kg guided_session_v1; do
+  adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
+ done
+done
+cmp permissions25 permissions26
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1']:
+ def fields(s): return {x.get('name'):x.text for x in ET.parse(name+s+'.xml').getroot()}
+ for key,value in fields('').items():
+  assert value==fields('25')[key]==fields('26')[key]
+  print(key,'PASS')
+PY
+# Synthetic paused workout in isolated emulator storage. No modification of a real device.
+trap 'adb logcat -d -s AndroidRuntime:E' EXIT
+python3 - <<'PY'
+import json,xml.etree.ElementTree as ET
+root=ET.parse('guided_session_v1.xml')
+steps=[dict(title=('Pauza' if i%2 else 'Ramena')+' • kolo '+str(i//2+1)+'/10',seconds=40 if i==2 else 6,description='Pomalu kruž rameny.' if i%2==0 else 'Uvolni ramena.', move='shoulder-rolls' if i%2==0 else '') for i in range(20)]
+ET.SubElement(root.getroot(),'string',name='running').text=json.dumps(dict(version=1,boot=1,saved=0,since=-1,title='Průvodce',note='Test na emulátoru',day='2026-12-25',steps=steps))
+root.write('timer.xml',encoding='utf-8')
+PY
+adb shell -T run-as "$pkg" tee "$dir/guided_session_v1.xml" <timer.xml >/dev/null
+adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
+sleep 3
+adb shell uiautomator dump /sdcard/paused.xml
+adb exec-out cat /sdcard/paused.xml >paused.xml
+python3 - <<'PY' >point
+import re,xml.etree.ElementTree as ET
+button=next(n for n in ET.parse("paused.xml").iter("node") if n.get('text','').lower()=='pokračovat')
+x,y,r,b=map(int,re.findall('[0-9]+',button.get('bounds')))
+print((x+r)//2,(y+b)//2)
+PY
+read -r x y <point
+adb shell input tap "$x" "$y"
+sleep 2
+dump_timer() {
+ adb shell dumpsys activity service "$pkg/cz.parma.fit.TrainingService" | grep 'interval='
+}
+dump_timer | tee before
+adb shell input keyevent KEYCODE_SLEEP
+sleep 16
+adb shell dumpsys power | grep -E 'mWakefulness=(Asleep|Dozing)'
+dump_timer | tee asleep
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 2
+dump_timer | tee awake
+python3 - <<'PY'
+import re
+def values(path):
+ s=open(path).read()
+ assert 'wake=true' in s
+ return [int(re.search(key+'=([0-9]+)',s)[1]) for key in ['interval','cues']]
+a,b,c=map(values,['before','asleep','awake'])
+assert b[0]>=a[0]+2 and b[1]>=a[1]+2 and c[0]>=b[0]
+print('PASS screen off and resume',a,b,c)
+PY
+adb exec-out screencap -p >timer.png
+adb shell input tap "$x" "$y"
+sleep 2
+adb exec-out run-as "$pkg" cat "$dir/guided_session_v1.xml" >after.xml
+python3 - <<'PY'
+import json,xml.etree.ElementTree as ET
+root=ET.parse('after.xml')
+obj=json.loads(root.find(".//string[@name='running']").text)
+assert obj['since']==-1 and obj['saved']>=16000
+print('PASS pause',obj['saved'],root.find(".//string[@name='voiceStatus']").text)
+PY
+adb shell input tap "$x" "$y"
+sleep 1
+# No ANT services installed on this emulator. Verify the actual unavailable-device branch.
+width=$(adb shell wm size | head -1 | sed 's/.*: //;s/x.*//')
+adb shell input tap "$x" "$((y+43*width/350))"
+sleep 1
+adb exec-out screencap -p >prompt.png
+adb shell input keyevent KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER
+sleep 2
+adb exec-out screencap -p >unavailable.png
+dump_timer | grep 'wake=true'
+adb shell input tap "$x" "$y"
+sleep 2
+adb shell uiautomator dump /sdcard/check.xml
+adb exec-out cat /sdcard/check.xml >check.xml
+grep -q 'Chybí služba ANT+' check.xml || grep -q 'Pauza • tep se nesleduje' check.xml
+for swipe in 1 2 3 4; do
+ if python3 - <<'PY' >pt
+import re,xml.etree.ElementTree as ET
+for node in ET.parse("check.xml").iter("node"):
+ if 'kontrola připojení' in node.get('text','').lower():
+  x,y,r,b=map(int,re.findall('[0-9]+',node.get('bounds')))
+  if b-y>35:
+   print((x+r)//2,(y+b)//2)
+   exit(0)
+exit(1)
+PY
+ then
+  read -r tx ty <pt
+  adb shell input tap "$tx" "$ty"
+  break
+ fi
+ adb shell input swipe 460 1540 460 840 540
+ sleep 1
+ adb shell uiautomator dump /sdcard/check.xml
+ adb exec-out cat /sdcard/check.xml >check.xml
+done
+sleep 1
+adb exec-out screencap -p >guide.png
+adb shell uiautomator dump /sdcard/guide.xml
+adb exec-out cat /sdcard/guide.xml >guide.xml
+grep -q 'ANT Radio Service' guide.xml
+grep -q 'ANT+ Plugins Service' guide.xml
+grep -q 'všech 5 oprávnění' guide.xml
+echo 'PASS guide shows missing services and five Health Connect permissions'

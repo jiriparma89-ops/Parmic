@@ -1,0 +1,43 @@
+name: Signed Preview 25 to 26
+on:
+  push:
+    branches: [cloud/upgrade78]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51902150232 -n Parmic-Preview-0.7.8-26-8b909c7f268cebe2c0725afdd8f9afc9caea3f78 -D dist
+          gh release download preview-v0.7.7 -p Parmic-Preview.apk -O old.apk
+          echo '28f13603a9b8f35f2105c467146ddc3ba40a81b20d964234f454ec6fa6b221d2  old.apk' | sha256sum -c -
+          (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          script: bash upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Timer
+          path: |
+            timer.png
+            guide.png
+            guide.xml
+            prompt.png
+            unavailable.png
+            before
+            asleep
+            awake
+            paused.xml
