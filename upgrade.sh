@@ -46,7 +46,7 @@ trap 'adb logcat -d -s AndroidRuntime:E' EXIT
 python3 - <<'PY'
 import json,xml.etree.ElementTree as ET
 root=ET.parse('guided_session_v1.xml')
-steps=[dict(title=('Pauza' if i%2 else 'Ramena')+' • kolo '+str(i//2+1)+'/10',seconds=40 if i==2 else 6,description='Pomalu kruž rameny.' if i%2==0 else 'Uvolni ramena.', move='shoulder-rolls' if i%2==0 else '') for i in range(20)]
+steps=[dict(title=('Pauza' if i%2 else 'Ramena')+' • kolo '+str(i//2+1)+'/3',seconds=40 if i==2 else 6,description='Pomalu kruž rameny.' if i%2==0 else 'Uvolni ramena.', move='shoulder-rolls' if i%2==0 else '') for i in range(6)]
 ET.SubElement(root.getroot(),'string',name='running').text=json.dumps(dict(version=1,boot=1,saved=0,since=-1,title='Průvodce',note='Test na emulátoru',day='2026-12-25',steps=steps))
 root.write('timer.xml',encoding='utf-8')
 PY
@@ -113,7 +113,7 @@ sleep 2
 adb shell uiautomator dump /sdcard/check.xml
 adb exec-out cat /sdcard/check.xml >check.xml
 grep -q 'Chybí služba ANT+' check.xml || grep -q 'Pauza • tep se nesleduje' check.xml
-for swipe in 1 2 3 4; do
+for swipe in {1..15}; do
  if python3 - <<'PY' >pt
 import re,xml.etree.ElementTree as ET
 for node in ET.parse("check.xml").iter("node"):
