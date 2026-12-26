@@ -1,6 +1,8 @@
 package cz.parma.fit
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -68,6 +70,7 @@ private fun List<WorkoutSession>.yesterdayWalks(day: LocalDate, zone: ZoneId): L
 // Today's training is independent of the selected dashboard period and step permissions.
 internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
     settings: Map<String,*> = emptyMap<String,String>(), fullHistory: Boolean = false,
+    movement: (Movement) -> Unit = {},
     diagnostics: (Set<String>,Boolean,Instant?) -> Unit = { _,_,_ -> }): CoachActivity? {
     val zone = ZoneId.systemDefault()
     val now = Instant.now()
@@ -117,6 +120,15 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
                 record.samples.map { record.metadata.dataOrigin.packageName to WorkoutPulse(it.time, it.beatsPerMinute) }
             } to page.pageToken
         }
+    val steps = if (HealthPermission.getReadPermission(StepsRecord::class) in granted) coachSource {
+        val total = StepsRecord.COUNT_TOTAL
+        client.aggregate(AggregateRequest(setOf(total),TimeRangeFilter.between(midnight,now)))[total]
+    } else null
+    val ambient = if (canRead && today.isEmpty()) coachSource {
+        readPulse(TimeRangeFilter.between(maxOf(midnight,now.minusSeconds(7200)),now))
+            .filter { it.first == GARMIN_ORIGIN }.map { it.second }
+    } else null
+    movement(Movement(steps,sustainedRise(ambient.orEmpty(),now)))
     val samples = if (window.isNotEmpty() && canRead) coachSource {
         readPulse(TimeRangeFilter.between(window.minOf { it.start }, minOf(window.maxOf { it.end }, now)))
     }.orEmpty() else emptyList()
