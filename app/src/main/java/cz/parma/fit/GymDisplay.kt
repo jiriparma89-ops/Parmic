@@ -40,7 +40,7 @@ internal fun GuidedSession.gymReading(now: Long, sample: LiveSample?, status: St
 /** Window owned by TodayCard. All controls delegate to the persisted guided session. */
 internal class GymDisplay(
     host: Activity,
-    dark: Boolean,
+    private val dark: Boolean,
     toggle: () -> Unit,
     audio: () -> Unit
 ) : Dialog(host, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
