@@ -301,7 +301,7 @@ internal class TodayCard(
             val band = target?.let { " • cíl ${it.first}–${it.last}" }.orEmpty()
             val sample = AntHeart.pulse.sample(now)
             live.setTextColor(when {
-                session.paused || sample == null || target == null -> cyan
+                session.paused || sample == null || !sample.continuous(now) || target == null -> cyan
                 sample.bpm > target.last -> Color.rgb(255,144,122)
                 sample.bpm < target.first -> Color.rgb(130,192,255)
                 else -> Color.rgb(101,235,167)
@@ -309,7 +309,8 @@ internal class TodayCard(
             live.text = when {
                 session.paused -> "Pauza • tep se nesleduje"
                 sample == null -> AntHeart.status + band
-                else -> "ANT+ • ${sample.bpm} tep/min$band • ${pulseBand(sample.bpm,target)}"
+                !sample.continuous(now) -> "ANT+ • ${sample.quality(now)}$band"
+                else -> "ANT+ • ${sample.bpm} tep/min$band • ${pulseBand(sample.bpm,target)}\n${sample.quality(now)}"
             }
         }
         val work = current?.first?.moveId != null
