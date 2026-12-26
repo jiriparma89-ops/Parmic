@@ -295,11 +295,17 @@ internal class TodayCard(
         guide.showMove(current?.first?.moveId)
         live.visibility = if (current != null) VISIBLE else GONE
         connect.visibility = if (current != null && !session.paused) VISIBLE else GONE
-        connect.text = if (AntHeart.connected) "Odpojit ANT+" else "Připojit ANT+"
+        connect.text = if (AntHeart.connectedOrRetrying) "Odpojit ANT+" else "Připojit ANT+"
         if (current != null) {
             val target = session.cardioTarget(now)
             val band = target?.let { " • cíl ${it.first}–${it.last}" }.orEmpty()
             val sample = AntHeart.pulse.sample(now)
+            live.setTextColor(when {
+                session.paused || sample == null || target == null -> cyan
+                sample.bpm > target.last -> Color.rgb(255,144,122)
+                sample.bpm < target.first -> Color.rgb(130,192,255)
+                else -> Color.rgb(101,235,167)
+            })
             live.text = when {
                 session.paused -> "Pauza • tep se nesleduje"
                 sample == null -> AntHeart.status + band

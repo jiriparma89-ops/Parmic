@@ -67,7 +67,8 @@ private fun List<WorkoutSession>.yesterdayWalks(day: LocalDate, zone: ZoneId): L
 
 // Today's training is independent of the selected dashboard period and step permissions.
 internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
-    settings: Map<String,*> = emptyMap<String,String>(), fullHistory: Boolean = false): CoachActivity? {
+    settings: Map<String,*> = emptyMap<String,String>(), fullHistory: Boolean = false,
+    diagnostics: (Set<String>,Boolean,Instant?) -> Unit = { _,_,_ -> }): CoachActivity? {
     val zone = ZoneId.systemDefault()
     val now = Instant.now()
     val midnight = day.atStartOfDay(zone).toInstant()
@@ -86,15 +87,22 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
             page.records.map { it.asSleepEntry() } to page.pageToken
         }
     } else null
+    var modified: Instant? = null
     val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) readWindow { range ->
+        modified = null
         healthPages { token ->
             val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
             currentCoroutineContext().ensureActive()
             page.records.map {
+                if (it.metadata.dataOrigin.packageName == GARMIN_ORIGIN && it.endTime <= now) {
+                    val stamp = it.metadata.lastModifiedTime
+                    if (stamp > Instant.EPOCH && stamp <= now && stamp > (modified ?: Instant.EPOCH)) modified = stamp
+                }
                 WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
             } to page.pageToken
         }
     } else null
+    diagnostics(granted,sessions != null,modified.takeIf { sessions != null })
     // One paged request for the entire exercise window, never one query per activity.
     val today = sessions.orEmpty().todaySessions(midnight, now)
     // Today's records always take priority. Only query yesterday if there is
