@@ -2,7 +2,7 @@ package cz.parma.fit
 
 import java.time.LocalDate
 
-private val focusLabels = listOf("horní část těla", "střed těla", "kondice", "celé tělo")
+internal val focusLabels = listOf("horní část těla", "střed těla", "kondice", "celé tělo")
 
 // A position preference never overrides a knee restriction or an adverse rating.
 internal fun allowedMoves(read: (String) -> String?): List<Move> = moves.filter {
@@ -32,12 +32,14 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val last = dates.firstOrNull()
     val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1) % 4
     fun ids(date: LocalDate) = read("moves.$date").orEmpty().split(',').toSet()
-    fun difficult(date: LocalDate) = read("effort.$date") == "HARD" ||
+    fun knee(date: LocalDate) = read("response.${date.plusDays(1)}.knee") == "PAIN"
+    fun difficult(date: LocalDate) = knee(date) || read("effort.$date") == "HARD" ||
         read("response.${date.plusDays(1)}") in setOf("LOW","TIRED")
     val recent = dates.filter { it >= day.minusDays(7) }
     val adverse = recent.filter(::difficult).flatMap(::ids).toSet()
     val useCount = dates.flatMap(::ids).groupingBy { it }.eachCount()
-    val light = plan.easy || recent.firstOrNull()?.let(::difficult) == true
+    val kneeConcern = recent.any(::knee)
+    val light = plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
 
     // A single posture for the entire block avoids timed chair/floor transfers.
     // Prefer movements in the next focus. If restricted, fill from the same posture.
@@ -87,6 +89,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         light -> "Velmi lehce, 20 s pohybu a 40 s pauzy."
         else -> "Lehce, 30 s pohybu a 30 s pauzy."
     }
+    val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     return plan.copy(title = plan.title.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
-        steps = steps, focus = focus, note = "$format Při bolesti skonči.\n${plan.note}")
+        steps = steps, focus = focus, easy = light, note = "$caution$format Při bolesti skonči.\n${plan.note}")
 }

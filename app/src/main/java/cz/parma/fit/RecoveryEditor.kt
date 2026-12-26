@@ -19,7 +19,8 @@ internal fun SharedPreferences.coachRecovery(day: LocalDate): CoachRecovery =
         CoachMode.entries.find { getString("coachMode", null) == "$day:${it.name}" } ?: CoachMode.AUTO,
         getString("coachShortDay", null) == day.toString(),
         getString("coachBedtime", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
-        getString("coachLowEnergyDay", null) == day.toString()
+        getString("coachLowEnergyDay", null) == day.toString(),
+        bikeTarget = coachRange(getString("coachBikeLow", "").orEmpty(), getString("coachBikeHigh", "").orEmpty())
     )
 
 internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit) {
@@ -49,7 +50,7 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
     val lowEnergy = flag("Mám dnes málo energie", current.lowEnergy)
     val tired = flag("Jsem unavený nebo nevyspalý", current.tired)
     content.addView(TextView(this).apply {
-        text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro lehkou chůzi můžeš zadat své ověřené rozmezí tepu i na další dny. Pokud ho neznáš, nech obě pole prázdná. Tep se nesleduje živě."
+        text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro chůzi a kolo můžeš uložit různá ověřená rozmezí tepu i na další dny. Neznámé rozmezí nech prázdné. Tep nedoháněj."
     })
     var bedtime = current.bedtime?.takeIf { it >= LocalDateTime.now().minusHours(1) }
     val format = DateTimeFormatter.ofPattern("d. M. HH:mm")
@@ -80,8 +81,12 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
         setText(value?.toString().orEmpty())
         content.addView(this)
     }
+    content.addView(TextView(this).apply { text = "Chůze na pásu" })
     val low = bpm("Od (tep/min)", current.target?.first)
     val high = bpm("Do (tep/min)", current.target?.last)
+    content.addView(TextView(this).apply { text = "Spinningové kolo" })
+    val bikeLow = bpm("Od (tep/min)", current.bikeTarget?.first)
+    val bikeHigh = bpm("Do (tep/min)", current.bikeTarget?.last)
     val dialog = AlertDialog.Builder(this).setTitle("Jak se dnes cítíš?")
         .setView(ScrollView(this).apply { addView(content) })
         .setNegativeButton("Zrušit", null).setPositiveButton("Uložit", null).show()
@@ -92,10 +97,19 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
             high.error = "Zadej obě hranice od nižší po vyšší nebo obě pole vymaž."
             return@setOnClickListener
         }
+        val bikeFrom = bikeLow.text.toString().trim()
+        val bikeTo = bikeHigh.text.toString().trim()
+        if (!validWorkoutHr(bikeFrom,bikeTo)) {
+            bikeHigh.error = "Zadej obě hranice pro kolo nebo obě pole vymaž."
+            return@setOnClickListener
+        }
         if (LocalDate.now() != day) {
             Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
         } else {
             prefs.edit()
+                .putString("coachBikeLow",bikeFrom).putString("coachBikeHigh",bikeTo)
+                .putString("response.$day.knee", if (pain.isChecked) "PAIN" else null)
+                .putString("response.$day.energy", if (lowEnergy.isChecked) "LOW" else null)
                 .putString("response.$day", when {
                     tired.isChecked -> "TIRED"
                     lowEnergy.isChecked -> "LOW"
