@@ -8,7 +8,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal const val GARMIN_ORIGIN = "com.garmin.android.apps.connectmobile"
-internal data class Performance(val summary: String, val reduce: Boolean, val latest: String? = null)
+internal data class Performance(val summary: String, val reduce: Boolean, val latest: String? = null,
+    val timers: List<TrainingWindow> = emptyList())
 internal data class TrainingWindow(val session: GuidedSession, val start: Instant, val end: Instant) {
     val plan get() = session.plan
     val cardio get() = plan.mix?.cardio?.times(60) ?: plan.totalSeconds
@@ -121,5 +122,5 @@ internal fun postTraining(activity: CoachActivity?, settings: Map<String,*>, day
             append("Hodinky nepotvrzují provedení cviků. Minuty a kalorie znovu nepřičítám.")
         }
     }
-    return Performance(summary,reduce,latest)
+    return Performance(summary,reduce,latest,timers)
 }

@@ -35,50 +35,64 @@ internal fun ComponentActivity.showProgressReport() {
         .setMessage("Načítám deník a Health Connect…")
         .setPositiveButton("Zavřít", null).show()
     val job = lifecycleScope.launch {
-        val text = withContext(Dispatchers.IO) {
-            val now = Instant.now()
-            val zone = ZoneId.systemDefault()
-            val today = now.atZone(zone).toLocalDate()
-            suspend fun <T> days(load: suspend (TimeRangeFilter) -> T): T? {
-                for (n in listOf(91L,29L,8L)) {
-                    val first = today.minusDays(n).atStartOfDay(zone).toInstant()
-                    readMetric { load(TimeRangeFilter.between(first,now)) }?.let { return it }
-                }
-                return null
-            }
-            val client = readMetric { HealthConnectClient.getOrCreate(applicationContext) }
-            val granted = readMetric { client?.permissionController?.getGrantedPermissions() }.orEmpty()
-            val sessions = async {
-                if (client == null || HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in granted) null
-                else days { range ->
-                    healthPages { token ->
-                        val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
-                        currentCoroutineContext().ensureActive()
-                        page.records.map {
-                            WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
-                        } to page.pageToken
-                    }
-                }
-            }
-            val sleep = async {
-                if (client == null || HealthPermission.getReadPermission(SleepSessionRecord::class) !in granted) null
-                else days { range ->
-                    healthPages { token ->
-                        val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
-                        currentCoroutineContext().ensureActive()
-                        page.records.map { it.asSleepEntry() } to page.pageToken
-                    }
-                }
-            }
-            val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
-            val weights = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
-            val guided = diaryPrefs("guided_session_v1", Context.MODE_PRIVATE).all
-            val aggregates = if (client == null) PersonalHistory() else readPersonalMetrics(client,today,zone,granted)
-            val history = personalHistory(now,zone,sessions.await(),sleep.await(),aggregates)
-            personalReport(today,history,settings,weightHistory(weights,today),guided) + "\n" +
-                progressReport(now, zone, sessions.await(), sleep.await(), settings, weights)
-        }
+        val data = progressData()
+        val text = withContext(Dispatchers.Default) { data.report() }
         if (dialog.isShowing && !isFinishing && !isDestroyed) dialog.setMessage(text)
     }
     dialog.setOnDismissListener { job.cancel() }
 }
+
+internal class ProgressData(
+    val now: Instant, val zone: ZoneId, val sessions: List<WorkoutSession>?, val nights: List<SleepEntry>?,
+    val settings: Map<String,*>, val weights: Map<String,*>, val guided: Map<String,*>,
+    val aggregates: PersonalHistory
+) {
+    val today = now.atZone(zone).toLocalDate()
+    val history = personalHistory(now,zone,sessions,nights,aggregates)
+    val weight = weightHistory(weights,today)
+    val personal = personalReport(today,history,settings,weight,guided)
+    fun report() = personal + "\n" + progressReport(now,zone,sessions,nights,settings,weights)
+}
+
+internal suspend fun ComponentActivity.progressData(compare: Boolean = false): ProgressData =
+    withContext(Dispatchers.IO) {
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val today = now.atZone(zone).toLocalDate()
+        suspend fun <T> days(load: suspend (TimeRangeFilter) -> T): T? {
+            for (n in if (compare) listOf(181L,91L,29L,8L) else listOf(91L,29L,8L)) {
+                val first = today.minusDays(n).atStartOfDay(zone).toInstant()
+                readMetric { load(TimeRangeFilter.between(first,now)) }?.let { return it }
+            }
+            return null
+        }
+        val client = readMetric { HealthConnectClient.getOrCreate(applicationContext) }
+        val granted = readMetric { client?.permissionController?.getGrantedPermissions() }.orEmpty()
+        val sessions = async {
+            if (client == null || HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in granted) null
+            else days { range ->
+                healthPages { token ->
+                    val page = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token))
+                    currentCoroutineContext().ensureActive()
+                    page.records.map {
+                        WorkoutSession(it.startTime, it.endTime, it.exerciseType, it.metadata.dataOrigin.packageName)
+                    } to page.pageToken
+                }
+            }
+        }
+        val sleep = async {
+            if (client == null || HealthPermission.getReadPermission(SleepSessionRecord::class) !in granted) null
+            else days { range ->
+                healthPages { token ->
+                    val page = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageToken = token))
+                    currentCoroutineContext().ensureActive()
+                    page.records.map { it.asSleepEntry() } to page.pageToken
+                }
+            }
+        }
+        val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
+        val weights = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
+        val guided = diaryPrefs("guided_session_v1", Context.MODE_PRIVATE).all
+        val aggregates = if (client == null) PersonalHistory() else readPersonalMetrics(client,today,zone,granted)
+        ProgressData(now,zone,sessions.await(),sleep.await(),settings,weights,guided,aggregates)
+    }

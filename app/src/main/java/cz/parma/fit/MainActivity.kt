@@ -160,22 +160,39 @@ class MainActivity : ComponentActivity() {
         picker.show()
     }
 
+    private lateinit var design: SportShell
+    override fun attachBaseContext(base: Context) {
+        val config=android.content.res.Configuration(base.resources.configuration)
+        val dark=base.getSharedPreferences("appearance",0).getBoolean("dark",true)
+        config.uiMode=(config.uiMode and 48.inv()) or (if(dark) 32 else 16)
+        super.attachBaseContext(base.createConfigurationContext(config))
+    }
+
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let {
             selectedDate = LocalDate.ofEpochDay(it.getLong("dashboardDate", selectedDate.toEpochDay()))
             period = it.getInt("dashboardPeriod", 0).coerceIn(0, 2)
         }
-        window.statusBarColor=Color.rgb(12,19,30)
-        window.navigationBarColor=Color.rgb(12,19,30)
-        val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(12,19,30)) }
-        overviewScroll = scroll
-        screen=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(28,38,28,40)
+        val dark=resources.configuration.uiMode and 48 == 32
+        design=SportShell(this,dark) {
+            if (listOf(food,calories,protein,portionWeight,workoutMinutes,workoutMinHr,workoutMaxHr).any { it.text.isNotBlank() } || photoUri.isNotEmpty())
+                toast("Nejdřív dokonči rozepsaný záznam.")
+            else {
+                getSharedPreferences("appearance",0).edit().putBoolean("dark",!dark).apply()
+                recreate()
+            }
         }
-        scroll.addView(screen)
-        setContentView(scroll)
+        window.statusBarColor=design.base
+        window.navigationBarColor=design.card
+        if (!dark) window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val scroll=design.scroll
+        overviewScroll=scroll
+        screen=design.pages[0]
+        setContentView(design.root)
+        design.slot.setOnClickListener{design.go(1)}
+        design.load.setOnClickListener{heavy.performClick()}
+
         dashboardSummary = label("Dnes • načítám…").apply {
             background = panel()
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -193,7 +210,7 @@ class MainActivity : ComponentActivity() {
                 renderCoach()
             })
         dayAdvice = label("").apply {
-            setTextColor(Color.rgb(99,221,240))
+            setTextColor(design.accent)
             setOnClickListener {
                 renderCoach()
                 android.app.AlertDialog.Builder(this@MainActivity).setTitle("Můj den")
@@ -212,7 +229,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         screen.addView(heavy)
-        screen.addView(todayCard)
+        screen.addView(design.timeline)
+        design.trainer=todayCard
+        todayCard.onStarted={ design.go(1) }
+        screen.removeView(dashboardSummary)
+        screen.addView(dashboardSummary)
+        screen=design.pages[1]
         feedback = label("").apply { visibility = View.GONE }
         button("Garmin • kontrola připojení") { garminGuide() }
         button("Garmin • porovnání a regenerace") {
@@ -227,7 +249,9 @@ class MainActivity : ComponentActivity() {
                 .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
         }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
+        screen=design.pages[2]
         button("Jídelníček a nákup") { openMeals() }
+        screen=design.pages[3]
         button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
@@ -237,7 +261,7 @@ class MainActivity : ComponentActivity() {
             minimumHeight=dp(52)
             isFocusable=true
             textSize=16f
-            setTextColor(Color.WHITE)
+            setTextColor(design.ink)
             setOnClickListener {
                 android.app.DatePickerDialog(this@MainActivity,{ _,y,m,d ->
                     openDashboardDay(LocalDate.of(y,m+1,d))
@@ -273,7 +297,7 @@ class MainActivity : ComponentActivity() {
         stepsHeading=label("KROKY  •  načítám…")
         stepsHeading.textSize=29f
         stepsHeading.setTypeface(null,Typeface.BOLD)
-        stepsHeading.setTextColor(Color.rgb(64,206,228))
+        stepsHeading.setTextColor(design.accent)
         stepsGraph=HourlyStepsChart(this)
         screen.addView(stepsGraph,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(238)))
         periodChart = PeriodStepChart(this).apply { visibility = View.GONE }
@@ -294,7 +318,7 @@ class MainActivity : ComponentActivity() {
         button("Spravovat oprávnění") { grant() }
         widgetConsent = CheckBox(this).apply {
             text = "Zobrazovat kroky a směnu ve widgetu na ploše"
-            setTextColor(Color.WHITE)
+            setTextColor(design.ink)
             isChecked = DailyWidget.enabled(this@MainActivity)
             setOnClickListener {
                 DailyWidget.setEnabled(this@MainActivity, isChecked)
@@ -302,6 +326,7 @@ class MainActivity : ComponentActivity() {
             }
             screen.addView(this)
         }
+        screen=design.pages[0]
         button("Dostupné aktualizace") { checkForUpdate(true) }
         header("Můj cíl dnes")
         goalSummary=label("").apply {
@@ -319,6 +344,7 @@ class MainActivity : ComponentActivity() {
                 scroll.post { scroll.smoothScrollTo(0, dateRow.top) }
             }
         }
+        screen=design.pages[3]
         header("Rozpis směn")
         label("Vyber fotografii rozpisu z galerie nebo textový soubor. Aplikace se pokusí rozpoznat směny a před uložením je nechá zkontrolovat. PDF zatím zůstává pouze podkladem.")
         shiftFile=label("Zatím není nahraný rozpis")
@@ -344,6 +370,8 @@ class MainActivity : ComponentActivity() {
         button("Smazat směnu vybraného dne") { deleteShift() }
         shiftHistory=label("")
         renderShifts()
+        screen=design.pages[1]
+        button("Vybrat datum ve statistikách") { openDashboardDay(selectedDate) }
         header("Plán tréninku")
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
@@ -359,6 +387,7 @@ class MainActivity : ComponentActivity() {
         button("Uložit plán na vybraný den") { saveWorkout() }
         workoutHistory=label("")
         renderWorkouts(emptyList(),null)
+        screen=design.pages[2]
         header("Přidat jídlo")
         meal=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -377,6 +406,7 @@ class MainActivity : ComponentActivity() {
                 food.setText(portion.name)
                 calories.setText(portion.kcal)
                 protein.setText(portion.protein.orEmpty())
+                design.go(2)
                 overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
                 toast("Zkontroluj porci a potvrď uložení jídla.")
             } else toast("Nejdřív dokonči rozepsané jídlo.")
@@ -430,6 +460,16 @@ class MainActivity : ComponentActivity() {
         history=label("")
         renderHistory()
         readHealth()
+        design.go(savedInstanceState?.getInt("page") ?: if(todayCard.isRunning) 1 else 0)
+        onBackPressedDispatcher.addCallback(this,object:androidx.activity.OnBackPressedCallback(true){
+            override fun handleOnBackPressed(){
+                if(design.index!=0) design.go(0) else {
+                    isEnabled=false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled=true
+                }
+            }
+        })
         if (savedInstanceState == null) openWidgetCoach(intent)
         checkForUpdate(false)
         if (savedInstanceState == null) historyDialog(automatic = true)
@@ -444,6 +484,7 @@ class MainActivity : ComponentActivity() {
                 food.setText(batch.dish.label + " (1 porce, odhad)")
                 calories.setText(batch.kcal.toString())
                 protein.setText(batch.protein.toString())
+                design.go(2)
                 overviewScroll.post { overviewScroll.smoothScrollTo(0, meal.top) }
                 toast("Zkontroluj porci a potvrď uložení jídla.")
             }
@@ -451,6 +492,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("page",design.index)
         outState.putLong("dashboardDate", selectedDate.toEpochDay())
         outState.putInt("dashboardPeriod", period)
         super.onSaveInstanceState(outState)
@@ -464,11 +506,13 @@ class MainActivity : ComponentActivity() {
 
     private fun openWidgetCoach(intent: Intent) {
         if (intent.action == DailyWidget.OPEN_COACH && DailyWidget.enabled(this)) {
+            design.go(1)
             overviewScroll.post { overviewScroll.smoothScrollTo(0, todayCard.top) }
         }
     }
 
     private fun openDashboardDay(day: LocalDate) {
+        design.go(3)
         selectedDate = day
         period = 0
         refreshPeriod()
@@ -515,28 +559,24 @@ class MainActivity : ComponentActivity() {
 
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
-    private fun panel():GradientDrawable = GradientDrawable().apply {
-        setColor(Color.rgb(24,36,51))
-        cornerRadius=dp(18).toFloat()
-        setStroke(dp(1),Color.rgb(40,56,74))
-    }
+    private fun panel() = design.box()
 
     private fun header(t:String) {
         screen.addView(TextView(this).apply {
-            text=t; textSize=25f; setTextColor(Color.WHITE); setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(14))
+            text=t; textSize=25f; setTextColor(design.ink); setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(14))
         })
     }
     private fun label(t:String):TextView {
         return TextView(this).apply {
-            text=t; textSize=16f; setTextColor(Color.rgb(199,212,222)); setPadding(0,dp(8),0,dp(12)); screen.addView(this)
+            text=t; textSize=16f; setTextColor(design.soft); setPadding(0,dp(8),0,dp(12)); screen.addView(this)
         }
     }
     private fun button(t:String, action:()->Unit) {
-        screen.addView(Button(this).apply { text=t; setTextColor(Color.WHITE); setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18,115,158))); setOnClickListener{action()} })
+        screen.addView(Button(this).apply { text=t; isAllCaps=false; setTextColor(design.accent); background=panel(); minHeight=dp(48); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)}; setOnClickListener{action()} })
     }
     private fun field(hintText:String,numeric:Boolean):EditText {
         return EditText(this).apply {
-            hint=hintText; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.rgb(160,177,192)); backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(64,206,228))
+            hint=hintText; setSingleLine(true); setTextColor(design.ink); setHintTextColor(design.soft); backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(64,206,228))
             if (numeric) inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             screen.addView(this)
         }
@@ -714,7 +754,7 @@ class MainActivity : ComponentActivity() {
         val now = LocalTime.now()
         val original = coachForToday(today, now, ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
-            DailyGoal.on(today, prefs.all)?.kind, activity?.copy(excessiveLoad = performance.reduce), skipped, prefs.coachRecovery(today),
+            DailyGoal.on(today, prefs.all)?.kind, activity?.copy(excessiveLoad = performance.reduce, confirmedWindows = performance.timers), skipped, prefs.coachRecovery(today),
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
@@ -735,6 +775,7 @@ class MainActivity : ComponentActivity() {
         val running = "running" in guided
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
             prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
+        design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)
         dayAdvice.visibility = if (running) View.GONE else View.VISIBLE
         heavy.visibility = dayAdvice.visibility
         dayAdvice.text = agenda.headline + "\nMůj den • plán a čas ›"
@@ -807,7 +848,7 @@ class MainActivity : ComponentActivity() {
         val monthTitle=TextView(this).apply {
             text=month.format(DateTimeFormatter.ofPattern("LLLL yyyy",java.util.Locale("cs","CZ")))
                 .replaceFirstChar { it.titlecase(java.util.Locale("cs","CZ")) }
-            setTextColor(Color.WHITE)
+            setTextColor(design.ink)
             textSize=17f
             gravity=android.view.Gravity.CENTER
         }
@@ -1068,6 +1109,7 @@ class MainActivity : ComponentActivity() {
                                 .putString("shift_file_uri",uri.toString())
                                 .putString("shift_file_name",name)
                                 .putInt("shift_import_count",accepted.size).apply()
+                            backup.afterRoster(accepted.count { (key,value) -> saved[key]!=value })
                             DailyWidget.refresh(this@MainActivity)
                             // Move to the first imported date so the result is visible.
                             selectedDate=LocalDate.parse(accepted.keys.minOrNull()!!)
@@ -1210,6 +1252,7 @@ class MainActivity : ComponentActivity() {
     private fun renderHistory() {
         val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
+            design.energy(null)
             nextFood = "Jídlo • deník nelze načíst"
             history.text="Deník nelze načíst."
             goalSummary.text="Zůstatek nelze určit."
@@ -1245,6 +1288,7 @@ class MainActivity : ComponentActivity() {
                 " • "+(energy?.roundToInt() ?: "–")+" kcal"+
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
+        design.energy(diaryTotal(todayIntake).takeIf { todayIntake.isNotEmpty() })
         nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
             diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)

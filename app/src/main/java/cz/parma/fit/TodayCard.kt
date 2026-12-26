@@ -3,11 +3,15 @@ package cz.parma.fit
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.ProgressBar
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -28,55 +32,125 @@ internal class TodayCard(
     private var shownDay: LocalDate? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private val cyan = Color.rgb(99, 221, 240)
-    private fun line(size: Int, color: Int = Color.WHITE) = TextView(context).also {
+    var onStarted: () -> Unit = {}
+    val isRunning get() = active != null
+    var compact = false
+        set(value) {
+            field = value
+            extra.visibility = if (value && !isRunning) GONE else VISIBLE
+            readiness.visibility = if (value || !showReadiness) GONE else VISIBLE
+            historyReason.maxLines = if (value) 2 else Int.MAX_VALUE
+            tick()
+        }
+    private var showReadiness = false
+    private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private fun tone(day: String, night: String) = Color.parseColor(if (dark) night else day)
+    private val ink = tone("#102631", "#F2FAFF")
+    private val muted = tone("#3E5A69", "#BDCFDC")
+    private val accent = tone("#006957", "#39DEBA")
+    private val panel = tone("#DEF6F1", "#1C3941")
+    private val track = tone("#CEE2E5", "#30495B")
+    private val zones = intArrayOf(tone("#165AB1","#80C5FF"), accent, tone("#AD2F23","#FF907D"))
+    private fun shape(fill: Int, radius: Int = 14) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun textLine(size: Int, color: Int = ink) = TextView(context).also {
         it.textSize = size.toFloat()
         it.setTextColor(color)
-        it.setPadding(0, dp(4), 0, dp(5))
-        addView(it)
+        it.setPadding(0, dp(3), 0, dp(3))
     }
+    private fun line(size: Int, color: Int = ink) = textLine(size, color).also { addView(it) }
     private fun action(label: String, run: () -> Unit) = Button(context).also {
         it.text = label
         it.isAllCaps = false
-        it.setTextColor(Color.WHITE)
-        it.backgroundTintList = ColorStateList.valueOf(Color.rgb(42, 63, 83))
+        it.setTextColor(ink)
+        it.background = shape(track, 12)
+        it.minHeight = dp(48)
+        it.setPadding(dp(6),dp(8),dp(6),dp(8))
         it.setOnClickListener { run() }
-        addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
     }
+
     init {
         orientation = VERTICAL
-        setPadding(dp(14),dp(12),dp(14),dp(12))
-        background = GradientDrawable().apply {
-            setColor(Color.rgb(24,36,51))
-            cornerRadius = dp(18).toFloat()
-        }
-        line(15, cyan).text = "Dnešní trénink"
+        setPadding(dp(12),dp(12),dp(12),dp(12))
+        background = shape(tone("#FFFFFF", "#1B2B3B"), 18)
+    }
+    private val heading = line(12, accent).apply {
+        text = "Dnešní trénink"
+        isAllCaps = true
+        letterSpacing = 0.06f
+        setTypeface(null, Typeface.BOLD)
     }
     private val title = line(20).apply { setTypeface(null, Typeface.BOLD) }
-    private val readiness = line(14, cyan)
-    private val historyReason = line(16, cyan)
-    private val countdown = line(52, cyan).apply {
-        typeface = Typeface.MONOSPACE
-        gravity = android.view.Gravity.CENTER
+    private val readiness = line(14, muted)
+    private val historyReason = line(14, muted).apply { ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val phase = textLine(16, accent).apply {
+        gravity = Gravity.CENTER
+        setTypeface(null, Typeface.BOLD)
     }
-    private val guide = MoveGuide(context)
-    init {
-        removeView(countdown)
-        countdown.setAutoSizeTextTypeUniformWithConfiguration(22,52,2,android.util.TypedValue.COMPLEX_UNIT_SP)
-        countdown.maxLines = 1
-        val row = LinearLayout(context).apply {
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(countdown, LayoutParams(0,dp(82),1f))
-            addView(guide, LayoutParams(dp(124),dp(116)))
-        }
-        addView(row,LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT))
+    private val progress = ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal).apply {
+        progressTintList = ColorStateList.valueOf(accent)
+        progressBackgroundTintList = ColorStateList.valueOf(track)
     }
-    private val live = line(16,cyan)
-    private val clock = line(18)
-    private val upcoming = line(15, cyan)
+    private val countdown = textLine(76).apply {
+        setTypeface(null, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setAutoSizeTextTypeUniformWithConfiguration(24,76,2,android.util.TypedValue.COMPLEX_UNIT_SP)
+        maxLines = 1
+        includeFontPadding = false
+        fontFeatureSettings = "tnum"
+    }
+    private val remainingLine = textLine(14,muted).apply { gravity = Gravity.CENTER }
+    private val timer = LinearLayout(context).apply {
+        background = shape(panel)
+        orientation = VERTICAL
+        setPadding(dp(8),dp(6),dp(8),dp(8))
+        addView(progress, LayoutParams(LayoutParams.MATCH_PARENT,dp(9)))
+        addView(phase)
+        addView(countdown, LayoutParams(LayoutParams.MATCH_PARENT,dp(86)))
+        addView(remainingLine)
+    }.also { addView(it) }
     private val primary = action("Začít trénink") { startOrToggle() }.apply {
-        backgroundTintList = ColorStateList.valueOf(Color.rgb(12,110,147))
+        background = shape(accent,12)
+        setTextColor(if (dark) Color.rgb(9,34,41) else Color.WHITE)
+        textSize = 17f
+        setTypeface(null, Typeface.BOLD)
     }
+    private val bpm = textLine(52).apply {
+        setTypeface(null, Typeface.BOLD)
+        setAutoSizeTextTypeUniformWithConfiguration(18,52,2,android.util.TypedValue.COMPLEX_UNIT_SP)
+        maxLines = 1
+        gravity = Gravity.CENTER
+    }
+    private val live = textLine(15)
+    private val bands = List(3) { index ->
+        View(context).apply { background = shape(zones[index], 4) }
+    }
+    private val strip = LinearLayout(context).apply {
+        bands.forEach { addView(it, LayoutParams(0,dp(7),1f).apply { marginEnd = dp(3) }) }
+    }
+    private val heart = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setPadding(0,dp(9),0,dp(4))
+        addView(textLine(12,muted).apply { text = "TEPOVÁ FREKVENCE   /   TEPŮ ZA MINUTU" })
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(bpm, LayoutParams(0,dp(70),2f))
+            addView(live, LayoutParams(0,LayoutParams.WRAP_CONTENT,3f))
+        })
+        addView(strip)
+    }.also { addView(it) }
+    private val guide = MoveGuide(context)
+    private val clock = textLine(16)
+    private val movement = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0,dp(6),0,dp(6))
+        addView(guide, LayoutParams(dp(96),dp(94)).apply { marginEnd = dp(8) })
+        addView(clock, LayoutParams(0,LayoutParams.WRAP_CONTENT,1f))
+    }.also { addView(it) }
+    private val upcoming = line(15, accent)
     private val connect = action("Připojit ANT+") {
         AntHeart.offer(context as android.app.Activity) {
             active?.let { !it.paused && it.elapsed(SystemClock.elapsedRealtime()) < it.plan.totalSeconds } == true
@@ -87,7 +161,7 @@ internal class TodayCard(
         active?.let { saveActive(it.skipMove(SystemClock.elapsedRealtime())) }
     }
     private val replace = action("Nahradit cvik") { replaceExercise() }
-    private val status = line(13, Color.LTGRAY)
+    private val status = line(13, muted)
     private val settings = action("Hlas, intervaly a polohy") {
         context.coachSettings(storage,active != null,refresh)
     }
@@ -99,7 +173,7 @@ internal class TodayCard(
     private val discard = action("Ukončit bez potvrzení") { finish(discarded = true) }
     private val rateButton = action("Jaký byl trénink?") { shownDay?.let { rate(it) } }
     private val details = line(16)
-    private val note = line(14, Color.rgb(199,212,222))
+    private val note = line(14, muted)
     private var review: CoachResult? = null
     private val pairButton = action("Ověřit aktivitu") { reviewActivity() }
 
@@ -135,6 +209,16 @@ internal class TodayCard(
     private val editButton = action("Upravit") { edit() }
     private val restButton = action("Dnes odpočívat") { skip() }
 
+    private val extra = LinearLayout(context).apply { orientation = VERTICAL }
+    init {
+        listOf(skipMove, replace, connect, settings, status, stop, discard, pairButton, rateButton,
+            moveRating, library, details, note, editButton, restButton).forEach {
+            removeView(it)
+            extra.addView(it)
+        }
+        addView(extra)
+    }
+
     fun show(day: LocalDate, result: CoachResult, skipped: Boolean, loading: Boolean = false) {
         val seen = storage.getString("observedDay", null) == day.toString()
         if (!seen && result.importText.isNotEmpty() && active == null)
@@ -146,6 +230,7 @@ internal class TodayCard(
         shown = plan
         shownDay = day
         val session = active
+        extra.visibility = if (compact && session == null) GONE else VISIBLE
         val unreadable = session == null && storage.contains("running")
         val done = storage.getString("done", null) == day.toString()
         val idle = session == null && !unreadable && !done
@@ -160,25 +245,29 @@ internal class TodayCard(
             else -> plan.title
         }
         readiness.text = result.readiness
-        readiness.visibility = if (idle && plan === result.plan && readiness.text.isNotBlank()) VISIBLE else GONE
+        showReadiness = idle && plan === result.plan && readiness.text.isNotBlank()
+        readiness.visibility = if (!compact && showReadiness) VISIBLE else GONE
         historyReason.text = result.explanation ?: result.historyReason
-        historyReason.visibility = if (idle && plan === result.plan && historyReason.text.isNotBlank()) VISIBLE else GONE
+        if (idle && plan.steps.isEmpty()) historyReason.text = plan.note.ifBlank { historyReason.text.toString() }
+        historyReason.visibility = if (idle && historyReason.text.isNotBlank()) VISIBLE else GONE
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
         note.text = when {
+            idle && plan.steps.isEmpty() -> ""
             idle || session != null -> visiblePlan.note
             done -> result.importText
             else -> ""
         }
-        clock.visibility = if (session == null) GONE else VISIBLE
+        movement.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
         primary.isEnabled = !idle || !loading
         primary.text = if (idle && loading) "Ověřuji dnešní zátěž…" else "Začít trénink"
-        stop.visibility = clock.visibility
+        stop.visibility = movement.visibility
         val canRate = done && session == null && !unreadable && storage.contains("completed.$day")
         rateButton.visibility = if (canRate) VISIBLE else GONE
         moveRating.visibility = if (done && session == null && trainedMoves().isNotEmpty()) VISIBLE else GONE
         library.visibility = if (session == null) VISIBLE else GONE
+        settings.text = "Hlas, intervaly a polohy"
         val savedEffort = storage.getString("effort.$day", null)
         rateButton.text = Effort.entries.find { it.name == savedEffort }?.let {
             "Hodnocení • ${it.label} (upravit)"
@@ -204,6 +293,7 @@ internal class TodayCard(
             active = GuidedSession.start(plan, today, now, boot, System.currentTimeMillis())
         }
         saveActive(requireNotNull(active))
+        if (session == null) onStarted()
     }
 
     fun resumeTimer() {
@@ -296,36 +386,33 @@ internal class TodayCard(
         keepScreenOn = current != null && !session.paused
         discard.visibility = if (session != null && current == null) VISIBLE else GONE
         guide.showMove(current?.first?.moveId)
-        live.visibility = if (current != null) VISIBLE else GONE
+        timer.visibility = if (current != null) VISIBLE else GONE
+        heart.visibility = timer.visibility
+        title.visibility = if (current != null) GONE else VISIBLE
+        heading.text = if (current == null) "Dnešní trénink" else
+            (if (session.paused) "Pozastaveno • " else "Rozjetý trénink • ") + session.plan.title.substringAfter(" • ")
         connect.visibility = if (current != null && !session.paused) VISIBLE else GONE
         connect.text = if (AntHeart.connectedOrRetrying) "Odpojit ANT+" else "Připojit ANT+"
         if (current != null) {
-            val target = session.cardioTarget(now)
-            val band = target?.let { " • cíl ${it.first}–${it.last}" }.orEmpty()
-            val sample = AntHeart.pulse.sample(now)
-            live.setTextColor(when {
-                session.paused || sample == null || !sample.continuous(now) || target == null -> cyan
-                sample.bpm > target.last -> Color.rgb(255,144,122)
-                sample.bpm < target.first -> Color.rgb(130,192,255)
-                else -> Color.rgb(101,235,167)
-            })
-            live.text = when {
-                session.paused -> "Pauza • tep se nesleduje"
-                sample == null -> AntHeart.status + band
-                !sample.continuous(now) -> "ANT+ • ${sample.quality(now)}$band"
-                else -> "ANT+ • ${sample.bpm} tep/min$band • ${pulseBand(sample.bpm,target)}\n${sample.quality(now)}"
-            }
+            val pulse = displayPulse(AntHeart.pulse.sample(now),now,session.paused,session.cardioTarget(now),AntHeart.status)
+            bpm.text = pulse.value?.toString() ?: "—"
+            val color = pulse.zone?.let { zones[it] } ?: if (pulse.value == null) muted else accent
+            bpm.setTextColor(color)
+            live.setTextColor(color)
+            live.text = pulse.description
+            strip.visibility = if (pulse.zone == null) GONE else VISIBLE
+            bands.forEachIndexed { index, view -> view.alpha = if (index == pulse.zone) 1f else 0.25f }
         }
         val work = current?.first?.moveId != null
         skipMove.visibility = if (work) VISIBLE else GONE
         replace.visibility = skipMove.visibility
-        countdown.visibility = if (current != null) VISIBLE else GONE
-        upcoming.visibility = countdown.visibility
+        upcoming.visibility = timer.visibility
         status.text = if (session != null) decision("voiceStatus") else null
         status.visibility = if (status.text.isNullOrBlank()) GONE else VISIBLE
         if (session == null) return
         val running = !session.paused
         primary.visibility = if (current == null) GONE else VISIBLE
+        settings.text = if (storage.getBoolean("voice",true)) "Hlas povolen • nastavení" else "Hlas vypnut • nastavení"
         primary.text = if (running) "Pozastavit" else "Pokračovat"
         stop.text = if (current == null) "Potvrdit dokončení" else "Ukončit"
         if (current == null) {
@@ -336,17 +423,19 @@ internal class TodayCard(
         }
         val (step, left) = current
         val time = String.format(Locale.ROOT, "%02d:%02d", left / 60, left % 60)
-        val state = if (running) "" else "Pozastaveno • "
         val totalLeft = session.plan.totalSeconds - elapsed
         val remaining = String.format(Locale.ROOT, "%02d:%02d",totalLeft / 60,totalLeft % 60)
         countdown.text = time
-        countdown.setTextColor(if (step.title.startsWith("Pauza")) Color.rgb(255,205,116) else cyan)
-        clock.text = "$state${step.title}\n${step.description}"
+        countdown.setTextColor(if (step.title.startsWith("Pauza")) tone("#855400","#FFCD74") else ink)
+        phase.text = step.title
+        progress.max = session.plan.totalSeconds
+        progress.progress = elapsed
+        clock.text = step.description
         val index = session.plan.intervalIndex(elapsed)
+        remainingLine.text = "Do konce $remaining • krok ${index+1}/${session.plan.steps.size}"
         val next = session.plan.steps.getOrNull(index + 1)
         val nextWork = session.plan.steps.drop(index + 1).firstOrNull { it.moveId != null }
-        upcoming.text = "Do konce $remaining • krok ${index+1}/${session.plan.steps.size}" +
-            (next?.let { "\nPotom • ${it.title}" } ?: "") +
+        upcoming.text = (next?.let { "Následuje • ${it.title}" } ?: "Poslední krok") +
             (if (nextWork != null && next != nextWork) "\nDalší cvik • ${nextWork.title}" else "")
         if (running && isAttachedToWindow) postDelayed(update, 500)
     }

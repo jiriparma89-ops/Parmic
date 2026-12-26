@@ -6,7 +6,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal data class DailyAgenda(val headline: String, val detail: String)
+internal data class DailyAgenda(val headline: String, val detail: String, val events: List<Pair<String,String>> = emptyList())
 
 // A read-only view of the same recommendation as TodayCard. A changed schedule
 // must never create a second workout, a food record, or extra calories.
@@ -59,6 +59,12 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         val recent = workoutMeal(day,moment.atZone(zone).toInstant(),zone,shift,guided,activity,food,prefs["foods"])
         WeekPlan(day,kitchen,food,mapOf(day to shift),true,recent).suggest(day,goal)
     }.getOrNull() else null
+    val events = mutableListOf<Pair<String,String>>()
+    when {
+        atWork -> events.add("00:00" to "Noční do 06:00")
+        night -> events.add("18:00" to "Noční směna")
+        shift in setOf("R","R2","SD") -> events.add("06:00" to "Začátek směny")
+    }
     val detail = buildString {
         appendLine(when (shift) {
             "R","R2" -> "Ranní • 06:00–18:00"
@@ -73,7 +79,13 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         appendLine("POHYB A ODPOČINEK")
         appendLine(training)
         if (!running && !done && !lost && !afterNight && !night) {
-            trainingWindow(day,now,shift,result.plan,available)?.let { appendLine(it) }
+            trainingWindow(day,now,shift,result.plan,available)?.let {
+                appendLine(it)
+                val start=day.atTime(trainingStart(shift,now))
+                events.add(start.format(clock) to "Trénink")
+                val end=start.plusSeconds(result.plan.totalSeconds.toLong())
+                if(end.toLocalDate()==day) events.add(end.format(clock) to "Odpočinek")
+            }
             available?.let { appendLine("Čas na cvičení • $it min") }
             result.explanation?.let { appendLine(it) }
         }
@@ -87,6 +99,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
             else -> "V zimním režimu využij denní světlo a po obědě si odpočiň."
         })
         bedtime?.let {
+            if(it.toLocalDate()==day) events.add(it.format(clock) to "Spánek")
             appendLine("Plánovaný spánek • " + (if (it.toLocalDate() > day) "zítra " else "") + it.format(clock))
         }
         appendLine()
@@ -114,6 +127,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
                     " • " + proposal.perPlate.values.sum() + " g ≈ " + proposal.kcal + " kcal"
                 else -> times[slot.ordinal] + (dish?.let { " • ${it.dish.label}" } ?: "")
             }
+            if(slot !in logged && food!=null) events.add(times[slot.ordinal] to slot.label)
             appendLine("${slot.label} • $text")
         }
         appendLine()
@@ -143,5 +157,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
             })
         }
     }
-    return DailyAgenda(headline,detail.trimEnd())
+    return DailyAgenda(headline,detail.trimEnd(),events.sortedBy {
+        runCatching { LocalTime.parse(it.first.take(5)) }.getOrNull() ?: LocalTime.MAX
+    })
 }

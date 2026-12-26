@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 import java.io.*
 import java.util.UUID
+import java.time.LocalDate
 
 private fun Context.index() = getSharedPreferences("diary_index",Context.MODE_PRIVATE)
 private fun Context.activeId() = index().getString("active","")!!
@@ -52,6 +53,9 @@ private fun InputStream.limited(): ByteArray = use {
     }
     result.toByteArray()
 }
+
+internal fun reminderDue(enabled: Boolean, changes: Int, today: LocalDate, last: Long?) =
+    enabled && changes >= 3 && (last == null || last <= today.minusDays(7).toEpochDay())
 
 internal class LocalBackup(private val host: ComponentActivity) {
     private val local get() = AtomicFile(File(host.noBackupFilesDir,"diary.parmic"))
@@ -112,6 +116,19 @@ internal class LocalBackup(private val host: ComponentActivity) {
             }.show()
     }
 
+    fun afterRoster(changes: Int) {
+        if (working || host.isFinishing || host.isDestroyed) return
+        val prefs = host.index()
+        val today = LocalDate.now()
+        if (!reminderDue(prefs.getBoolean("remindRoster", false), changes, today,
+                prefs.all["lastReminder"] as? Long)) return
+        prefs.edit().putLong("lastReminder", today.toEpochDay()).apply()
+        dialog().setTitle("Rozpis uložen")
+            .setMessage("Počet změněných dní • $changes. Chceš teď vytvořit novou šifrovanou zálohu?")
+            .setNegativeButton("Teď ne", null)
+            .setPositiveButton("Otevřít zálohy") { _,_ -> show() }.show()
+    }
+
     fun show() {
         if (working) return
         val options = linkedMapOf<String,()->Unit>()
@@ -142,6 +159,12 @@ internal class LocalBackup(private val host: ComponentActivity) {
         options["Načíst zálohu ze souboru"] = { load.launch(arrayOf("*/*")) }
         host.index().getString("previous",null)?.let { previous ->
             options["Vrátit poslední obnovu"] = { runJob({ host.capture(previous).also { it.checked() } },::preview) }
+        }
+        val remind = host.index().getBoolean("remindRoster",false)
+        options[if (remind) "Vypnout připomenutí po importu směn" else "Zapnout připomenutí po importu směn"] = {
+            host.index().edit().putBoolean("remindRoster", !remind).apply()
+            toast(if (remind) "Připomenutí vypnuto." else
+                "Při importu alespoň tří změněných dní připomenu zálohu nejvýše jednou týdně.")
         }
         dialog().setTitle("Zálohy • deník, směny, cíle, váha a tréninky")
             .setItems(options.keys.toTypedArray()) { _,i -> options.values.elementAt(i)() }
