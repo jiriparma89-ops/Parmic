@@ -80,7 +80,7 @@ screen
 grep -q 'Dnes fyzicky náročný den' day.xml
 echo 'PASS load toggle, agenda, recovery and undo'
 adb shell am force-stop "$pkg"
-trap 'adb logcat -d -s AndroidRuntime:E' EXIT
+trap 'adb logcat -d -s AndroidRuntime:E; adb logcat -d | grep -Ei "Toast|Exception.*parma|parma.*Exception" | tail -15 || true' EXIT
 python3 - <<'PY'
 import json,xml.etree.ElementTree as ET
 root=ET.parse('guided_session_v1.xml')
@@ -217,13 +217,21 @@ PY
  done
  screen
  touch_label "$2"
- sleep 7
+ for retry in {1..30}; do
+  sleep 2
+  screen
+  if ! grep -q 'Kontroluji data' day.xml; then break; fi
+ done
+ adb exec-out screencap -p >afterbackup.png
+ adb shell run-as "$pkg" ls -l no_backup
+ adb shell dumpsys notification | grep -iE 'ToastRecord.*parma' |tail -2 || true
 }
 restart
 open_backup
 touch_label "vytvořit místní zálohu"
 password 2 vytvořit
 adb exec-out run-as "$pkg" cat no_backup/diary.parmic >original.bin
+wc -c original.bin
 test "$(wc -c <original.bin)" -gt 75
 head -c 8 original.bin | grep PARMIC-1
 echo 'PASS encrypted local backup'
