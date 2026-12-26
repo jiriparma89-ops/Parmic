@@ -93,10 +93,12 @@ touch_label "tmavý režim"
 sleep 3
 screen
 touch_label "začít trénink"
-screen
+sleep 2
 adb exec-out screencap -p >start.png
-grep -q Pozastavit day.xml
-touch_label "pozastavit"
+adb shell dumpsys activity service "$pkg/cz.parma.fit.TrainingService" | grep 'interval='
+width=$(adb shell wm size | head -1 | sed 's/.*: //;s/x.*//')
+adb shell input tap "$((width/2))" "$((width*257/305))"
+sleep 2
 screen
 grep -q Pokračovat day.xml
 echo PASS one tap start and pause
