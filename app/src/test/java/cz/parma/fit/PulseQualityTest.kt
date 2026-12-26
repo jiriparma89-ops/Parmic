@@ -58,6 +58,19 @@ class PulseQualityTest {
         }
     }
 
+    @Test fun silenceAtThresholdNeedsANewBeat() {
+        val p = LivePulse()
+        val alerts = PulseAlerts()
+        val workout = session()
+        for (i in 0L..8L) {
+            p.accept(125,i,i*1000,true,false)
+            assertNull(alerts.during(i*1000,p,workout,false))
+        }
+        assertNull(alerts.during(9000,p,workout,false))
+        p.accept(125,9,9500,true,false)
+        assertNotNull(alerts.during(9500,p,workout,false))
+    }
+
     @Test fun interruptedHighDoesNotBorrowPreviousExposure() {
         val p = LivePulse()
         val alerts = PulseAlerts()

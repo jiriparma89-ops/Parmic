@@ -73,12 +73,18 @@ internal class PulseAlerts {
             else -> 0
         }
         if (current != level) { level = current; since = now }
-        if (current == 0 || (!lost && now-since < 6000L)) return null
+        if (current == 0) return null
+        // Elapsed wall time cannot turn a missing beat into six seconds of evidence.
+        if (!lost) {
+            val observed = sample ?: return null
+            if (mode != null) since = maxOf(since, observed.since + 3000L)
+            if (observed.at - since < 6000L) return null
+        }
         if (lastAlert[current]?.let { now-it < 60000L } == true) return null
         lastAlert[current] = now
         return when (current) {
             1 -> when {
-                now-since >= 66000L -> "Tep je stále nad cílem. Bezpečně zastav a dej si pauzu. Časovač zastavíš tlačítkem Pozastavit."
+                sample != null && sample.at-since >= 66000L -> "Tep je stále nad cílem. Bezpečně zastav a dej si pauzu. Časovač zastavíš tlačítkem Pozastavit."
                 mode == CoachMode.BIKE -> "Tep je nad cílem. Zpomal a sniž odpor kola. Při potížích zastav."
                 mode == CoachMode.WALK -> "Tep je nad cílem. Zpomal chůzi a sniž sklon pásu. Při potížích zastav."
                 else -> "Tep je nad cílovou zónou. Zpomal, při potížích zastav."
