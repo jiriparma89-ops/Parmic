@@ -18,7 +18,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val sleepSignals: SleepSignals = SleepSignals(),
     val responses: List<AfterTraining> = emptyList(),
     val completedRecords: List<CoachRecord> = emptyList(),
-    val excessiveLoad: Boolean = false
+    val excessiveLoad: Boolean = false,
+    val confirmedWindows: List<TrainingWindow> = emptyList()
 )
 
 internal fun dailyAdvice(
@@ -235,12 +236,17 @@ internal fun coachForToday(
         mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
             mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
     } else single
-    val personalized = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision)
+    val routine = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision)
+    val strained = combine && activity != null &&
+        repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
+    val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,
+        false, recovery, today = day, lighten = true, selectedMode = sport, range = range) else routine
     val measured = personalized.copy(target = range?.takeIf { personalized.steps.isNotEmpty() })
     val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
-        if (proposed.mix != null) when {
+        if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
+        else if (proposed.mix != null) when {
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
             seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
