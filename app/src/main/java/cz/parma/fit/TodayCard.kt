@@ -135,7 +135,7 @@ internal class TodayCard(
     private val editButton = action("Upravit") { edit() }
     private val restButton = action("Dnes odpočívat") { skip() }
 
-    fun show(day: LocalDate, result: CoachResult, skipped: Boolean) {
+    fun show(day: LocalDate, result: CoachResult, skipped: Boolean, loading: Boolean = false) {
         val seen = storage.getString("observedDay", null) == day.toString()
         if (!seen && result.importText.isNotEmpty() && active == null)
             storage.edit().putString("observedDay", day.toString()).apply()
@@ -172,7 +172,8 @@ internal class TodayCard(
         }
         clock.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
-        primary.text = "Začít trénink"
+        primary.isEnabled = !idle || !loading
+        primary.text = if (idle && loading) "Ověřuji dnešní zátěž…" else "Začít trénink"
         stop.visibility = clock.visibility
         val canRate = done && session == null && !unreadable && storage.contains("completed.$day")
         rateButton.visibility = if (canRate) VISIBLE else GONE
@@ -197,6 +198,8 @@ internal class TodayCard(
         } else {
             val today = LocalDate.now()
             if (today != shownDay) return refresh()
+            refresh() // Recompute the available window before freezing the steps.
+            if (!primary.isEnabled || primary.visibility != VISIBLE) return
             val plan = shown?.takeIf { it.steps.isNotEmpty() } ?: return
             active = GuidedSession.start(plan, today, now, boot, System.currentTimeMillis())
         }

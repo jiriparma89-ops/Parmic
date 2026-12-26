@@ -706,12 +706,12 @@ class MainActivity : ComponentActivity() {
         val busy = prefs.getBoolean("heavy.$today",false)
         val prev = today.minusDays(1)
         val shift = shifts.optString(today.toString())
-        val deadline = prefs.all["freeUntil.$today"] as? Int
+        val deadline = (prefs.all["freeUntil.$today"] as? Int)?.takeIf { it in 0..1439 }
         val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
         val result = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
-        todayCard.show(today, result, skipped)
+        todayCard.show(today, result, skipped, dashboardLoading)
         val guided = getSharedPreferences("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
