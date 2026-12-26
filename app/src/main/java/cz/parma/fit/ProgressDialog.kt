@@ -31,7 +31,7 @@ private suspend fun <T> readMetric(block: suspend () -> T): T? = try {
 }
 
 internal fun ComponentActivity.showProgressReport() {
-    val dialog = AlertDialog.Builder(this).setTitle("Výsledky za 7 a 28 dní")
+    val dialog = AlertDialog.Builder(this).setTitle("Týdenní souhrn • 7 a 28 dní")
         .setMessage("Načítám deník a Health Connect…")
         .setPositiveButton("Zavřít", null).show()
     val job = lifecycleScope.launch {
@@ -65,7 +65,8 @@ internal fun ComponentActivity.showProgressReport() {
                 }
             }
             val settings = getSharedPreferences("parma_fit", Context.MODE_PRIVATE).all
-            progressReport(now, zone, sessions.await(), sleep.await(), settings)
+            val weights = getSharedPreferences("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
+            progressReport(now, zone, sessions.await(), sleep.await(), settings, weights)
         }
         if (dialog.isShowing && !isFinishing && !isDestroyed) dialog.setMessage(text)
     }
