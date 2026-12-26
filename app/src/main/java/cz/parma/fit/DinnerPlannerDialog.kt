@@ -132,6 +132,24 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
                     render()
                 }.show()
         }
+        plan.shiftPrep(shifts) { DailyGoal.on(it, goals) }?.let { prep ->
+            val recipe = prep.boxes.values.first().dish
+            val dates = prep.boxes.keys.joinToString(" a ") { it.format(fmt) }
+            body.note("Krabičky na směny • $dates\n${recipe.label} • počet porcí ${prep.portions}")
+            body.action("Připravit společně") {
+                val detail = prep.boxes.entries.joinToString("\n") { (date, batch) ->
+                    "${date.format(fmt)} • ${prep.slot.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
+                }
+                AlertDialog.Builder(this).setTitle(recipe.label)
+                    .setMessage("$detail\n\nCelkem na obě směny\n${groceries(prep.ingredients)}\n\n" +
+                        "Dokoupit na celý plán\n${groceries(prep.missing)}\n\n" +
+                        "Zkontroluj alergeny. Rychle zchlaď a uchovej v chladu. Přepíše obě jídla jen v návrhu.")
+                    .setNegativeButton("Zrušit",null).setPositiveButton("Použít v návrhu") { _,_ ->
+                        prep.boxes.forEach { (date,batch) -> plan[date][prep.slot] = batch }
+                        render()
+                    }.show()
+            }
+        }
         if (plan.length > 1) body.action("Navrhnout celé období podle směn") {
             val proposal = plan.proposePeriod { DailyGoal.on(it, goals) }
             val preview = plan.days.joinToString("\n\n") { date ->
