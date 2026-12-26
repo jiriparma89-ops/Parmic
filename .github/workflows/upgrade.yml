@@ -1,0 +1,58 @@
+name: Signed Preview 28 to 29
+on:
+  push:
+    branches: [cloud/upgrade81]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/51990821024 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          gh run download 51990821024 -n Parmic-Preview-0.8.1-29-f9d67e593f9d98994cfd0b8d38d2c5777a176f8f -D dist
+          gh release download preview-v0.8.0 -p Parmic-Preview.apk -O old.apk
+          echo 'd73792289750a7c109f2350a286223e3eb69fe9456f3c088f486a5130853fe85  old.apk' | sha256sum -c -
+          (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
+          cat dist/Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
+          diff old.apk.perm dist/Parmic-Preview.apk.perm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          script: bash upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Timer
+          path: |
+            timer.png
+            restore.png
+            afterbackup.png
+            home.png
+            stats.png
+            long.png
+            small.png
+            light.png
+            food.png
+            agenda.png
+            day.xml
+            guide.png
+            guide.xml
+            prompt.png
+            unavailable.png
+            before
+            asleep
+            awake
+            paused.xml
