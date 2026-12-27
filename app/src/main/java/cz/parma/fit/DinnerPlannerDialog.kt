@@ -38,7 +38,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
-        horizon=30, excluded={ profileOn(it,goals)?.excluded }) }.getOrNull() ?: run {
+        horizon=30, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
@@ -178,7 +178,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
         body.removeAllViews()
         if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
             body.note(workout.note).textSize = 17f
-        val banned=profileOn(day,goals)?.excluded
+        val banned=profileOn(day,goals)?.blocked
         val limits=banned?.joinToString { it.label }?.ifEmpty { "žádná zadaná" } ?: "nepotvrzená"
         body.note("Omezení z profilu • $limits. Kontroluji složení receptu. Stopy alergenů ověř na obalu.")
         if (plan.blocked.isNotEmpty()) body.note("Původní jídla s vyloučenou surovinou v návrhu vynechávám. Uložením potvrdíš možné náhrady.")

@@ -130,6 +130,25 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     }
     body.addView(restrictions)
     body.addView(current)
+    body.addView(TextView(this).apply { text="Vlastní alergie, intolerance a zákazy • odděl čárkou" })
+    val notes=EditText(this).apply {
+        contentDescription="Vlastní omezení"
+        hint="Např. laktóza, vejce"
+        setText(original?.customRestrictions.orEmpty())
+    }
+    val review=TextView(this)
+    fun reviewNotes(){
+        review.text=cz.parma.fit.restrictions(notes.text.toString()).notice()
+        confirmation.isChecked=false
+    }
+    notes.addTextChangedListener(object:android.text.TextWatcher {
+        override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+        override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {}
+        override fun afterTextChanged(s:android.text.Editable?)=reviewNotes()
+    })
+    reviewNotes()
+    body.addView(notes)
+    body.addView(review)
     body.addView(confirmation)
     body.addView(TextView(this).apply {
         text="Zadej jen nedávno bezpečně zvládnuté minuty kombinovaného tréninku (0–60). Když nevíš, nech prázdné. Výluky se týkají katalogu. Zkontroluj složení výrobků i stopy alergenů. Při jiném omezení zastav návrhy. Výpočet Mifflin–St Jeor je odhad pro dospělé. Při těhotenství, kojení či léčebné dietě řeš příjem s odborníkem."
@@ -162,7 +181,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
             ?: when { from>to -> GoalKind.LOSE; from<to -> GoalKind.GAIN; else -> GoalKind.MAINTAIN }
         val p=CoreProfile(from,to,date,age.text.toString().toIntOrNull() ?: 0,height.text.toString().toIntOrNull() ?: 0,
             choices.first().isChecked,activity.selectedItemPosition,capacity.text.toString().ifBlank { "0" }.toIntOrNull() ?: -1,
-            excluded,budget,selected)
+            excluded,budget,selected,customRestrictions=notes.text.toString().trim())
         p.error(today)?.let { return@setOnClickListener warn(it) }
         shown.dismiss()
         store(p)

@@ -9,10 +9,14 @@ internal data class CoreProfile(
     val currentKg: Double, val targetKg: Double, val deadline: LocalDate, val age: Int,
     val height: Int, val male: Boolean, val activity: Int, val capacity: Int,
     val excluded: Set<PantryItem>, val manual: Int? = null,
-    val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false
+    val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false,
+    val customRestrictions:String = ""
 ) {
-    fun encode(): String = listOf("1", currentKg, targetKg, deadline, age, height, male, activity,
+    fun encode(): String {
+        val fields=listOf(if(customRestrictions.isEmpty()) "1" else "2", currentKg, targetKg, deadline, age, height, male, activity,
         capacity, excluded.joinToString(","){it.name}, manual ?: "", kind.name, paused).joinToString("|")
+        return if(customRestrictions.isEmpty()) fields else fields+"|"+customRestrictions
+    }
 
     fun error(date: LocalDate): String? = when {
         age !in 18..90 || height !in 130..220 -> "Výpočet je pro dospělé od 18 do 90 let s výškou 130–220 cm."
@@ -33,12 +37,13 @@ private fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
     }.filter { it<=day }.maxOrNull()
 
 private fun readProfile(date:LocalDate, settings:Map<String,*>) = runCatching {
-    val p = (settings["profile.$date"] as String).split("|")
-    require(p.size==13 && p[0]=="1")
+    val p = (settings["profile.$date"] as String).split("|", limit=14)
+    require((p.size==13 && p[0]=="1") || (p.size==14 && p[0]=="2" && p[13].isNotBlank()))
     CoreProfile(p[1].toDouble(),p[2].toDouble(),LocalDate.parse(p[3]),p[4].toInt(),p[5].toInt(),
         p[6].toBooleanStrict(),p[7].toInt(),p[8].toInt(),
         if(p[9].isEmpty()) emptySet() else p[9].split(",").map { PantryItem.valueOf(it) }.toSet(),
-        p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict()
+        p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict(),
+        customRestrictions=p.getOrNull(13).orEmpty()
     ).also { require(it.error(date)==null) }
 }.getOrNull()
 

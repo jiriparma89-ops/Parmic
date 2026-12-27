@@ -13,7 +13,7 @@ private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<Str
     // A corrupt saved plan must not become a fabricated recipe or an automatic overwrite.
     val draft = try {
         WeekPlan(today,kitchen,intake,schedule,true,workout,horizon=count,
-            excluded={ profileOn(it,settings)?.excluded })
+            excluded={ profileOn(it,settings)?.blocked })
     } catch (_: IllegalArgumentException) {
         return empty
     } catch (_: ClassCastException) {

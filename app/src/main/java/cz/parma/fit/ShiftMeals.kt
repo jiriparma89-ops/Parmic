@@ -105,7 +105,7 @@ internal class ShiftMeals(
     private fun offers(): ShiftOffers {
         val prefs=diary.all
         val now=LocalDateTime.now()
-        val excluded=profileOn(now.toLocalDate(),prefs)?.excluded ?: return ShiftOffers(null,null)
+        val excluded=profileOn(now.toLocalDate(),prefs)?.blocked ?: return ShiftOffers(null,null)
         // Older diary entries lack complete ingredient provenance.
         if(excluded.isNotEmpty()) return ShiftOffers(null,null)
         return shiftOffers(now,prefs,plan.all)
@@ -141,7 +141,7 @@ internal class ShiftMeals(
         bind(this.repeat,if (immediate) "včerejší krabička" else "Předvyplnit včerejší krabičku",
             repeat,immediate,day) { offers().repeat }
         if (!direct) return
-        fun choices() = if(profileOn(day,diary.all)?.excluded?.isEmpty()!=true) emptyList() else familiarPortions(day,diary.all["foods"]).filterNot {
+        fun choices() = if(profileOn(day,diary.all)?.blocked?.isEmpty()!=true) emptyList() else familiarPortions(day,diary.all["foods"]).filterNot {
             repeat != null && it.slot == repeat.slot && it.food.name == repeat.food.name
         }
         val frequent = choices()
