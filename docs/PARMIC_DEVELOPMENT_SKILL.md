@@ -114,3 +114,4 @@ Ověřit vlastní text omezení i pro uložené porce, záměny, krabičky a ná
 ## Program po Preview 0.8.3
 
 Pro redukci je společným základem CoreProfile a DailyGoal.on. Po sedmi uzavřených dnech vyhodnocuj skutečnou změnu týdenního průměru proti očekávanému tempu, zapsané porce, kroky, spánek, zátěž a reakci na dokončené sestavy. Možné souvislosti neprezentuj jako diagnózu. Chybějící údaje nesmějí zvyšovat náročnost ani vést ke snížení příjmu. Jediná stagnace nestačí. Manuální kcal zachovej. Dny již uzavřené nebo rozběhnutou sestavu neměň. Další fáze v kalendáři jsou podmíněné úspěchem předchozího týdne.
+

@@ -101,6 +101,8 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
     val types = DayTypes(settings)
     val reason = history.caution(day,types) ?: history.deviation(day,types,movement,sport,activity?.sleep?.upperMinutes)
         ?: return timed
+    if (timed.plan.activeRecovery) return timed.copy(
+        plan=GuidedPlan("Úplný odpočinek",emptyList(),reason),explanation=reason,readiness="")
     val mode = timed.plan.mode
     val plan = timed.plan.easyHour() ?: GuidedPlan("${timed.plan.title.substringBefore(" • ")} • ${mode.title} 8 min",
         guidedSteps(mode,2,"velmi lehce"),timed.plan.note,mode,target=timed.plan.target)

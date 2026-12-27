@@ -524,7 +524,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun updateMonth(day:LocalDate, activity:CoachActivity?, running:Boolean) {
+    private fun updateMonth(day:LocalDate, activity:CoachActivity?, running:Boolean, observed:Map<LocalDate,Long>) {
         val settings=shiftPreferences().all
         val profile=profileOn(day,settings)
         design.setup.text=if(profile==null) "Nastavit osobní profil" else "Upravit profil"
@@ -537,7 +537,7 @@ class MainActivity : ComponentActivity() {
         val current=todayCard.weekToday()
         val recent=workoutMeal(day,Instant.now(),ZoneId.systemDefault(),getStoredShifts().optString(day.toString()),
             guided,activity,MealIntake.read(day,settings["foods"],true),settings["foods"])
-        val key=listOf(day,settings,kitchen,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
+        val key=listOf(day,settings,kitchen,observed,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
         if(monthInput==key) return
         design.budget.text=if(profile==null) "Cíl, termín a omezení pro jídelníček" else profileSummary(day,settings)
         monthJob?.cancel()
@@ -547,7 +547,7 @@ class MainActivity : ComponentActivity() {
         design.month.text="Počítám plán…"
         monthJob=lifecycleScope.launch {
             val rows=try {
-                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent)}
+                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent,observed)}
             } catch(e:CancellationException){throw e}
             catch(_:Exception){emptyList()}
             if(day!=LocalDate.now() || key!=monthInput) return@launch
@@ -907,13 +907,22 @@ class MainActivity : ComponentActivity() {
         val performance = postTraining(activity, diaryPrefs("guided_session_v1",MODE_PRIVATE).all,
             today, ZoneId.systemDefault())
         val now = LocalTime.now()
+        val measured = activity?.copy(excessiveLoad = performance.reduce, confirmedWindows = performance.timers)
+        val observed = observedTrainingMinutes(measured,today,ZoneId.systemDefault(),Instant.now())
+        val forCoach = measured?.let {
+            val closed = observed.filterKeys { date -> date < today }
+            if (closed.isEmpty()) it else {
+                val prior = it.history ?: CoachHistory(emptyMap(),emptyMap())
+                it.copy(history=prior.copy(minutes=prior.minutes + closed))
+            }
+        }
         val original = coachForToday(today, now, ZoneId.systemDefault(),
             shifts.optString(today.toString()), shifts.optString(today.minusDays(1).toString()),
-            DailyGoal.on(today, prefs.all)?.kind, activity?.copy(excessiveLoad = performance.reduce, confirmedWindows = performance.timers), skipped, prefs.coachRecovery(today),
+            DailyGoal.on(today, prefs.all)?.kind, forCoach, skipped, prefs.coachRecovery(today),
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
-            }.toMap(),profile=profileOn(today,prefs.all)) { key ->
+            }.toMap(),profile=trainingProfile(today,prefs.all)) { key ->
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
         val busy = prefs.getBoolean("heavy.$today",false)
@@ -928,7 +937,7 @@ class MainActivity : ComponentActivity() {
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
-        updateMonth(today,activity,running)
+        updateMonth(today,activity,running,observed)
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
             prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)

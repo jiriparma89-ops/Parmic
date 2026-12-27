@@ -28,13 +28,13 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
 internal fun adaptRoutine(plan:GuidedPlan,day:LocalDate,read:(String)->String?)=adaptRoutine(plan,day,read,null)
 
-internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, phase:TrainingPhase?): GuidedPlan {
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, phase:TrainingPhase?, rotationOffset:Int = 0): GuidedPlan {
     val mix = plan.mix ?: return plan
     if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
     val dates = (1L..28L).map { day.minusDays(it) }
         .filter { (read("focus.$it")?.toIntOrNull() ?: -1) in 0..3 }
     val last = dates.firstOrNull()
-    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1) % 4
+    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1 + rotationOffset) % 4
     fun ids(date: LocalDate) = read("moves.$date").orEmpty().split(',').toSet()
     fun knee(date: LocalDate) = read("response.${date.plusDays(1)}.knee") == "PAIN"
     fun difficult(date: LocalDate) = knee(date) || read("effort.$date") == "HARD" ||
