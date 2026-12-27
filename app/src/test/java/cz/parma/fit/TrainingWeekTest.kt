@@ -17,7 +17,7 @@ class TrainingWeekTest {
         val before = prefs.toMap()
         val rows = trainingWeek(today,active,prefs)
         assertSame(active,rows.first().plan)
-        assertEquals((0L..6L).map(today::plusDays),rows.map { it.day })
+        assertEquals((0L..29L).map(today::plusDays),rows.map { it.day })
         assertTrue(rows[1].plan.steps.isEmpty())
         assertTrue(rows[2].plan.title.contains("Po noční"))
         assertEquals(CoachMode.BIKE,rows[3].plan.mode)
@@ -37,7 +37,7 @@ class TrainingWeekTest {
         assertTrue(rows.drop(4).all { it.plan.steps.isEmpty() })
         val tomorrow = trainingWeek(today.plusDays(1),active,prefs)
         assertSame(active,tomorrow.first().plan)
-        assertEquals(today.plusDays(7),tomorrow.last().day)
+        assertEquals(today.plusDays(30),tomorrow.last().day)
     }
 
     @Test fun easyOutlookCannotFakeMeasurementsOrOverrideACompletedDay() {
