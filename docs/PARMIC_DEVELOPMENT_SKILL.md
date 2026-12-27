@@ -100,3 +100,7 @@ Tyto položky byly v předchozí rekapitulaci neúplné a NESMÍ se vynechat:
 Uživatel může zvolit udržování, hubnutí, přibírání, kondici nebo pravidelný pohyb. Volitelný ruční cíl příjmu platí od dne změny. Úprava ve stejném dni nahradí dnešní nastavení, dřívější dny zůstanou zachované. Denní rozpočet vychází pouze ze zapsaných jídel. Chybějící hodnoty se nepovažují za nulové. Starší verze ukládaly i nevyplněné bílkoviny jako nulu, zpětně je nelze rozlišit.
 
 Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastavení, doplnění jídla po půlnoci a uchování dat po aktualizaci. Odhad výdeje, práce s cílovou hmotností, výpočet maker a adaptivní trénink zůstávají samostatnými úkoly.
+
+## Revize po zkušenosti s Preview 0.8.1
+
+Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). Profil účinný od dne změny sdílí DailyGoal.on, trenér, domácí kuchyně a výhled na třicet dní. Vydání a ověření uživatelem sleduj odděleně. Dřívější požadavky výše i původní issues zůstávají v platnosti. Nezaváděj další samostatný cíl ani paralelní tréninkovou logiku. Při změnách kontroluj ruční výjimky, běžící časovač, historii a nedostupná měření. O vydání rozhoduje koordinátor.

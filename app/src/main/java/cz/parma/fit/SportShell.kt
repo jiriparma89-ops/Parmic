@@ -58,6 +58,13 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     val load=txt("",15,accent,true)
     private val metrics=List(3){txt("—",20,ink,true)}
     val timeline=stack()
+    val setup=txt("",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER}
+    val month=txt("",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER}
+    val budget=txt("",14,ink).apply{
+        maxLines=4
+        ellipsize=android.text.TextUtils.TruncateAt.END
+        setOnClickListener{maxLines=if(maxLines==4) Int.MAX_VALUE else 4}
+    }
     val slot=stack()
     private val titles=listOf("Dnes","Trénink","Strava","Statistiky")
     var index=0
@@ -119,6 +126,12 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         }
         pages[0].apply{
             addView(slot)
+            addView(stack().apply{
+                background=box()
+                setPadding(dp(12),dp(10),dp(12),0)
+                addView(budget)
+                addView(stack(true).apply{addView(setup,weighted());addView(month,weighted())})
+            },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
             val toolbar=stack(true)
             toolbar.addView(date,weighted())
             toolbar.addView(txt("Terén",15,accent,true).apply{

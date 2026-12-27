@@ -190,6 +190,14 @@ class MainActivity : ComponentActivity() {
         overviewScroll=scroll
         screen=design.pages[0]
         setContentView(design.root)
+        design.setup.setOnClickListener{ configure() }
+        design.month.setOnClickListener{
+            if(profileOn(LocalDate.now(),shiftPreferences().all)==null) configure()
+            else if(outlook.size==30) {
+                val snapshot=outlook
+                openMonth(snapshot){outlook===snapshot && snapshot.first().training.day==LocalDate.now()}
+            } else toast("Přehled ještě není k dispozici. Zkontroluj profil a jídelníček.")
+        }
         design.slot.setOnClickListener{design.go(1)}
         design.load.setOnClickListener{dayAdvice.performClick()}
 
@@ -346,7 +354,7 @@ class MainActivity : ComponentActivity() {
         button("Zálohy a obnova") { backup.show() }
         button("Kontrola historie před a po aktualizaci") { historyDialog() }
         button("Hmotnost a trend") {
-            showWeightHistory { day ->
+            showWeightHistory(changed={renderHistory();renderCoach()}) { day ->
                 openDashboardDay(day)
                 scroll.post { scroll.smoothScrollTo(0, dateRow.top) }
             }
@@ -503,8 +511,55 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) historyDialog(automatic = true)
     }
 
+    private var outlook=emptyList<PlanDate>()
+    private var monthJob:Job?=null
+    private var monthInput:List<Any?>?=null
+    private fun configure(){
+        editProfile {
+            refreshProfileTrend()
+            renderHistory()
+            renderCoach()
+            design.go(0)
+        }
+    }
+
+    private fun updateMonth(day:LocalDate, activity:CoachActivity?, running:Boolean) {
+        val settings=shiftPreferences().all
+        val profile=profileOn(day,settings)
+        design.setup.text=if(profile==null) "Nastavit osobní profil" else "Upravit profil"
+        design.month.visibility=if(profile==null) View.GONE else View.VISIBLE
+        val kitchen=diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all
+        val guided=diaryPrefs("guided_session_v1",MODE_PRIVATE).all
+        val current=todayCard.weekToday()
+        val recent=workoutMeal(day,Instant.now(),ZoneId.systemDefault(),getStoredShifts().optString(day.toString()),
+            guided,activity,MealIntake.read(day,settings["foods"],true),settings["foods"])
+        val key=listOf(day,settings,kitchen,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
+        if(monthInput==key) return
+        design.budget.text=if(profile==null) "Cíl, termín a omezení pro jídelníček" else profileSummary(day,settings)
+        monthJob?.cancel()
+        outlook=emptyList()
+        monthInput=key
+        if(profile==null) return
+        design.month.text="Počítám plán…"
+        monthJob=lifecycleScope.launch {
+            val rows=try {
+                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent)}
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){emptyList()}
+            if(day!=LocalDate.now() || key!=monthInput) return@launch
+            outlook=rows
+            design.month.text=if(rows.size==30) "Plán na 30 dní" else "Plán nedostupný"
+            val today=rows.firstOrNull()
+            if(today!=null && today.meals.isNotEmpty()){
+                val meal=today.meals.entries.first()
+                design.budget.text=profileSummary(day,settings)+"\n"+meal.key.label+" • "+meal.value.dish.label+" ≈ "+meal.value.kcal+" kcal"
+            }
+        }
+    }
+
     private fun openMeals() {
-        showDinnerPlanner(onSave = ::renderHistory, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        if(profileOn(LocalDate.now(),shiftPreferences().all)==null){configure();return}
+        showDinnerPlanner(onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {
@@ -595,6 +650,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshProfileTrend()
         todayCard.resumeTimer()
         screen.postDelayed(refreshClock, 60_000L)
         widgetConsent.isChecked = DailyWidget.enabled(this)
@@ -851,7 +907,7 @@ class MainActivity : ComponentActivity() {
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
-            }.toMap()) { key ->
+            }.toMap(),profile=profileOn(today,prefs.all)) { key ->
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
         val busy = prefs.getBoolean("heavy.$today",false)
@@ -866,6 +922,7 @@ class MainActivity : ComponentActivity() {
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
+        updateMonth(today,activity,running)
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
             prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)
@@ -1384,8 +1441,8 @@ class MainActivity : ComponentActivity() {
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         design.energy(diaryTotal(todayIntake).takeIf { todayIntake.isNotEmpty() })
-        nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
-            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
+        nextFood = if (profileOn(today,settings)==null) "Nastav profil a omezení" else if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
+            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,profileOn(today,settings)?.excluded)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()
