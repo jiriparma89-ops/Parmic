@@ -91,7 +91,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
         }+"Jiné omezení • zastavit návrhy"
         val checked=BooleanArray(labels.size) { i -> if(i<items.size) items[i] in excluded else excluded.size==items.size }
         AlertDialog.Builder(this).setTitle("Alergie a omezení")
-            .setMultiChoiceItems(labels.toTypedArray(),checked,null)
+            .setMultiChoiceItems(labels.toTypedArray(),checked) { _, index, value -> checked[index]=value }
             .setNegativeButton("Zrušit",null).setPositiveButton("Použít"){_,_->
                 excluded.clear()
                 items.forEachIndexed { index,item -> if(checked[index] || checked.last()) excluded.add(item) }
