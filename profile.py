@@ -151,6 +151,11 @@ if 'mInputShown=true' in shell("dumpsys","input_method"):shell("input","keyevent
 tap("Omezení jsem zkontroloval(a)",True)
 shot('checked')
 tap("Uložit profil")
+if mode=="clean":
+ assert "Mírnější tempo redukce" in texts()
+ shot("alternate")
+ tap("Posunout")
+ print("PASS accepted slower pace")
 time.sleep(5)
 shot("goal")
 s=texts()
