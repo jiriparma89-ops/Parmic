@@ -475,7 +475,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Uložit jídlo na dnešek") { saveFood() }
-        button("Recepty a jídelníček na 1–7 dní") { openMeals() }
+        button("Recepty a jídelníček na 1–30 dní") { openMeals() }
 
         history=label("")
         screen.removeView(history)
@@ -516,7 +516,7 @@ class MainActivity : ComponentActivity() {
     private var monthInput:List<Any?>?=null
     private fun configure(){
         editProfile {
-            refreshProfileTrend()
+            refreshProfileTrend(personal)
             renderHistory()
             renderCoach()
             design.go(0)
@@ -557,9 +557,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openMeals() {
+    internal fun openMeals(month:Boolean=false) {
         if(profileOn(LocalDate.now(),shiftPreferences().all)==null){configure();return}
-        showDinnerPlanner(onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        showDinnerPlanner(month=month,onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {
@@ -650,7 +650,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshProfileTrend()
+        refreshProfileTrend(personal)
         todayCard.resumeTimer()
         screen.postDelayed(refreshClock, 60_000L)
         widgetConsent.isChecked = DailyWidget.enabled(this)
@@ -874,6 +874,7 @@ class MainActivity : ComponentActivity() {
             }
             movementToday = day to load
             personal = history
+            if (!periodic) refreshProfileTrend(personal)
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
@@ -1442,7 +1443,7 @@ class MainActivity : ComponentActivity() {
         }
         design.energy(diaryTotal(todayIntake).takeIf { todayIntake.isNotEmpty() })
         nextFood = if (profileOn(today,settings)==null) "Nastav profil a omezení" else if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
-            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,profileOn(today,settings)?.excluded)
+            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,profileOn(today,settings)?.blocked)
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()

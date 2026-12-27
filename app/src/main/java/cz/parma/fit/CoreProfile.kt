@@ -9,10 +9,14 @@ internal data class CoreProfile(
     val currentKg: Double, val targetKg: Double, val deadline: LocalDate, val age: Int,
     val height: Int, val male: Boolean, val activity: Int, val capacity: Int,
     val excluded: Set<PantryItem>, val manual: Int? = null,
-    val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false
+    val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false,
+    val customRestrictions:String = ""
 ) {
-    fun encode(): String = listOf("1", currentKg, targetKg, deadline, age, height, male, activity,
+    fun encode(): String {
+        val fields=listOf(if(customRestrictions.isEmpty()) "1" else "2", currentKg, targetKg, deadline, age, height, male, activity,
         capacity, excluded.joinToString(","){it.name}, manual ?: "", kind.name, paused).joinToString("|")
+        return if(customRestrictions.isEmpty()) fields else fields+"|"+customRestrictions
+    }
 
     fun error(date: LocalDate): String? = when {
         age !in 18..90 || height !in 130..220 -> "Výpočet je pro dospělé od 18 do 90 let s výškou 130–220 cm."
@@ -20,7 +24,7 @@ internal data class CoreProfile(
             "Zkontroluj hmotnosti. Při podváze řeš individuální plán s odborníkem."
         deadline <= date || deadline > date.plusYears(5) -> "Zvol budoucí datum maximálně pět let dopředu."
         activity !in 0..3 || capacity !in 0..60 -> "Zkontroluj aktivitu a délku tréninku (0–60 minut)."
-        manual != null && manual !in 1..99999 -> "Oprav ruční cíl nebo ho vymaž pro automatický výpočet."
+        manual != null && manual !in 1..99999 -> "Oprav ruční příjem nebo zvol Automaticky podle cíle."
         kind == GoalKind.LOSE && targetKg >= currentKg || kind == GoalKind.GAIN && targetKg <= currentKg ||
             kind == GoalKind.MAINTAIN && targetKg != currentKg -> "Typ cíle a hmotnosti si odporují. Zvol automatický typ."
         else -> null
@@ -33,12 +37,13 @@ private fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
     }.filter { it<=day }.maxOrNull()
 
 private fun readProfile(date:LocalDate, settings:Map<String,*>) = runCatching {
-    val p = (settings["profile.$date"] as String).split("|")
-    require(p.size==13 && p[0]=="1")
+    val p = (settings["profile.$date"] as String).split("|", limit=14)
+    require((p.size==13 && p[0]=="1") || (p.size==14 && p[0]=="2" && p[13].isNotBlank()))
     CoreProfile(p[1].toDouble(),p[2].toDouble(),LocalDate.parse(p[3]),p[4].toInt(),p[5].toInt(),
         p[6].toBooleanStrict(),p[7].toInt(),p[8].toInt(),
         if(p[9].isEmpty()) emptySet() else p[9].split(",").map { PantryItem.valueOf(it) }.toSet(),
-        p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict()
+        p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict(),
+        customRestrictions=p.getOrNull(13).orEmpty()
     ).also { require(it.error(date)==null) }
 }.getOrNull()
 
@@ -68,8 +73,9 @@ internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
     val trend=update?.second
     val reference=update?.first ?: start
     val kg=trend?.last() ?: p.currentKg
-    val resting=10*kg+6.25*p.height-5*p.age+(if(p.male)5 else -161)
-    val expenditure=(resting*listOf(1.2,1.375,1.55,1.725)[p.activity]).roundToInt()
+    val resting=p.restingKcal(kg)
+    val adjusted=if(day>start) BudgetAdjustment.read(settings["budgetAdjustment.$day"]) else null
+    val expenditure=(resting*p.activityFactor).roundToInt() + (adjusted?.kcal ?: 0)
     val days=ChronoUnit.DAYS.between(reference,p.deadline).coerceAtLeast(1)
     val gap=p.targetKg-kg
     val reached=gap*(p.targetKg-p.currentKg)<=0 || abs(gap)<0.2
@@ -92,10 +98,17 @@ internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
         trend!=null -> "Přepočet podle týdenních průměrů vážení od ${reference.format(weightCalendarDate)}."
         else -> "Odhad podle profilu a obvyklé aktivity."
     }
+    val detail=if(adjusted==null || p.manual!=null) reason else buildString {
+        append(reason)
+        append(" Výdej upraven o ${adjusted.kcal} kcal")
+        if(adjusted.stepDays>=4) append(" podle kroků z Health Connect za ${adjusted.stepDays} dní")
+        if(adjusted.intakeUsed) append(" se zohledněním 7 dní příjmu a trendu váhy")
+        append(".")
+    }
     val protein=minOf((1.4*p.targetKg).roundToInt(),(kcal*0.3/4).roundToInt())
     val fat=(kcal*0.3/9).roundToInt()
     val carbs=((kcal-4*protein-9*fat)/4.0).roundToInt().coerceAtLeast(0)
-    return EnergyPlan(kcal,expenditure,protein,fat,carbs,projected,reason)
+    return EnergyPlan(kcal,expenditure,protein,fat,carbs,projected,detail)
 }
 
 internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
@@ -103,7 +116,7 @@ internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
     val plan=energyPlan(day,settings) ?: return "Cíl pozastaven"
     return buildString {
         appendLine("${p.kind.label} • ${p.targetKg} kg do ${p.deadline.format(weightCalendarDate)}")
-        appendLine("${plan.kcal} kcal • B ${plan.protein} g • S ${plan.carbs} g • T ${plan.fat} g")
+        appendLine((if(p.manual==null) "Automaticky podle cíle" else "Ručně")+" • ${plan.kcal} kcal • B ${plan.protein} g • S ${plan.carbs} g • T ${plan.fat} g")
         appendLine(plan.reason)
         append("Výdej ≈ ${plan.expenditure} kcal/den")
         plan.projected?.let { append(" • orientační výhled ${it.format(weightCalendarDate)}") }

@@ -10,7 +10,7 @@ internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
             val parts = raw?.split(':') ?: return null
             if (parts.size != 3) return null
             val (c,s,v) = parts.map { it.toIntOrNull() ?: return null }
-            return if (c in 8..48 && s in 4..12 step 2 && v in 0..1) Mix(c,s,v) else null
+            return if (c in 8..48 && (s in 4..12 step 2 || c == 40 && s in 14..20 step 2) && v in 0..1) Mix(c,s,v) else null
         }
     }
 }
@@ -24,8 +24,9 @@ internal fun mixedPlan(start: String, mode: CoachMode, mix: Mix, easy: Boolean, 
 }
 
 // A declared combined duration is a starting point, never evidence of a completed session.
-// The 48 min machine block includes 5 min warm-up and 3 min deceleration.
+// Keep previous 48 + 12 snapshots readable. New hours include the warm-up in 40 minutes.
 internal fun capacityMix(minutes: Int, shift: String, variant: Int, strengthLimit: Int = 12): Mix {
+    if (minutes >= 60 && shift in setOf("V","D","R","R2","SD") && strengthLimit >= 12) return Mix(40,20,variant)
     val total = minOf(minutes, when (shift) {
         "R", "R2" -> 12
         "SD" -> 24
@@ -72,9 +73,24 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
         else -> last
     }
     val legacy = completed.firstOrNull()?.takeIf { it.mix == null && it.day >= day.minusDays(7) }
-    val ceiling = capacity?.takeIf { it >= 12 } ?: 52
+    val ceiling = capacity?.takeIf { it >= 12 } ?: if (previous?.mix?.total == 60) 60 else 52
     val total = minOf(normal,ceiling,legacy?.let { it.minutes + 2 } ?: ceiling)
     // A longer first cardio session from Garmin does not qualify as strength practice.
     val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12
     return capacityMix(total,shift,variant,strengthLimit)
 }
+// Gross MET estimate for the whole hour including rests. Never credited as measured energy.
+internal fun GuidedPlan.energyEstimate(kg: Double?): String {
+    val low = if (easy) 2.5 else 3.0
+    val high = if (easy) 3.5 else 4.5
+    val energy = if (kg == null) "$low–$high kcal/kg" else
+        "${(kg*low).toInt()}–${(kg*high).toInt()} kcal při $kg kg"
+    return "Hrubý odhad za hodinu včetně pauz • $energy. Skutečný výdej se může lišit."
+}
+
+internal fun alternateDevice(last: CoachMode?) =
+    if (last == CoachMode.WALK) CoachMode.BIKE else CoachMode.WALK
+
+internal fun readyForTempo(day: LocalDate, completed: List<Completion>) =
+    completed.take(2).count { it.minutes >= 60 && it.day >= day.minusDays(14) &&
+        it.rating in setOf(Effort.RIGHT,Effort.EASY) } == 2

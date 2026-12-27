@@ -59,7 +59,12 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
         return if (reason.isEmpty()) result else result.copy(plan = plan.copy(title=label),
             explanation=listOfNotNull(reason,result.explanation).joinToString("\n"))
     }
-    val why = reason.ifBlank { "Do konce volného času zbývá $remaining min." }
+    val why = listOfNotNull(reason.takeIf { it.isNotBlank() },
+        if (remaining.toLong() * 60 < plan.totalSeconds) "Do konce volného času zbývá $remaining min." else null
+    ).joinToString("\n")
+    if (!rest && load != null && remaining >= 60) plan.easyHour()?.let {
+        return result.copy(plan=it,explanation=why,historyReason=null,readiness="")
+    }
     val mode = plan.mode
     val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
         if (result.importText.isBlank()) "Další trénink dnes není potřeba." else result.importText)

@@ -7,19 +7,26 @@ import kotlin.math.roundToInt
 internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
     companion object {
         // A missing date could belong to today. Don't infer a free budget from broken data.
-        fun read(day: LocalDate, raw: Any?, withSnack: Boolean = false): MealIntake? = runCatching {
-            val rows = JSONArray((raw ?: "[]") as String)
-            var total = 0.0
-            val recorded = mutableSetOf<MealSlot>()
-            for (i in 0 until rows.length()) {
-                val row = rows.getJSONObject(i)
-                if (LocalDate.parse(row.getString("day")) != day) continue
-                total += requireNotNull(mealNumber(row.optString("kcal")))
-                MealSlot.entries.find { it.label == row.optString("meal") }?.let { if (withSnack || it != MealSlot.SNACK) recorded.add(it) }
+        fun read(day: LocalDate, raw: Any?, withSnack: Boolean = false): MealIntake? =
+            period(listOf(day),raw,withSnack)[day]
+
+        // Parse the diary once. A bad quantity invalidates only its own dated balance.
+        fun period(days: List<LocalDate>, raw: Any?, withSnack: Boolean = true): Map<LocalDate, MealIntake?> {
+            val rows = runCatching {
+                val array = JSONArray((raw ?: "[]") as String)
+                (0 until array.length()).groupBy { LocalDate.parse(array.getJSONObject(it).getString("day")) }
+                    .mapValues { (_, indices) -> indices.map { array.getJSONObject(it) } }
+            }.getOrNull() ?: return days.associateWith { null }
+            return days.associateWith { day ->
+                val meals = rows[day].orEmpty()
+                val kcal = diaryTotal(meals.map { mealNumber(it.optString("kcal")) })
+                    ?: return@associateWith null
+                val recorded = meals.mapNotNull { meal ->
+                    MealSlot.entries.find { it.label == meal.optString("meal") && (withSnack || it != MealSlot.SNACK) }
+                }.toSet()
+                MealIntake(kcal,recorded)
             }
-            require(total.isFinite() && total <= Int.MAX_VALUE.toDouble())
-            MealIntake(total.roundToInt(), recorded)
-        }.getOrNull()
+        }
     }
 }
 
@@ -42,6 +49,15 @@ internal fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
     return best
 }
 
+// Keep customised proportions when re-budgeting a saved recipe. Never modify storage.
+private fun DinnerBatch.fitSaved(limit: Int): DinnerBatch? {
+    if (kcal <= 0 || limit <= 0) return null
+    val scale = (limit.toDouble() / kcal).coerceAtMost(2.0)
+    if (scale < 0.5) return null
+    return copy(perPlate = perPlate.mapValues { (_,g) -> (g*scale).toInt().coerceIn(1,5000) })
+        .takeIf { it.kcal in 1..limit }
+}
+
 internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?) =
     proposeDay(day, goal, days.takeWhile { it < day }.flatMap { pending(it).values }, false)
 
@@ -53,7 +69,7 @@ private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<
     val slots = pending(day)
     if (slots.isEmpty() || remaining <= 0) return null
     val result = mutableMapOf<MealSlot,DinnerBatch>()
-    val available = stock.toMutableMap()
+    val available = stockOn(day).toMutableMap()
     fun reserve(batch: DinnerBatch) {
         batch.perPlate.forEach { (item,g) ->
             available[item] = (available.getValue(item) - g * batch.portions).coerceAtLeast(0)
@@ -75,15 +91,17 @@ private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<
             ?.filter { permits(day,it) }?.takeIf { it.isNotEmpty() } ?: options(slot,day)
         // Keep compatible selections first. Do not copy previous intake or debit real pantry stock.
         val saved = existing(day,slot)?.takeIf { automatic }
-        if (saved != null && saved.kcal <= limit) {
+        if (saved != null && saved.kcal in (limit * 9 / 10)..limit) {
             result[slot] = saved
             remaining -= saved.kcal
             reserve(saved)
             continue
         }
-        val choice = saved?.forBudget(limit) ?: candidates.mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
+        val choice = saved?.fitSaved(limit) ?: candidates.mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
             .minWithOrNull(compareBy<DinnerBatch>(
                 { if (automatic && it.kcal < limit * 0.9) limit - it.kcal else 0 },
+                { candidate -> automatic && (result.values.any { it.dish == candidate.dish } ||
+                    earlier.takeLast(3).any { it.dish == candidate.dish }) },
                 { (vary || recovery != null) && shoppingList(listOf(it), available).isNotEmpty() },
                 { if (recovery == null) 0 else -it.protein },
                 { candidate -> if (vary) earlier.count { it.dish == candidate.dish } else 0 },
@@ -111,7 +129,7 @@ internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodM
         // Days without a usable budget keep their current meals and grocery reservation.
         earlier.addAll((proposal ?: pending(date)).values)
     }
-    return PeriodMeals(changes,shoppingList(earlier,stock))
+    return PeriodMeals(changes,datedShopping(days.associateWith { (changes[it] ?: pending(it)).values.toList() },stock,expires))
 }
 
 
