@@ -58,9 +58,14 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         (if (group.any { it.focus == next }) 10 else 0) - distance
     } ?: return GuidedPlan("Odpočinek • omezený výběr",emptyList(),
         "Po zohlednění omezení a hodnocení nezbývá vhodná dvojice cviků. Dnes odpočívej.")
-    val selected = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
+    val ordered = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
         .thenBy { if (read("rating.${it.id}") in setOf("RIGHT","EASY")) 0 else 1 }
-        .thenBy { useCount[it.id] ?: 0 }).take(if (mix.strength == 20) 6 else 2)
+        .thenBy { useCount[it.id] ?: 0 })
+    // Start with the preferred focus, then alternate muscle groups within the same posture.
+    val selected = if (mix.strength != 20) ordered.take(2) else {
+        val groups = ordered.groupBy { it.focus }.values
+        (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(6)
+    }
     val focus = selected.first().focus
     val position = selected.first().position
     val transition = when (position) {
@@ -94,7 +99,12 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         if (tabata) repeat(8) { interval(it,8,20,10,"Tabata") }
         val remaining = workMinutes - if (tabata) 4 else 0
         val work = if (light || tabata) 20 else 30
-        repeat(remaining) { interval(it,remaining,work,60-work,"kolo") }
+        repeat(remaining) {
+            if (mix.strength == 20 && remaining % selected.size == 0) {
+                val series = it / selected.size + 1
+                interval(it % selected.size,selected.size,work,60-work,"série $series/${remaining / selected.size}, cvik")
+            } else interval(it,remaining,work,60-work,"kolo")
+        }
         add(if (position == "vsedě") plan.steps.last() else plan.steps.last().copy(
             description = "Zůstaň $position, uvolni ramena a dýchej klidně. Potom pomalu přejdi do sedu s oporou."))
     }

@@ -22,6 +22,9 @@ class ProfileCoachTest {
         assertEquals(listOf(300,1920,180),plan.steps.take(3).map { it.seconds })
         assertEquals(20,plan.mix?.strength)
         assertEquals(18,plan.steps.count { it.moveId!=null })
+        val ids=plan.steps.mapNotNull { it.moveId }
+        assertEquals(6,ids.distinct().size)
+        assertTrue(moves.any { it.id in ids && it.focus == 1 })
         assertTrue(plan.steps.last().title.contains("Zklidnění"))
         assertEquals(96..117,plan.target)
         assertEquals(plan,GuidedSession.decode(GuidedSession.start(plan,date,0,1).encode(),1)?.plan)
@@ -44,6 +47,10 @@ class ProfileCoachTest {
 
     @Test fun realRecordShapeReconcilesExactlyOnceAndDoesNotMutateSnapshot() {
         val active=GuidedSession.start(recommendation().plan,date,10)
+        val live=LivePulse()
+        live.accept(105,1,100,true,false)
+        assertNull(live.sample(5100))
+        assertEquals(5,active.elapsed(5100))
         val start=date.atTime(10,0).atZone(zone).toInstant()
         val treadmill=WorkoutSession(start,start.plusSeconds(2880),Session.EXERCISE_TYPE_RUNNING_TREADMILL,GARMIN_ORIGIN)
         val record=CoachRecord(treadmill,emptyList(),true)
