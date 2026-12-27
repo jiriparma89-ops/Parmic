@@ -9,6 +9,7 @@ import java.time.LocalDate
 
 internal fun Context.editDailyGoal(settings: SharedPreferences, refresh: () -> Unit) {
     val today = LocalDate.now()
+    if(this is MainActivity && profileOn(today,settings.all)!=null) return editProfile(refresh)
     val current = DailyGoal.on(today, settings.all)
     val kind = Spinner(this).apply {
         adapter = ArrayAdapter(this@editDailyGoal, android.R.layout.simple_spinner_dropdown_item,

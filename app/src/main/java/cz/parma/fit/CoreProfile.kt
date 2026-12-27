@@ -1,0 +1,111 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.*
+
+/** Versioned, effective-dated records in the same encrypted archive as the diary. */
+internal data class CoreProfile(
+    val currentKg: Double, val targetKg: Double, val deadline: LocalDate, val age: Int,
+    val height: Int, val male: Boolean, val activity: Int, val capacity: Int,
+    val excluded: Set<PantryItem>, val manual: Int? = null,
+    val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false
+) {
+    fun encode(): String = listOf("1", currentKg, targetKg, deadline, age, height, male, activity,
+        capacity, excluded.joinToString(","){it.name}, manual ?: "", kind.name, paused).joinToString("|")
+
+    fun error(date: LocalDate): String? = when {
+        age !in 18..90 || height !in 130..220 -> "Výpočet je pro dospělé od 18 do 90 let s výškou 130–220 cm."
+        listOf(currentKg,targetKg).any { it !in 40.0..300.0 || it / (height/100.0).pow(2) < 18.5 } ->
+            "Zkontroluj hmotnosti. Při podváze řeš individuální plán s odborníkem."
+        deadline <= date || deadline > date.plusYears(5) -> "Zvol budoucí datum maximálně pět let dopředu."
+        activity !in 0..3 || capacity !in 0..60 -> "Zkontroluj aktivitu a délku tréninku (0–60 minut)."
+        manual != null && manual !in 1..99999 -> "Oprav ruční cíl nebo ho vymaž pro automatický výpočet."
+        kind == GoalKind.LOSE && targetKg >= currentKg || kind == GoalKind.GAIN && targetKg <= currentKg ||
+            kind == GoalKind.MAINTAIN && targetKg != currentKg -> "Typ cíle a hmotnosti si odporují. Zvol automatický typ."
+        else -> null
+    }
+}
+
+private fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
+    settings.keys.asSequence().filter { it.startsWith(prefix) }.mapNotNull {
+        runCatching { LocalDate.parse(it.removePrefix(prefix)) }.getOrNull()
+    }.filter { it<=day }.maxOrNull()
+
+private fun readProfile(date:LocalDate, settings:Map<String,*>) = runCatching {
+    val p = (settings["profile.$date"] as String).split("|")
+    require(p.size==13 && p[0]=="1")
+    CoreProfile(p[1].toDouble(),p[2].toDouble(),LocalDate.parse(p[3]),p[4].toInt(),p[5].toInt(),
+        p[6].toBooleanStrict(),p[7].toInt(),p[8].toInt(),
+        if(p[9].isEmpty()) emptySet() else p[9].split(",").map { PantryItem.valueOf(it) }.toSet(),
+        p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict()
+    ).also { require(it.error(date)==null) }
+}.getOrNull()
+
+private fun trendOn(day:LocalDate,start:LocalDate,settings:Map<String,*>):Pair<LocalDate,List<Double>>? {
+    val date=effective("profileTrend.",day,settings)?.takeIf { it>start } ?: return null
+    val values=(settings["profileTrend.$date"] as? String)?.split("|")
+        ?.mapNotNull { it.toDoubleOrNull()?.takeIf { n -> n in 40.0..300.0 } }?.takeIf { it.size==2 } ?: return null
+    return date to values
+}
+
+internal fun profileOn(day:LocalDate,settings:Map<String,*>):CoreProfile? {
+    val start=effective("profile.",day,settings) ?: return null
+    val p=readProfile(start,settings) ?: return null
+    val means=trendOn(day,start,settings)?.second ?: return p
+    return p.copy(rapidChange=abs(means.last()-means.first())>means.last()*0.01)
+}
+
+internal data class EnergyPlan(val kcal:Int, val expenditure:Int, val protein:Int,
+    val fat:Int, val carbs:Int, val projected:LocalDate?, val reason:String)
+
+// Mifflin–St Jeor and a habitual activity factor. Garmin expenditure is not added a second time.
+// 7700 kcal/kg is only a planning approximation. Never chase a missed deadline.
+internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
+    val start=effective("profile.",day,settings) ?: return null
+    val p=readProfile(start,settings)?.takeUnless { it.paused } ?: return null
+    val update=trendOn(day,start,settings)
+    val trend=update?.second
+    val reference=update?.first ?: start
+    val kg=trend?.last() ?: p.currentKg
+    val resting=10*kg+6.25*p.height-5*p.age+(if(p.male)5 else -161)
+    val expenditure=(resting*listOf(1.2,1.375,1.55,1.725)[p.activity]).roundToInt()
+    val days=ChronoUnit.DAYS.between(reference,p.deadline).coerceAtLeast(1)
+    val gap=p.targetKg-kg
+    val reached=gap*(p.targetKg-p.currentKg)<=0 || abs(gap)<0.2
+    val rapid=trend!=null && abs(kg-trend.first())>kg*0.01
+    val offset=when {
+        reached || rapid || day>=p.deadline -> 0
+        else -> (gap*7700/days).roundToInt().coerceIn(-minOf(500,expenditure/5),300)
+    }
+    val auto=maxOf(expenditure+offset,ceil(resting).toInt(),if(p.male) 1500 else 1200)
+    val kcal=p.manual ?: auto
+    val delta=kcal-expenditure
+    val projected=if(!reached && delta*gap>0 && delta in -500..300 && day<p.deadline)
+        reference.plusDays(ceil(abs(gap)*7700/abs(delta)).toLong()).takeIf { it>=day } else null
+    val reason=when {
+        p.manual!=null -> "Ruční příjem má přednost. Automatický odhad $auto kcal."
+        rapid -> "Rychlá změna týdenního průměru. Ověř vážení, zatím bez deficitu."
+        reached -> "Hmotnost je u cíle nebo za ním. Plán udržování."
+        day>=p.deadline -> "Termín uplynul. Ověř váhu a nastav další cíl."
+        projected!=null && projected>p.deadline.plusDays(1) -> "Příliš krátký termín. Tempo je omezené."
+        trend!=null -> "Přepočet podle týdenních průměrů vážení od ${reference.format(weightCalendarDate)}."
+        else -> "Odhad podle profilu a obvyklé aktivity."
+    }
+    val protein=minOf((1.4*p.targetKg).roundToInt(),(kcal*0.3/4).roundToInt())
+    val fat=(kcal*0.3/9).roundToInt()
+    val carbs=((kcal-4*protein-9*fat)/4.0).roundToInt().coerceAtLeast(0)
+    return EnergyPlan(kcal,expenditure,protein,fat,carbs,projected,reason)
+}
+
+internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
+    val p=profileOn(day,settings) ?: return "Doplň profil a potvrď omezení potravin."
+    val plan=energyPlan(day,settings) ?: return "Cíl pozastaven"
+    return buildString {
+        appendLine("${p.kind.label} • ${p.targetKg} kg do ${p.deadline.format(weightCalendarDate)}")
+        appendLine("${plan.kcal} kcal • B ${plan.protein} g • S ${plan.carbs} g • T ${plan.fat} g")
+        appendLine(plan.reason)
+        append("Výdej ≈ ${plan.expenditure} kcal/den")
+        plan.projected?.let { append(" • orientační výhled ${it.format(weightCalendarDate)}") }
+    }
+}

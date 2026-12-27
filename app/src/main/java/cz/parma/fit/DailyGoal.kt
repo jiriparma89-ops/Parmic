@@ -17,6 +17,9 @@ internal data class DailyGoal(val kind: GoalKind, val kcal: Int?) {
 
         // Each change takes effect on its local calendar day. A pause also ends the previous goal.
         fun on(day: LocalDate, settings: Map<String, *>): DailyGoal? {
+            profileOn(day,settings)?.let { p ->
+                return energyPlan(day,settings)?.let { DailyGoal(p.kind,it.kcal) }
+            }
             val change = settings.keys.asSequence().filter { it.startsWith(PREFIX) }
                 .mapNotNull { runCatching { LocalDate.parse(it.removePrefix(PREFIX)) }.getOrNull() }
                 .filter { it <= day }.maxOrNull() ?: return null
