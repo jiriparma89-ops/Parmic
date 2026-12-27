@@ -23,7 +23,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
     }
     val inputs = mutableMapOf<String,Any?>().apply { putAll(settings) }
     inputs["shifts"] = normalized.toString()
-    val training = trainingWeek(today,current,inputs,finished,30)
+    val training = trainingWeek(today,current,inputs,finished)
     val shifts = training.associate { it.day to it.shift }
     val intake = MealIntake.read(today,settings["foods"],true)
     return training.chunked(7).flatMap { week ->
@@ -45,7 +45,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
                 "V" -> "Volno" to 10
                 else -> "Ověř směny" to 10
             }
-            val minutes = minOf(profile?.optInt("minutes",30) ?: 30,
+            val minutes = minOf(profile?.optInt("minutes",60) ?: 60,
                 ((settings["freeUntil.$day"] as? Int) ?: 1440)-hour*60)
             val reason = when {
                 after -> "Po noční • spánek a regenerace"
@@ -60,7 +60,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
             val times = when {
                 after -> listOf("13","16","18","21")
                 code in setOf("N","N2") -> listOf("09","21","13","17")
-                code in setOf("R","R2","SD") -> listOf("05","09","12","19")
+                code in setOf("R","R2","SD") -> listOf("05","09","12","20")
                 else -> listOf("08","11","13","18")
             }
             val dishes = when {

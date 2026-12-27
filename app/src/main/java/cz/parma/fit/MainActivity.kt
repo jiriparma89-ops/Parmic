@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
                     "\n\n" + map).setPositiveButton("Zavřít",null)
                 .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
         }
-        button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
+        button("Trénink na 30 dní") { showTrainingWeek(todayCard.weekToday()) }
         screen=design.pages[2]
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
