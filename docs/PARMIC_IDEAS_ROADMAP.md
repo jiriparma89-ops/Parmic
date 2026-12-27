@@ -172,3 +172,8 @@ Kritéria přijetí:
 Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit přepnutí z obrazovky vážení, fotografie a trenéra, návrat bez ztráty rozepsaného záznamu a zachování možnosti pořídit běžný snímek obrazovky. Na zařízeních bez podpory neslibovat skrytí. Zatím bez implementace.
 
 - [ ] #2–5 Agent B • návrh 30 dní v PR. Ověřit na telefonu, propojit budoucí cíle maker a tréninky Agenta A, doplnit ověřené vlastní recepty a produktové složení.
+### P1 • společný měsíc (#4, #5, #19, PR #106)
+Ve vývoji. Cíl s termínem má odstranit nutnost ručního výpočtu kcal.
+Přijetí vyžaduje shodný rozpočet jídel a trenéra, 30 dní včetně noční,
+bezpečnější alternativu rychlého cíle, vysvětlený výpadek měření
+a upgrade bez změn starších dnů. Ověření na telefonu zbývá.
