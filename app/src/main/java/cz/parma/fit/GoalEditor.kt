@@ -86,7 +86,7 @@ internal fun Context.editDailyGoal(settings: SharedPreferences, refresh: () -> U
     val age = field("Věk (18–80)",raw.optString("age"))
     val sex = select(listOf("Žena","Muž","Zvol pohlaví pro výpočet"),raw.optInt("sex",2))
     val activity = select(listOf("Málo pohybu","Střední aktivita","Vysoká aktivita"),raw.optInt("activity"))
-    val minutes = field("Čas na pohyb (min/den)",raw.optString("minutes","30"))
+    val minutes = field("Čas na pohyb (min/den)",raw.optString("minutes","60"))
     note("Volitelné • pouze v místním profilu a vlastní záloze")
     val extra = mapOf("routine" to "Denní režim","limits" to "Zdravotní omezení",
         "equipment" to "Domácí vybavení","experience" to "Zkušenosti","diet" to "Omezení a preference jídla")

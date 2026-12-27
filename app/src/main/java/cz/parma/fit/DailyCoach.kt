@@ -226,22 +226,25 @@ internal fun coachForToday(
         val earliest = when (shift) { "R","R2" -> 19; "SD" -> 15; else -> 10 }
         Duration.between(maxOf(day.atTime(now), day.atTime(earliest,0)), it).toMinutes() <= 90
     } == true
+    val lighterHour = reduction && warning == null && load != null && load.adjustment != WeekAdjustment.REST &&
+        last?.mix?.total == 60 && last.rating != Effort.HARD &&
+        completed.getOrNull(1)?.day != day.minusDays(2)
     val combine = automatic && single.steps.isNotEmpty() && sport != CoachMode.STRENGTH &&
-        (dailyLimit >= 10 || longShift) && shift in setOf("R","R2","SD","V","D") &&
+        (dailyLimit >= 10 || longShift || lighterHour) && shift in setOf("R","R2","SD","V","D") &&
         previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
         (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
-        !recovery.shorter && !recovery.lowEnergy && warning == null && load?.adjustment != WeekAdjustment.LIGHT &&
+        !recovery.shorter && !recovery.lowEnergy && warning == null && (lighterHour || load?.adjustment != WeekAdjustment.LIGHT) &&
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (last.mix == null && last.minutes < 10)))
-    val standard = reduction && combine && week == null &&
-        (last == null || last.minutes >= 60 || last.day < day.minusDays(14)) &&
+    val standard = reduction && combine && (week == null || lighterHour) &&
+        (last == null || last.minutes >= 52 || last.day < day.minusDays(14)) &&
         (seed == null || seed.observed >= 40)
-    val intervals = standard && !longShift && shift != "SD" &&
+    val intervals = standard && week == null && !longShift && shift != "SD" &&
         completed.take(2).count { it.minutes >= 60 && it.rating in setOf(Effort.RIGHT,Effort.EASY) &&
             it.day >= day.minusDays(14) } == 2 && last?.day != day.minusDays(1)
     val proposed = if (standard) {
         mixedPlan(single.title.substringBefore(" • "),sport,Mix(40,20,1-(last?.mix?.variant ?: 1)),
-            !intervals,single.note.replace(" • zkráceno po dlouhé směně"," • po dlouhé směně lehce"))
+            !intervals,single.note.replace(" • zkráceno", " • lehce"))
     } else if (combine) {
         val mix = seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
@@ -259,7 +262,7 @@ internal fun coachForToday(
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
         if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
-            standard -> (if (seed != null) "Garmin • opakovaně alespoň 40 min. " else "") +
+            standard -> (if (lighterHour) "Po nedávné zátěži bez intervalů. " else "") + (if (seed != null) "Garmin • opakovaně alespoň 40 min. " else "") +
                 (if (personalized.easy) "Redukce • 60 min v lehkém tempu včetně pauz."
                 else "Po dvou dobře zvládnutých hodinách střídáš tempo 5 a 3 min.")
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."

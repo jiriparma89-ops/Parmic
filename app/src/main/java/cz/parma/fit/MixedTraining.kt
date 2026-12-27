@@ -13,7 +13,7 @@ internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
             val parts = raw?.split(':') ?: return null
             if (parts.size != 3) return null
             val (c,s,v) = parts.map { it.toIntOrNull() ?: return null }
-            return if (c in 8..40 && (s in 4..12 step 2 || s == 20 && c == 40) && v in 0..1) Mix(c,s,v) else null
+            return if (c in 8..40 && (s in 4..12 step 2 || s in 14..20 step 2 && c == 40) && v in 0..1) Mix(c,s,v) else null
         }
     }
 }

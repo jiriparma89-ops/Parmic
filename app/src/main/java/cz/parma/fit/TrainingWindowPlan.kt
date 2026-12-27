@@ -31,7 +31,7 @@ internal fun compactSession(plan: GuidedPlan, remaining: Int): GuidedPlan? {
     val mode = plan.mode ?: return null
     if (plan.steps.size < 5 || mode !in setOf(CoachMode.WALK,CoachMode.BIKE) || remaining !in 8 until mix.total) return null
     val start = plan.title.substringBefore(" • ")
-    val strength = (remaining / 8 * 2).coerceIn(4,minOf(12,mix.strength))
+    val strength = if (mix.total == 60 && remaining >= 54) (remaining-40) / 2 * 2 else (remaining / 8 * 2).coerceIn(4,minOf(12,mix.strength))
     val cardio = minOf(remaining - strength,mix.cardio)
     val pair = plan.steps.mapNotNull { step -> moves.find { it.id == step.moveId } }.distinctBy { it.id }.take(2)
     if (pair.size != 2 || pair.any { !it.safe || it.position != pair.first().position }) return null

@@ -1,12 +1,7 @@
 package cz.parma.fit
 
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Context
 import org.json.JSONArray
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal data class TrainingDay(val day: LocalDate, val shift: String, val plan: GuidedPlan)
 
@@ -59,7 +54,8 @@ internal fun trainingWeek(
                 val label = if (goal != GoalKind.LOSE) "Orientačně"
                     else if (streak == 0 && shift in setOf("V","D")) "60 min • dle kondice"
                     else "60 min • lehce"
-                mixedPlan(label,mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
+                val draft = mixedPlan(label,mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
+                if (goal == GoalKind.LOSE) adaptRoutine(draft,day) { settings[it] as? String } else draft
 
             }
         }
@@ -69,28 +65,4 @@ internal fun trainingWeek(
         if (plan.mode != null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
     }
-}
-
-internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
-    val today = LocalDate.now()
-    val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
-    val finished = diaryPrefs("guided_session_v1", Context.MODE_PRIVATE)
-        .getString("done", null) == today.toString()
-    val rows = trainingWeek(today,todayPlan,settings,finished)
-    val fmt = DateTimeFormatter.ofPattern("EEEE d. M.",Locale.forLanguageTag("cs-CZ"))
-    val summary = rows.joinToString("\n\n") { (day, code, plan) ->
-        val shift = when (code) {
-            "R","R2" -> "ranní do 18 h"
-            "N","N2" -> "noční 18–06"
-            "SD" -> "krátká do 14 h"
-            "V" -> "volno"
-            "D" -> "dovolená"
-            else -> "směna nezadaná"
-        }
-        val date = if (day == today) "Dnes" else day.format(fmt).replaceFirstChar { it.uppercase() }
-        "$date • $shift\n${plan.title}"
-    }
-    AlertDialog.Builder(this).setTitle("Trénink na 30 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné. Intervaly jen po zvládnutí lehké sestavy. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
-        .setPositiveButton("Zavřít",null).show()
 }

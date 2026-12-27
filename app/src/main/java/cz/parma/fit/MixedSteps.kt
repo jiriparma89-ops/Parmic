@@ -5,7 +5,7 @@ internal fun mixedSteps(
     mode: CoachMode, cardio: Int, strength: Int, variant: Int, easy: Boolean
 ): List<GuidedStep> = buildList {
     require(mode == CoachMode.WALK || mode == CoachMode.BIKE)
-    require(cardio in 8..40 && (strength in 4..12 || cardio == 40 && strength == 20) && strength % 2 == 0 && variant in 0..1)
+    require(cardio in 8..40 && (strength in 4..12 || cardio == 40 && strength in 14..20) && strength % 2 == 0 && variant in 0..1)
     val bike = mode == CoachMode.BIKE
     val warm = if (cardio >= 15) 5 else 3
     val slow = if (cardio >= 12) 3 else 2

@@ -248,7 +248,6 @@ class MainActivity : ComponentActivity() {
                     "\n\n" + map).setPositiveButton("Zavřít",null)
                 .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
         }
-        button("Trénink na 30 dní") { showTrainingWeek(todayCard.weekToday()) }
         screen=design.pages[2]
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
@@ -741,7 +740,12 @@ class MainActivity : ComponentActivity() {
     private fun renderCoach() {
         val today = LocalDate.now()
         val prefs = shiftPreferences()
-        val shifts = getStoredShifts()
+        val shifts = readShifts()?.apply {
+            for (day in listOf(today,today.minusDays(1))) {
+                if (!has(day.toString())) put(day.toString(),"V")
+            }
+        } ?: JSONObject()
+        val profile = runCatching { JSONObject(prefs.getString("profileV1","{}")!!) }.getOrNull()
         val skipped = prefs.getString("coachSkipDay", null) == today.toString()
         val saved = runCatching {
             val plans = JSONArray(prefs.getString("workouts", "[]"))
@@ -771,12 +775,17 @@ class MainActivity : ComponentActivity() {
         val prev = today.minusDays(1)
         val shift = shifts.optString(today.toString())
         val deadline = (prefs.all["freeUntil.$today"] as? Int)?.takeIf { it in 0..1439 }
-        val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
+        val window = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
+        val restricted = !profile?.optString("limits").isNullOrBlank()
+        val available = listOfNotNull(window,profile?.optInt("minutes",60)).minOrNull()
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
         val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
         val adjusted = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
-        val result = if (adjusted.plan.mix?.total == 60) {
+        val result = if (restricted && adjusted.plan.steps.isNotEmpty()) {
+            adjusted.copy(plan=GuidedPlan("Ověř zdravotní omezení",emptyList(),""),
+                explanation="V osobním cíli máš zdravotní omezení. Ověř vhodný pohyb s odborníkem.",readiness="")
+        } else if (adjusted.plan.mix?.total == 60) {
             val kg = weightHistory(diaryPrefs("parmic_manual_weight_kg",MODE_PRIVATE).all,today)
                 .entries.firstOrNull { it.key >= today.minusDays(30) }?.value
             val estimate = adjusted.plan.energyEstimate(kg)

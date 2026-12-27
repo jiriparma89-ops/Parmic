@@ -37,7 +37,7 @@ class TrainingWeekTest {
         assertTrue(rows.drop(4).all { it.plan.steps.isEmpty() })
         val tomorrow = trainingWeek(today.plusDays(1),active,prefs)
         assertSame(active,tomorrow.first().plan)
-        assertEquals(today.plusDays(29),tomorrow.last().day)
+        assertEquals(today.plusDays(30),tomorrow.last().day)
     }
 
     @Test fun easyOutlookCannotFakeMeasurementsOrOverrideACompletedDay() {

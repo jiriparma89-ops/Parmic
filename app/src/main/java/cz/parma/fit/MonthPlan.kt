@@ -45,18 +45,19 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
                 "V" -> "Volno" to 10
                 else -> "Ověř směny" to 10
             }
-            val minutes = minOf(profile?.optInt("minutes",30) ?: 30,
+            val minutes = minOf(profile?.optInt("minutes",60) ?: 60,
                 ((settings["freeUntil.$day"] as? Int) ?: 1440)-hour*60)
+            val fitted = if (plan.totalSeconds > minutes*60) compactSession(plan,minutes) else plan
             val reason = when {
                 after -> "Po noční • spánek a regenerace"
                 code in setOf("N","N2") -> "Před noční • odpočinek"
                 day == today && finished -> "Hotovo"
                 !profile?.optString("limits").isNullOrBlank() -> "Ověř zdravotní omezení před pohybem"
                 settings["heavy.$day"] == true -> "Náročný den • odpočinek"
-                plan.totalSeconds > minutes*60 -> "Nedostatek času • odpočinek"
+                fitted == null -> "Nedostatek času • odpočinek"
                 else -> null
             }
-            val workout = reason?.let { GuidedPlan(it,emptyList(),"") } ?: plan
+            val workout = reason?.let { GuidedPlan(it,emptyList(),"") } ?: requireNotNull(fitted)
             val times = when {
                 after -> listOf("13","16","18","21")
                 code in setOf("N","N2") -> listOf("09","21","13","17")
