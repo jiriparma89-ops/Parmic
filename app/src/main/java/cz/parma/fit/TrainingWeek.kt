@@ -13,7 +13,7 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 // A rolling, read-only outlook. Never store projections as completed activities or
 // feed them back to the coach as measured minutes. Today belongs to TodayCard.
 internal fun trainingWeek(
-    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false
+    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 30
 ): List<TrainingDay> {
     val shifts = checkedShifts(settings["shifts"])
     val reserved = runCatching {
@@ -27,7 +27,7 @@ internal fun trainingWeek(
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
     var lastMode: CoachMode? = null
-    return (0L..29L).map { offset ->
+    return (0L until days.toLong()).map { offset ->
         val day = today.plusDays(offset)
         val shift = shifts?.optString(day.toString()).orEmpty()
         val previous = shifts?.optString(day.minusDays(1).toString()).orEmpty()
