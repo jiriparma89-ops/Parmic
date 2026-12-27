@@ -57,6 +57,8 @@ adb exec-out cat /sdcard/paused.xml >paused.xml
 cp paused.xml day.xml
 touch_label "pás / kolo"
 screen
+if grep -q "GOT IT" day.xml; then touch_label "got it"; fi
+screen
 grep -q 'Hlas a vibrace' day.xml
 adb exec-out screencap -p >gym.png
 adb shell settings put system accelerometer_rotation 0
