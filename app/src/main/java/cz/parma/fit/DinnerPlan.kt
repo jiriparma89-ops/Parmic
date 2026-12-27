@@ -73,7 +73,16 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
             PantryItem.YOGURT to 60, PantryItem.RYE to 55)),
     TRAINING_RICE("Rýže s čočkou a vejcem po tréninku",
         "Čočku prohřej s krájenými rajčaty a trochou vody. Přidej čerstvě uvařenou rýži a nakrájené vejce.",
-        mapOf(PantryItem.RICE to 145, PantryItem.LENTILS to 150, PantryItem.EGG to 80, PantryItem.TOMATO to 100))
+        mapOf(PantryItem.RICE to 145, PantryItem.LENTILS to 150, PantryItem.EGG to 80, PantryItem.TOMATO to 100)),
+    FRUIT_RICE("Ovocná rýže s jablkem",
+        "Čerstvě uvařenou rýži prohřej s nastrouhaným jablkem a rozmačkaným banánem.",
+        mapOf(PantryItem.RICE to 175, PantryItem.APPLE to 120, PantryItem.BANANA to 85)),
+    POTATO_BOX("Bramborová krabička s čočkou",
+        "Brambory a okurku nakrájej. Smíchej s uvařenou čočkou a cizrnou. Rychle zchlaď a uchovej v chladu.",
+        mapOf(PantryItem.POTATO to 180, PantryItem.CUCUMBER to 80, PantryItem.LENTILS to 120, PantryItem.CHICKPEAS to 90)),
+    CHICKPEA_DIP("Cizrnový dip s okurkou",
+        "Cizrnu rozmixuj s trochou vody na jemný dip. Okurku nakrájej na hranolky. Uchovej v chladu.",
+        mapOf(PantryItem.CHICKPEAS to 115, PantryItem.CUCUMBER to 120))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {
@@ -113,3 +122,8 @@ internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
     Dinner.TOMATO_POTATO_BOWL, Dinner.LENTIL_EGG, Dinner.EGG_SALAD, Dinner.LENTIL_SOUP
 ).map { DinnerBatch(it) }
     .sortedBy { shoppingList(listOf(it), stock).values.sum() }
+
+
+// No assumption that an incomplete profile means “no allergies”.
+internal fun DinnerBatch.allowedFor(excluded: Set<PantryItem>?): Boolean =
+    excluded != null && perPlate.keys.none { it in excluded }
