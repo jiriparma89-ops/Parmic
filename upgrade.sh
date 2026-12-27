@@ -23,7 +23,7 @@ for i in range(1,62):
 tree.write("parmic_manual_weight_kg.xml")
 tree=ET.parse("parma_fit.xml")
 sh=tree.find(".//string[@name='shifts']")
-sh.text=json.dumps({**json.loads(sh.text),**{str(today+datetime.timedelta(days=i)):('NVVRRVVV'[i] if 0<=i<8 else 'V') for i in range(-1,30)}})
+sh.text=json.dumps({**json.loads(sh.text),**{str(today+datetime.timedelta(days=i)):('RRVNVVVR'[i] if 0<=i<8 else 'V') for i in range(-1,30)}})
 item=tree.find(".//string[@name='foods']")
 rows=json.loads(item.text)
 item.text=json.dumps(rows+[dict(rows[0],day=str(today-datetime.timedelta(days=i)),kcal=600,meal=slot) for i in range(1,22) for slot in ["Snídaně","Oběd","Svačina","Večeře"]])

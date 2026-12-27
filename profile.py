@@ -79,7 +79,7 @@ if mode=='clean':
  tap("Muž")
 else:
  enter("capacity","60")
- assert '2482' in texts()
+ assert '2350' in texts()
 tap('Automaticky podle cíle',True)
 shot('auto')
 tap('Vlastní omezení',True)
@@ -92,7 +92,7 @@ time.sleep(5)
 shot("goal")
 s=texts()
 print(s,flush=True)
-assert "85" in s and "kcal" in s and '2482 kcal' not in s
+assert "85" in s and "kcal" in s and '2350 kcal' not in s
 tap("Plán na 30 dní",True)
 shot("month")
 assert '30 dní' in texts()
