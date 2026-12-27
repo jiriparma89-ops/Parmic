@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
-    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String) {
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -38,6 +38,10 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
     fun menu()=buildString {
         appendLine(goal?.kcal?.let { "Denní cíl $it kcal" } ?: "Bez rozpočtu")
         appendLine(budgetReason)
+        goal?.kcal?.let { target ->
+            if (recordedKcal==null) appendLine("Nelze ověřit denní příjem.")
+            else if (recordedKcal>0) appendLine("Zapsáno $recordedKcal kcal • zbývá ${(target-recordedKcal).coerceAtLeast(0)} kcal")
+        }
         if(restrictionNote.isNotEmpty()) appendLine(restrictionNote)
         appendLine("Navržené časy • odhady na porci")
         for((slot,batch) in meals) {
@@ -57,7 +61,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
     kitchen:Map<String,*>,recent:WorkoutMeal?):List<PlanDate> {
     require(profileOn(day,settings)!=null)
     val shifts=checkedShifts(settings["shifts"])
-    val meals=monthMeals(day,settings,kitchen,recent)
+    val intake=MealIntake.period((0L..29L).map(day::plusDays),settings["foods"])
+    val meals=monthMeals(day,settings,kitchen,recent,intake)
     return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30).map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.blocked
@@ -67,7 +72,7 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
         val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
         PlanDate(training,DailyGoal.on(date,settings),ordered,times,
             energyPlan(date,settings)?.reason.orEmpty(),previous in setOf("N","N2"),
-            profileOn(date,settings)?.customRestrictions?.takeIf { it.isNotBlank() }?.let { restrictions(it).notice() }.orEmpty())
+            profileOn(date,settings)?.customRestrictions?.takeIf { it.isNotBlank() }?.let { restrictions(it).notice() }.orEmpty(),intake[date]?.kcal)
     }
 }
 

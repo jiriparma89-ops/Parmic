@@ -3,16 +3,15 @@ package cz.parma.fit
 import java.time.LocalDate
 
 private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
-    count:Int, workout:WorkoutMeal?): Map<LocalDate,Map<MealSlot,DinnerBatch>> {
+    count:Int, workout:WorkoutMeal?, intake:Map<LocalDate,MealIntake?>): Map<LocalDate,Map<MealSlot,DinnerBatch>> {
     val shifts = checkedShifts(settings["shifts"])
     val days = (0 until count).map { today.plusDays(it.toLong()) }
     val empty = days.associateWith { emptyMap<MealSlot,DinnerBatch>() }
     if (profileOn(today,settings)==null) return empty
-    val intake = MealIntake.read(today,settings["foods"],withSnack=true)
     val schedule = days.associateWith { shifts?.optString(it.toString()).orEmpty() }
     // A corrupt saved plan must not become a fabricated recipe or an automatic overwrite.
     val draft = try {
-        WeekPlan(today,kitchen,intake,schedule,true,workout,horizon=count,
+        WeekPlan(today,kitchen,intake[today],schedule,true,workout,horizon=count,datedIntake=intake,
             excluded={ profileOn(it,settings)?.blocked })
     } catch (_: IllegalArgumentException) {
         return empty
@@ -24,10 +23,12 @@ private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<Str
 }
 
 internal fun monthMeals(today:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
-    workout:WorkoutMeal?=null) = projections(today,settings,kitchen,30,workout)
+    workout:WorkoutMeal?=null, intake:Map<LocalDate,MealIntake?> =
+        MealIntake.period((0L..29L).map(today::plusDays),settings["foods"])) =
+    projections(today,settings,kitchen,30,workout,intake)
 
 internal fun plannedMeals(day:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
-    workout:WorkoutMeal?=null) = projections(day,settings,kitchen,1,workout).getValue(day)
+    workout:WorkoutMeal?=null) = projections(day,settings,kitchen,1,workout,MealIntake.period(listOf(day),settings["foods"])).getValue(day)
 
 // A night-shift snack belongs to the new calendar day even while at yesterday's shift.
 internal fun mealTimes(shift:String?, previous:String?): Map<MealSlot,java.time.LocalTime> {

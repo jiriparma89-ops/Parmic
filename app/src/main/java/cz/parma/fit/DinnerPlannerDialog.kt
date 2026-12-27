@@ -35,7 +35,8 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
         AlertDialog.Builder(this).setTitle("Návrhy pozastaveny").setMessage(restrictions.notice()+" Uprav omezení v osobním profilu.").setPositiveButton("Zavřít",null).show()
         return
     }
-    val intake = MealIntake.read(today, goals["foods"], withSnack = true)
+    val dated = MealIntake.period((0L..29L).map(today::plusDays),goals["foods"])
+    val intake = dated[today]
     val rawShifts = checkedShifts(goals["shifts"])
     val shifts = (-1L..29L).map { today.plusDays(it) }.associateWith {
         rawShifts?.optString(it.toString()).orEmpty()
@@ -43,7 +44,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
-        horizon=30, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
+        horizon=30, datedIntake=dated, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
