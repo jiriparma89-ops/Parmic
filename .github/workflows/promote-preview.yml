@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.8.3 (32)
+on:
+  push:
+    branches: [cloud/promote-preview-32]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 7d8fdaaefd3273517cb917a67a861e99daf8253c
+      RUN: '52094891898'
+      TAG: preview-v0.8.3
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.8.3-32-$SOURCE" -D dist
+          cd dist
+          echo 'b8ef6ab411dc7e33b37c2c119d9b3990b532c8644b6e6029357c73ea5e9a30fb  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='32' versionName='0.8.3-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.8.3" --notes "Jeden cíl, automatický nebo ruční rozpočet, denní jídla a tréninky na 30 dní. Přepnutí v osobním profilu. Cílových 40 + 20 minut podle kondice a regenerace. Neuvádějte vyšší výdrž než bezpečně zvládáte. Vlastní omezení oddělte čárkami, neznámé položky pozastaví návrhy. Ověřujte složení i stopy na obalu. Aktualizujte bez odinstalace. Ověřeno na emulátoru, skutečný telefon a hodinky čekají na ověření."
