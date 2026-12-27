@@ -110,3 +110,7 @@ Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). 
 Zachovat společný CoreProfile a DailyGoal.on při převzetí #106–108 a #110. V původním profilu musí být možné přepnout z ručních kcal na Automaticky podle cíle bez ručního smazání hodnoty. Potvrzená výdrž platí pro celou kombinaci. Hodinový cíl v kalendáři při neověřené výdrži není potvrzení schopnosti cvičit hodinu. Základní kontrola je 40 minut kardia a 20 minut vedené sestavy, výměna pásu a spinningu, skutečná regenerace a ochrana rozjeté sestavy. Frekvence se řídí rozpisem a zátěží, žádná kvóta 13 tréninků.
 
 Ověřit vlastní text omezení i pro uložené porce, záměny, krabičky a nákup. Neznámé složení nebo omezení nesmí být vydáváno za bezpečné. Zkontrolovat změnu termínu, trend vážení a příchod aktivity při běžícím časovači. Doklady verzovat v inventáři.
+
+## Program po Preview 0.8.3
+
+Pro redukci je společným základem CoreProfile a DailyGoal.on. Po sedmi uzavřených dnech vyhodnocuj skutečnou změnu týdenního průměru proti očekávanému tempu, zapsané porce, kroky, spánek, zátěž a reakci na dokončené sestavy. Možné souvislosti neprezentuj jako diagnózu. Chybějící údaje nesmějí zvyšovat náročnost ani vést ke snížení příjmu. Jediná stagnace nestačí. Manuální kcal zachovej. Dny již uzavřené nebo rozběhnutou sestavu neměň. Další fáze v kalendáři jsou podmíněné úspěchem předchozího týdne.

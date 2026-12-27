@@ -260,12 +260,12 @@ internal fun coachForToday(
     } else if (combine && (capacity == null || capacity >= 12)) {
         val mix = if (legacy && week == null || lighterHour) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
-        val easy = longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
+        val easy = profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
         val note = if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
         mixedPlan(single.title.substringBefore(" • "),sport,mix,easy,note)
     } else single
-    val routine = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision)
+    val routine = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision, profile?.phase)
     val strained = combine && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
     val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,

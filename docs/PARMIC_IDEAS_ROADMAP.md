@@ -178,3 +178,7 @@ Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a tré
 ## Po vydání 0.8.2
 
 Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, třicet konkrétních dní a vyloučení potravin i podle volného textu. Samostatné inovace stojí. Stav a odchylky jsou v [inventáři](CORE_ACCEPTANCE.md).
+
+## Schválený dlouhodobý program po 0.8.3
+
+Před dalšími inovacemi ověřit vazbu týdenního hodnocení na recepty, porce a střídání základu, vytrvalosti, síly a odlehčení. Sledovat praktickou reakci na trénink v delším období. Vydání samo nepotvrzuje účinnost.
