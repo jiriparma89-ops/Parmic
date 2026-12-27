@@ -10,7 +10,7 @@ internal data class CoreProfile(
     val height: Int, val male: Boolean, val activity: Int, val capacity: Int,
     val excluded: Set<PantryItem>, val manual: Int? = null,
     val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false,
-    val customRestrictions:String = ""
+    val customRestrictions:String = "", val phase:TrainingPhase? = null
 ) {
     fun encode(): String {
         val fields=listOf(if(customRestrictions.isEmpty()) "1" else "2", currentKg, targetKg, deadline, age, height, male, activity,
@@ -31,7 +31,7 @@ internal data class CoreProfile(
     }
 }
 
-private fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
+internal fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
     settings.keys.asSequence().filter { it.startsWith(prefix) }.mapNotNull {
         runCatching { LocalDate.parse(it.removePrefix(prefix)) }.getOrNull()
     }.filter { it<=day }.maxOrNull()
@@ -56,7 +56,8 @@ private fun trendOn(day:LocalDate,start:LocalDate,settings:Map<String,*>):Pair<L
 
 internal fun profileOn(day:LocalDate,settings:Map<String,*>):CoreProfile? {
     val start=effective("profile.",day,settings) ?: return null
-    val p=readProfile(start,settings) ?: return null
+    val raw=readProfile(start,settings) ?: return null
+    val p=raw.copy(phase=programOn(day,start,settings)?.phase)
     val means=trendOn(day,start,settings)?.second ?: return p
     return p.copy(rapidChange=abs(means.last()-means.first())>means.last()*0.01)
 }
@@ -74,17 +75,23 @@ internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
     val reference=update?.first ?: start
     val kg=trend?.last() ?: p.currentKg
     val resting=p.restingKcal(kg)
-    val adjusted=if(day>start) BudgetAdjustment.read(settings["budgetAdjustment.$day"]) else null
+    val program=programOn(day,start,settings)
+    val adjusted=if(day>start && program==null) BudgetAdjustment.read(settings["budgetAdjustment.$day"]) else null
     val expenditure=(resting*p.activityFactor).roundToInt() + (adjusted?.kcal ?: 0)
     val days=ChronoUnit.DAYS.between(reference,p.deadline).coerceAtLeast(1)
     val gap=p.targetKg-kg
     val reached=gap*(p.targetKg-p.currentKg)<=0 || abs(gap)<0.2
     val rapid=trend!=null && abs(kg-trend.first())>kg*0.01
     val offset=when {
-        reached || rapid || day>=p.deadline -> 0
+        reached || rapid || day>=p.deadline || program?.maintain==true -> 0
         else -> (gap*7700/days).roundToInt().coerceIn(-minOf(500,expenditure/5),300)
     }
-    val auto=maxOf(expenditure+offset,ceil(resting).toInt(),if(p.male) 1500 else 1200)
+    val requested=if(!rapid && !reached && day<p.deadline && p.manual==null && offset<0)
+        program?.correction ?: 0 else 0
+    val floor=maxOf(ceil(resting).toInt(),if(p.male) 1500 else 1200,expenditure-minOf(500,expenditure/5))
+    val baseline=maxOf(expenditure+offset,floor)
+    val auto=if(requested==0) baseline else maxOf(floor,minOf(expenditure,expenditure+offset+requested))
+    val actual=auto-baseline
     val kcal=p.manual ?: auto
     val delta=kcal-expenditure
     val projected=if(!reached && delta*gap>0 && delta in -500..300 && day<p.deadline)
@@ -94,11 +101,13 @@ internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
         rapid -> "Rychlá změna týdenního průměru. Ověř vážení, zatím bez deficitu."
         reached -> "Hmotnost je u cíle nebo za ním. Plán udržování."
         day>=p.deadline -> "Termín uplynul. Ověř váhu a nastav další cíl."
+        program?.maintain==true -> "Týdenní kontrola pozastavila deficit. Ověř váhu a cíl."
         projected!=null && projected>p.deadline.plusDays(1) -> "Příliš krátký termín. Tempo je omezené."
         trend!=null -> "Přepočet podle týdenních průměrů vážení od ${reference.format(weightCalendarDate)}."
         else -> "Odhad podle profilu a obvyklé aktivity."
     }
-    val detail=if(adjusted==null || p.manual!=null) reason else buildString {
+    val detail=if(actual!=0) "$reason Týdenní korekce $actual kcal/den."
+    else if(adjusted==null || p.manual!=null) reason else buildString {
         append(reason)
         append(" Výdej upraven o ${adjusted.kcal} kcal")
         if(adjusted.stepDays>=4) append(" podle kroků z Health Connect za ${adjusted.stepDays} dní")

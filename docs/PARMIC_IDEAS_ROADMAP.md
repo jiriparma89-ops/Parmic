@@ -179,4 +179,7 @@ Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a tré
 
 Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, třicet konkrétních dní a vyloučení potravin i podle volného textu. Samostatné inovace stojí. Stav a odchylky jsou v [inventáři](CORE_ACCEPTANCE.md).
 
+## Schválený dlouhodobý program po 0.8.3
+
+Před dalšími inovacemi ověřit vazbu týdenního hodnocení na recepty, porce a střídání základu, vytrvalosti, síly a odlehčení. Sledovat praktickou reakci na trénink v delším období. Vydání samo nepotvrzuje účinnost.
 - [ ] #11 · C · [Lednový rozpis a týdenní zátěž](JANUARY_TRAINING.md). Ověřit po aktualizaci na telefonu, že aktivní regenerace má samostatný časovač a nepřidá se k hodinovým sestavám.

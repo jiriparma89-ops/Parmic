@@ -59,6 +59,7 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     private val metrics=List(3){txt("—",20,ink,true)}
     val timeline=stack()
     val setup=txt("",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER}
+    val program=txt("",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER;visibility=android.view.View.GONE}
     val month=txt("",15,accent,true).apply{minHeight=dp(48);gravity=Gravity.CENTER}
     val budget=txt("",14,ink).apply{
         maxLines=4
@@ -131,6 +132,7 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
                 setPadding(dp(12),dp(10),dp(12),0)
                 addView(budget)
                 addView(stack(true).apply{addView(setup,weighted());addView(month,weighted())})
+                addView(program)
             },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
             val toolbar=stack(true)
             toolbar.addView(date,weighted())

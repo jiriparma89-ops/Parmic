@@ -43,6 +43,7 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
         val kgLeft = profile.currentKg - profile.targetKg
         // Never increase exercise to catch up with an aggressive or expired deadline.
         val hold = when {
+            profile.phase == TrainingPhase.RECOVERY -> "Odlehčovací týden, dopřej tělu regeneraci."
             profile.rapidChange -> "Rychlá změna týdenního průměru hmotnosti vyžaduje kontrolu."
             difficult -> "Poslední týden obsahuje příliš těžký trénink."
             daysLeft <= 0 -> "Termín cíle uplynul, ověř další postup."
@@ -69,6 +70,7 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
             left < 60 && past(1) in 1..20 -> pick(TrainingLoad.REST,"Po uvolnění už další krátkou sestavu nepřidávám.")
             left < 60 -> pick(TrainingLoad.RECOVERY,"Na celou hodinu nezbývá prostor v týdenní zátěži.")
             hold != null -> pick(TrainingLoad.LIGHT,hold)
+            profile.phase == TrainingPhase.BASE -> pick(TrainingLoad.LIGHT,"Základní týden • technika a pravidelnost.")
             shift !in setOf("V","D") -> pick(TrainingLoad.LIGHT,"Po směně drž rovnoměrné tempo bez intervalů.")
             past(1) >= 50 || (1L..2L).any { day.minusDays(it) in tempo } ->
                 pick(TrainingLoad.LIGHT,"Po nedávné zátěži dnes bez rychlých úseků.")

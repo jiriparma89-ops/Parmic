@@ -275,15 +275,15 @@ internal fun coachForToday(
     } else if ((combine || safeAfterFull) && (capacity == null || capacity >= 12)) {
         val mix = if (legacy && week == null || lighterHour || safeAfterFull) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
-        val easy = choice?.kind == TrainingLoad.LIGHT || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
+        val easy = profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || choice?.kind == TrainingLoad.LIGHT || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
         val note = if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
         val label = if (choice != null && mix.total == 60)
-            " • " + (if (easy) TrainingLoad.LIGHT else TrainingLoad.TEMPO).label else ""
+            " • " + (if (easy) TrainingLoad.LIGHT.label else if (profile?.phase == TrainingPhase.STRENGTH) "Síla" else TrainingLoad.TEMPO.label) else ""
         mixedPlan(single.title.substringBefore(" • ") + label,sport,mix,easy,
             if (choice != null) "$note\n${choice.note}" else note)
     } else single
-    val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed, day, decision)
+    val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed,day,decision,profile?.phase)
     val strained = (combine || safeAfterFull) && !routine.activeRecovery && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
     val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,
@@ -300,6 +300,8 @@ internal fun coachForToday(
         else if (proposed.mix != null) when {
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +
                 " Nechávám zvládnutou hodinu s velmi lehkým tempem a delšími pauzami."
+            proposed.mix.total == 60 && !personalized.easy && profile?.phase == TrainingPhase.STRENGTH ->
+                "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."

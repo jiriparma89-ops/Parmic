@@ -111,6 +111,9 @@ Zachovat společný CoreProfile a DailyGoal.on při převzetí #106–108 a #110
 
 Ověřit vlastní text omezení i pro uložené porce, záměny, krabičky a nákup. Neznámé složení nebo omezení nesmí být vydáváno za bezpečné. Zkontrolovat změnu termínu, trend vážení a příchod aktivity při běžícím časovači. Doklady verzovat v inventáři.
 
+## Program po Preview 0.8.3
+
+Pro redukci je společným základem CoreProfile a DailyGoal.on. Po sedmi uzavřených dnech vyhodnocuj skutečnou změnu týdenního průměru proti očekávanému tempu, zapsané porce, kroky, spánek, zátěž a reakci na dokončené sestavy. Možné souvislosti neprezentuj jako diagnózu. Chybějící údaje nesmějí zvyšovat náročnost ani vést ke snížení příjmu. Jediná stagnace nestačí. Manuální kcal zachovej. Dny již uzavřené nebo rozběhnutou sestavu neměň. Další fáze v kalendáři jsou podmíněné úspěchem předchozího týdne.
 ## Trenér C · lednové ověření po 0.8.3
 
 [Lednový plán](JANUARY_TRAINING.md) rozlišuje intervaly, lehké kardio, aktivní regeneraci a úplný odpočinek. U redukce s potvrzenou hodinovou výdrží se posuzuje sedmidenní zátěž a potvrzené výkony za 14 dní. Budoucí dny nezvyšují výdrž. V aplikaci zůstává průběžný výhled na 30 dní.

@@ -109,6 +109,8 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
     return timed.copy(plan=plan,readiness="",historyReason=null,explanation="$reason Dnes jen velmi lehce.")
 }
 
+internal fun PersonalHistory.weekWarning(day:LocalDate,settings:Map<String,*>)=caution(day,DayTypes(settings))
+
 internal fun personalReport(day: LocalDate, data: PersonalHistory, diary: Map<String,*>,
     weights: Map<LocalDate,Double>, guided: Map<String,*>): String = buildString {
     val types = DayTypes(diary)
@@ -119,9 +121,11 @@ internal fun personalReport(day: LocalDate, data: PersonalHistory, diary: Map<St
     val next = (1L..7L).map { day.plusDays(it) }.firstOrNull {
         types.type(it) == "volno" && types.type(it.minusDays(1)) in setOf("volno","krátká","ranní")
     }
+    val cycle=effective("profile.",day,diary)?.let { programOn(day,it,diary) }
     appendLine("PŘÍŠTÍCH 7 DNÍ")
     appendLine(when {
         reasons != null -> "$reasons Začni dnem odpočinku a tento týden nepřidávej minuty."
+        cycle!=null -> "${cycle.phase.label} • ${cycle.phase.aim}"
         next != null -> "${next.format(DateTimeFormatter.ofPattern("d. M."))} máš volno. Pokud budeš odpočatý, nech si dopoledne na lehkou sestavu podle denní karty."
         else -> "Po noční nejdřív spi. Na první volný den po kvalitním spánku si nech čas na lehkou sestavu."
     })

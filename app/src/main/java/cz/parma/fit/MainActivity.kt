@@ -191,6 +191,7 @@ class MainActivity : ComponentActivity() {
         screen=design.pages[0]
         setContentView(design.root)
         design.setup.setOnClickListener{ configure() }
+        design.program.setOnClickListener { showProgram { design.month.performClick() } }
         design.month.setOnClickListener{
             if(profileOn(LocalDate.now(),shiftPreferences().all)==null) configure()
             else if(outlook.size==30) {
@@ -527,6 +528,9 @@ class MainActivity : ComponentActivity() {
         val settings=shiftPreferences().all
         val profile=profileOn(day,settings)
         design.setup.text=if(profile==null) "Nastavit osobní profil" else "Upravit profil"
+        val cycle=effective("profile.",day,settings)?.let { programOn(day,it,settings) }
+        design.program.visibility=if(profile?.kind==GoalKind.LOSE && !profile.paused) View.VISIBLE else View.GONE
+        design.program.text="Týdenní rozbor • "+(cycle?.phase ?: TrainingPhase.BASE).label
         design.month.visibility=if(profile==null) View.GONE else View.VISIBLE
         val kitchen=diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all
         val guided=diaryPrefs("guided_session_v1",MODE_PRIVATE).all
@@ -875,6 +879,7 @@ class MainActivity : ComponentActivity() {
             movementToday = day to load
             personal = history
             if (!periodic) refreshProfileTrend(personal)
+            if (!periodic) closeProgramWeek(day,personal)
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
