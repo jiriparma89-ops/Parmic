@@ -150,7 +150,10 @@ class TrainingService : Service() {
         }
         val now = SystemClock.elapsedRealtime()
         AntHeart.tick(this,now)
-        val message = snapshot?.let { alerts.during(now,AntHeart.pulse,it,cue.index == 1) }
+        val message = snapshot?.let {
+            val main = cue.index == 1 || it.plan.steps.getOrNull(cue.index)?.title?.startsWith("Tempo •") == true
+            alerts.during(now,AntHeart.pulse,it,main)
+        }
         if (message != null && prefs.getString("mutePulse",null) != "true") {
             if (voiceEnabled && ready) runCatching {
                 tts?.speak(message,TextToSpeech.QUEUE_ADD,null,"pulse-$now")
