@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600" viewBox="0 0 1080 600">
+<title>Parmic • ilustrační výřezy dialogů s testovacím profilem</title>
+<style>
+text{font-family:Arial,sans-serif;font-size:16px;fill:#25333a}
+.heading{font-size:21px;font-weight:bold}
+.caption{fill:#9ee7f7;font-size:18px}
+.action{fill:#006b62;font-weight:bold}
+.muted{fill:#58656c;font-size:14px}
+</style>
+<rect width="1080" height="600" fill="#12212d"/>
+<text x="24" y="37" class="caption">PARMIC    /    Můj cíl     •     Ilustrační výřezy dialogů, testovací data k 1. 1. 2027</text>
+<g transform="translate(24,62)">
+<rect width="330" height="508" rx="8" fill="#fff"/>
+<text x="22" y="40" class="heading">Můj cíl</text>
+<text x="22" y="84" class="action">✓  Automatický příjem</text>
+<text x="22" y="128">Zhubnout</text>
+<text x="22" y="177" class="muted">Ruční kcal • volitelné</text>
+<text x="22" y="215" class="muted">Aktuální kg</text>
+<text x="22" y="241">95</text>
+<text x="22" y="278" class="muted">Cílová kg • pro změnu hmotnosti</text>
+<text x="22" y="306">85</text>
+<path d="M22 248H308M22 313H308" stroke="#859199"/>
+<rect x="22" y="336" width="286" height="45" fill="#eceff1"/>
+<text x="84" y="365">Termín • 20. 7. 2027</text>
+<text x="22" y="412" class="muted">Výška (cm)</text>
+<text x="22" y="436">180</text>
+<text x="145" y="484" class="action">ZRUŠIT     ULOŽIT</text>
+</g>
+<g transform="translate(375,62)">
+<rect width="330" height="508" rx="8" fill="#fff"/>
+<text x="22" y="40" class="heading">Můj cíl • výpočet</text>
+<text x="22" y="84" class="action">Automaticky • 2341 kcal/den</text>
+<text x="22" y="121">Bílkoviny ~117 g • tuky ~78 g</text>
+<text x="22" y="145">Sacharidy ~292 g</text>
+<text x="22" y="186">Mifflin–St Jeor</text>
+<text x="22" y="210">Klid ~1880 × aktivita 1,45</text>
+<text x="22" y="234">= ~2726 kcal</text>
+<text x="22" y="278">Vycházím z profilu.</text>
+<text x="22" y="302">Tréninky nepřičítám.</text>
+<text x="22" y="350">Zbývá 10,0 kg</text>
+<text x="22" y="374">Plán −0,35 kg/týden</text>
+<text x="22" y="412" class="muted">Orientačně 4. 6. až 24. 9. 2027</text>
+<text x="65" y="484" class="action">ZAVŘÍT     PLÁN NA 30 DNÍ</text>
+</g>
+<g transform="translate(726,62)">
+<rect width="330" height="508" rx="8" fill="#fff"/>
+<text x="22" y="40" class="heading">30 dní • vyber den</text>
+<text x="22" y="84">Výpočet a pokrok</text>
+<text x="22" y="108" class="muted">Automaticky • 2341 kcal/den</text>
+<text x="22" y="157">1. 1. 2027 • Ranní 06–18</text>
+<text x="22" y="181" class="muted">2341 kcal • Zkontroluj dnešní kartu</text>
+<text x="22" y="230">2. 1. 2027 • Noční 18–06</text>
+<text x="22" y="254" class="muted">2341 kcal • Před noční • odpočinek</text>
+<text x="22" y="303">3. 1. 2027 • Volno</text>
+<text x="22" y="327" class="muted">2341 kcal • Po noční • spánek</text>
+<text x="22" y="376">4. 1. 2027 • SD 06–14</text>
+<text x="22" y="400" class="muted">2341 kcal • 16:00</text>
+<path d="M22 125H310M22 198H310M22 271H310M22 344H310M22 417H310" stroke="#d4dfe3"/>
+<text x="228" y="484" class="action">ZAVŘÍT</text>
+</g>
+</svg>
