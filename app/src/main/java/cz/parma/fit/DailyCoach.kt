@@ -145,6 +145,14 @@ internal fun coachForToday(
     goal: GoalKind?, activity: CoachActivity?, skipped: Boolean, recovery: CoachRecovery,
     manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>,
     pastShifts: Map<LocalDate, String> = emptyMap(), decision: (String) -> String?
+): CoachResult =
+    coachForToday(day,now,zone,shift,previous,goal,activity,skipped,recovery,manual,targets,pastShifts,null,decision)
+
+internal fun coachForToday(
+    day: LocalDate, now: LocalTime, zone: java.time.ZoneId, shift: String, previous: String,
+    goal: GoalKind?, activity: CoachActivity?, skipped: Boolean, recovery: CoachRecovery,
+    manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>,
+    pastShifts: Map<LocalDate, String> = emptyMap(), profile: CoreProfile?, decision: (String) -> String?
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
@@ -163,7 +171,8 @@ internal fun coachForToday(
     else history
     val automatic = manual == null && recovery.mode == CoachMode.AUTO
     val preferred = autoSport(shift, goal, recovery, day, completed)
-    val seed = if (automatic && completed.isEmpty() && load == null && goal != null && goal != GoalKind.GAIN &&
+    val capacity = profile?.takeUnless { it.paused }?.capacity?.takeIf { it in 1..60 }
+    val seed = if (capacity == null && automatic && completed.isEmpty() && load == null && goal != null && goal != GoalKind.GAIN &&
         activity != null && (activity.sleep?.upperMinutes ?: 0L) >= 420 && !recovery.shorter &&
         !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
         garminBaseline(day,zone,activity,shift,recovery,decision) else null
@@ -179,6 +188,8 @@ internal fun coachForToday(
         "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
     val warning = listOfNotNull(sleepDebt(day,activity?.history),
         recoveryWarning(activity, recovery, repeatedHigh), adaptation,
+        if (profile?.rapidChange == true) WeekAdvice(WeekAdjustment.LIGHT,
+            "Týdenní průměr váhy se rychle mění. Ověř vážení, dnes jen lehce.") else null,
         if (activity?.excessiveLoad == true) WeekAdvice(WeekAdjustment.LIGHT,
             "Po vyšší zátěži v tréninku spárovaném s Garminem dnes jen velmi lehce.") else null).maxByOrNull { it.adjustment.ordinal }
     val week = when {
@@ -230,9 +241,15 @@ internal fun coachForToday(
         !recovery.shorter && !recovery.lowEnergy && warning == null && load?.adjustment != WeekAdjustment.LIGHT &&
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (last.mix == null && last.minutes < 10)))
-    val proposed = if (combine) {
+    val limited = capacity != null && capacity < 12 && single.totalSeconds > capacity * 60
+    val proposed = if (limited) {
+        if (capacity!! < 8) GuidedPlan("Regenerace • krátká výdrž",emptyList(),
+            "V profilu máš méně než osm minut. Bezpečné prodloužení prober s fyzioterapeutem.")
+        else dailyAdvice(now,shift,previous,goal,baseline,skipped,manual != null,recovery,manual,day,
+            mainOverride = if (capacity < 10) 2 else 4, selectedMode=sport, range=range)
+    } else if (combine && (capacity == null || capacity >= 12)) {
         val mix = seed?.let { Mix(it.cardio,4,0) }
-            ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
+            ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
         mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
             mix.total < 22 || mix.total > (last?.minutes ?: 0), single.note)
     } else single
@@ -245,11 +262,14 @@ internal fun coachForToday(
     val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
-        if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
+        if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
+        else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
             seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
+            capacity != null && completed.isEmpty() -> "Podle profilu a směny dnes ${proposed.mix.total} min včetně zahřátí, kalisteniky a zklidnění."
+            profile != null && last?.mix == null -> "Začni zlehka. Délku upravím podle potvrzených sestav a regenerace."
             last?.mix == null -> "Začni zlehka. K cíli 40 + 12 minut postupuj podle zvládnuté zátěže."
             proposed.mix.total > last.minutes -> "Po zvládnutých sestavách přidávám dvě minuty bez zvýšení tempa."
             proposed.mix.total < last.minutes -> "Podle směny a regenerace dnes kratší sestava."
@@ -257,6 +277,10 @@ internal fun coachForToday(
         } else change?.reason ?: adjust?.reason ?: when {
             proposed.steps.isEmpty() -> null
             activity?.sleep == null || activity.activityKnown != true -> "Chybí část měření, proto jen krátce a velmi lehce."
+            previous.isBlank() || shift.isBlank() -> "Chybí dnešní nebo včerejší směna. Po noční odpočívej."
+            recovery.shorter -> "Zvolil sis kratší variantu."
+            nearBed -> "Blíží se plánovaný spánek, dnes jen krátce."
+            evening -> "Je večer a čas spánku není zadaný, proto jen lehce."
             recovery.mode != CoachMode.AUTO -> "Dnes platí tvoje úprava tréninku."
             shift in setOf("R","R2") -> "Po dlouhé směně dnes jen velmi lehce."
             shift == "SD" -> "Po krátké směně je v plánu lehké kolo."
