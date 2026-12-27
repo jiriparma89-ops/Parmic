@@ -27,44 +27,79 @@ def tap(label,scroll=False,items=None):
  shot("failure")
  raise RuntimeError([label,[n.get("text") for n in current]])
 pkg='cz.parma.fit.preview'
-clean=sys.argv[1]=='clean'
-shell("am","start","-W","-n",pkg+"/cz.parma.fit.MainActivity")
-time.sleep(6)
-shot('beforeProfile')
-tap("Nastavit osobní profil")
+mode=sys.argv[1]
+def texts():return ' '.join(n.get('text','') for n in nodes())
+def findPart(word):
+ for i in range(4):
+  ns=nodes()
+  for n in ns:
+   if word in n.get('text',''):
+    a,b,c,d=map(int,re.findall('[0-9]+',n.get("bounds")))
+    if d-b>40:
+     shell('input','tap',(a+c)//2,(b+d)//2)
+     time.sleep(1)
+     return
+  shell('input','swipe',450,1510,450,670,500)
+ raise RuntimeError(word)
+if mode in ('31','32'):
+ time.sleep(3)
+ shot('home'+mode)
+ tap('Plán na 30 dní',True)
+ shot('month'+mode)
+ s=texts()
+ print(s,flush=True)
+ assert '2482 kcal' in s
+ if mode=='31':
+  assert 'Pás 10 min' in s and '4 min' in s and 'Pás 8 min' in s
+  print('PASS 0.8.2 short plan reproduced')
+ else:
+  findPart('Cíl po ověření')
+  shot('goalWorkout')
+  tap('Jídla')
+  shot('menu')
+  assert 'kcal' in texts() and ' g' in texts()
+  print('PASS 0.8.3 goal day and portions')
+ sys.exit(0)
 shell("settings","put","secure","show_ime_with_hard_keyboard",0)
+if mode=='clean':
+ shell("am","start","-W","-n",pkg+"/cz.parma.fit.MainActivity")
+ time.sleep(5)
+ tap("Nastavit osobní profil")
+else:
+ tap("Upravit profil")
 items=nodes()
 def enter(key,value):
  tap(key,items=items)
  shell('input','keyevent','KEYCODE_MOVE_END',*(['KEYCODE_DEL']*9))
- if value:shell('input','text',value)
+ shell('input','text',value)
  if 'mInputShown=true' in shell("dumpsys","input_method"):shell("input","keyevent",4)
-for key,value in [('kg','95'),('target','85'),('deadline','20270701'),('capacity','60'),('age','40'),('cm','180')]:
- enter(key,value)
-tap("Muž")
-shot("profile")
-if not clean:
- assert '2110' in [n.get('text') for n in nodes()]
- print('PASS manual target retained')
-tap("Vyloučit potraviny",True)
-tap("Mléko • jogurt",True)
-shot('restrictions')
-tap("Použít")
+if mode=='clean':
+ for key,value in [('kg','95'),('target','85'),('deadline','20270701'),('capacity','60'),('age','40'),('cm','180')]:
+  enter(key,value)
+ tap("Muž")
+else:
+ enter("capacity","60")
+ assert '2482' in texts()
+tap('Automaticky podle cíle',True)
+shot('auto')
+tap('Vlastní omezení',True)
+shell('input','text','laktoza')
+if 'mInputShown=true' in shell("dumpsys","input_method"):shell("input","keyevent",4)
 tap("Omezení jsem zkontroloval(a)",True)
-shot("confirm")
+shot('checked')
 tap("Uložit profil")
 time.sleep(5)
 shot("goal")
-items=nodes()
-texts=' '.join(n.get('text','') for n in items)
-print(texts,flush=True)
-assert "85" in texts and "kcal" in texts
-if not clean:assert "2110" in texts
+s=texts()
+print(s,flush=True)
+assert "85" in s and "kcal" in s and '2482 kcal' not in s
 tap("Plán na 30 dní",True)
 shot("month")
-items=nodes()
-assert any("30 dní" in n.get("text","") for n in items)
-shell('input','tap',400,465)
-time.sleep(1)
-shot('detail')
-print('PASS profile and 30-day overview')
+assert '30 dní' in texts()
+if mode=='auto':
+ findPart('60 min')
+ shot('hour')
+ tap('Jídla')
+ shot('portion')
+ assert 'jogurt' not in texts().lower()
+print('PASS automatic target, restrictions and calendar',mode)
