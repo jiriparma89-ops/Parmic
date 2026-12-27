@@ -119,3 +119,6 @@ Koeficienty 1,25/1,45/1,65, úprava kroky, korekce do 100 kcal,
 limity změn, 20/30/50 % energie a scénáře času jsou heuristiky aplikace.
 Před vydáním ověřit na telefonu návrat po půlnoci, přechod z ručního
 Preview, změnu směny, zobrazení na malé obrazovce a anonymní snímky.
+
+## Trenér C · PR #107
+Redukční sestava 40 + 20 minut, předběžných 30 dní a potvrzená historie. [Výstup a testy](COACH_MONTH.md). Telefon zatím neověřen.

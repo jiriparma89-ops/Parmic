@@ -176,3 +176,5 @@ Ve vývoji. Cíl s termínem má odstranit nutnost ručního výpočtu kcal.
 Přijetí vyžaduje shodný rozpočet jídel a trenéra, 30 dní včetně noční,
 bezpečnější alternativu rychlého cíle, vysvětlený výpadek měření
 a upgrade bez změn starších dnů. Ověření na telefonu zbývá.
+
+- [ ] #11 · C · [Testovací měsíc a kompletní sestava](COACH_MONTH.md) v PR #107. Ověřit ANT+ a běh na zamčeném telefonu.
