@@ -47,16 +47,16 @@ class ReductionMonthTest {
     }
 
     @Test fun phoneRosterDoesNotImposeThirteenWorkoutsOrPrescribeAnUnverifiedHour() {
-        val start = LocalDate.of(2026,12,27)
-        val phone = listOf("N","V","V","R","R","V","V","V")
+        val start = LocalDate.of(2026,5,1)
+        val phone = listOf("N","V","D","R","SD","V","R","D")
         val night = GuidedPlan("Odpočinek před noční",emptyList(),"Noční")
         fun month(remaining:String, capacity:Int):List<TrainingDay> {
             val shifts = JSONObject().apply {
                 repeat(30) { put(start.plusDays(it.toLong()).toString(),phone.getOrElse(it) { remaining }) }
             }
             val settings = mapOf("shifts" to shifts.toString(),
-                "profile.$start" to person.copy(capacity=capacity, manual=2482).encode())
-            assertEquals(2482,DailyGoal.on(start,settings)?.kcal)
+                "profile.$start" to person.copy(capacity=capacity, manual=2200).encode())
+            assertEquals(2200,DailyGoal.on(start,settings)?.kcal)
             return trainingWeek(start,night,settings,days=30)
         }
         val available = month("V",60)

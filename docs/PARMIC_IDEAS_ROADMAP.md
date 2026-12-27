@@ -182,4 +182,3 @@ Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, 
 ## Schválený dlouhodobý program po 0.8.3
 
 Před dalšími inovacemi ověřit vazbu týdenního hodnocení na recepty, porce a střídání základu, vytrvalosti, síly a odlehčení. Sledovat praktickou reakci na trénink v delším období. Vydání samo nepotvrzuje účinnost.
-- [ ] #11 · C · [Lednový rozpis a týdenní zátěž](JANUARY_TRAINING.md). Ověřit po aktualizaci na telefonu, že aktivní regenerace má samostatný časovač a nepřidá se k hodinovým sestavám.
