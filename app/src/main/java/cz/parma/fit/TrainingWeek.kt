@@ -87,6 +87,6 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         "$date • $shift\n${plan.title}"
     }
     AlertDialog.Builder(this).setTitle("Trénink na 30 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, cvičení velmi lehké. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+        .setMessage("$summary\n\nBudoucí dny jsou předběžné. Intervaly jen po zvládnutí lehké sestavy. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }
