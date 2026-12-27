@@ -1,0 +1,54 @@
+name: Signed Preview 31 and 33 to 34
+on:
+  push:
+    branches: [cloud/upgrade85]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, upgrade, legacy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52177471292 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52177471292 --jq '.head_sha + ":" + .conclusion')" = "04b46b43f9edfc5b452d8146d5e468780e870901:success"
+          gh run download 52177471292 -n Parmic-Preview-0.8.5-34-04b46b43f9edfc5b452d8146d5e468780e870901 -D dist
+          if [ "${{ matrix.mode }}" = legacy ]; then
+            gh release download preview-v0.8.2 -p Parmic-Preview.apk -O old.apk
+            echo '4677f297ea0ab92f29387ea284014cdccff7d28ca410400d8099e08a80ee5750  old.apk' | sha256sum -c -
+          else
+            gh release download preview-v0.8.4 -p Parmic-Preview.apk -O old.apk
+            echo '036dcbbc774945b8546fb29cd32371a7fb27f683602d48908f0807e1f2185350  old.apk' | sha256sum -c -
+          fi
+          (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
+          cat dist/Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
+          "$bt/aapt" dump badging dist/Parmic-Preview.apk > badging
+          grep -F "package: name='cz.parma.fit.preview' versionCode='34' versionName='0.8.5-preview'" badging
+          diff old.apk.perm dist/Parmic-Preview.apk.perm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          script: bash verify.sh ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Check-${{ matrix.mode }}
+          path: |
+            *.png
+            current.xml
+            *.txt
