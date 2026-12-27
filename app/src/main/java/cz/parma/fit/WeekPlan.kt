@@ -36,7 +36,12 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     fun intake(day: LocalDate) = if (day == start) todayIntake else MealIntake(0, emptySet())
     fun pending(day: LocalDate) = (this[day] - intake(day)?.recorded.orEmpty()).filterValues { permits(day,it) }
 
-    var length = (settings["days"] as? Int ?: 3).coerceIn(1,horizon)
+    val expires = stockExpiry(settings).toMutableMap()
+    fun stockOn(day: LocalDate) = stock.mapValues { (item,g) ->
+        if (day > (expires[item] ?: LocalDate.MAX)) 0 else g
+    }
+
+    var length = ((settings["monthDays"] as? String)?.toIntOrNull() ?: settings["days"] as? Int ?: 3).coerceIn(1,horizon)
         set(value) {
             require(value in 1..horizon)
             field = value
@@ -119,11 +124,12 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         if (day !in days) return emptyList()
         val current = pending(day)[slot] ?: return emptyList()
         val limit = replacementBudget(day, slot, goal)
-        val others = days.flatMap { date ->
+        val others = days.associateWith { date ->
             pending(date).filterKeys { date != day || it != slot }.values
         }
-        val remaining = stock.mapValues { (item, grams) ->
-            (grams - others.sumOf { (it.perPlate[item] ?: 0) * it.portions }).coerceAtLeast(0)
+        val remaining = stockOn(day).mapValues { (item, grams) ->
+            val used = others.filterKeys { it <= (expires[item] ?: LocalDate.MAX) }.values.flatten()
+            (grams - used.sumOf { (it.perPlate[item] ?: 0) * it.portions }).coerceAtLeast(0)
         }
         return options(slot,day).filter { it.dish != current.dish }
             .map { it.copy(portions = current.portions) }
@@ -136,9 +142,9 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     // A prospective swap shares the very same pantry as the rest of the draft.
     fun missingAfterSwap(day: LocalDate, slot: MealSlot, candidate: DinnerBatch): Map<PantryItem,Int> {
         require(day in days && permits(day,candidate) && pending(day)[slot]?.portions == candidate.portions)
-        return shoppingList(days.flatMap { date ->
+        return datedShopping(days.associateWith { date ->
             pending(date).map { (key,batch) -> if (day == date && slot == key) candidate else batch }
-        }, stock)
+        }, stock, expires)
     }
 
     // Display total demand alongside the editable stock. The target stays
@@ -155,7 +161,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         }.associateWith { needed[it] ?: 0 }
     }
 
-    fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)
+    fun missing() = datedShopping(days.associateWith { pending(it).values.toList() }, stock, expires)
 
     fun savedMeals(): Map<String,String> = buildMap {
         for (day in days) for ((slot,batch) in this@WeekPlan[day]) {
