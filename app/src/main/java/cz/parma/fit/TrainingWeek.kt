@@ -23,11 +23,11 @@ internal fun trainingWeek(
     val state = CoachRecovery()
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
     // Projections alternate exercises but never advance the training level.
-    val capacity = current?.mix
+    val capacity = current?.mix?.takeIf { it.strength <= 12 }
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
     var lastMode: CoachMode? = null
-    return (0L..6L).map { offset ->
+    return (0L..29L).map { offset ->
         val day = today.plusDays(offset)
         val shift = shifts?.optString(day.toString()).orEmpty()
         val previous = shifts?.optString(day.minusDays(1).toString()).orEmpty()
@@ -45,24 +45,28 @@ internal fun trainingWeek(
             else -> {
                 val preferred = autoSport(shift,goal,state,day,emptyList())
                 val mode = when {
+                    goal == GoalKind.LOSE && lastMode != null -> alternateDevice(lastMode)
                     preferred == CoachMode.BIKE -> CoachMode.BIKE
                     lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
                     else -> CoachMode.WALK
                 }
-                val budget = when (shift) {
+                val budget = if (goal == GoalKind.LOSE) Mix(40,20,variant) else when (shift) {
                     "R","R2" -> Mix(8,4,variant)
                     "SD" -> Mix(minOf(16,capacity?.cardio ?: 10),minOf(6,capacity?.strength ?: 4),variant)
                     else -> capacity?.copy(variant=variant) ?: Mix(10,4,variant)
                 }
                 variant = 1 - variant
-                mixedPlan("Orientačně",mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
+                val label = if (goal != GoalKind.LOSE) "Orientačně"
+                    else if (streak == 0 && shift in setOf("V","D")) "60 min • dle kondice"
+                    else "60 min • lehce"
+                mixedPlan(label,mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
 
             }
         }
         // A saved plan reserves time even though it has not been performed.
         val busy = plan.steps.isNotEmpty() || (offset == 0L && finished) || reserved?.contains(day) == true
         streak = if (busy) streak + 1 else 0
-        lastMode = plan.mode
+        if (plan.mode != null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
     }
 }
@@ -86,7 +90,7 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         val date = if (day == today) "Dnes" else day.format(fmt).replaceFirstChar { it.uppercase() }
         "$date • $shift\n${plan.title}"
     }
-    AlertDialog.Builder(this).setTitle("Trénink na 7 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, cvičení velmi lehké. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+    AlertDialog.Builder(this).setTitle("Trénink na 30 dní")
+        .setMessage("$summary\n\nBudoucí dny jsou předběžné. Intervaly jen po zvládnutí lehké sestavy. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }

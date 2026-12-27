@@ -16,7 +16,9 @@ internal fun allowedMoves(read: (String) -> String?): List<Move> = moves.filter 
 
 private fun timedMove(move: Move, seconds: Int, round: String): GuidedStep {
     val reps = if (seconds <= 20) 4 else 6
-    return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}", moveId = move.id)
+    val band = if (move.id == "elbow-arom" && seconds == 30)
+        " Volitelně s lehkou gumou pod chodidly, jen pokud pevně drží." else ""
+    return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}$band", moveId = move.id)
 }
 
 internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
@@ -58,7 +60,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         "Po zohlednění omezení a hodnocení nezbývá vhodná dvojice cviků. Dnes odpočívej.")
     val selected = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
         .thenBy { if (read("rating.${it.id}") in setOf("RIGHT","EASY")) 0 else 1 }
-        .thenBy { useCount[it.id] ?: 0 }).take(2)
+        .thenBy { useCount[it.id] ?: 0 }).take(if (mix.strength == 20) 6 else 2)
     val focus = selected.first().focus
     val position = selected.first().position
     val transition = when (position) {
@@ -67,13 +69,25 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         else -> plan.steps[3].description
     }
     val workMinutes = mix.strength - 2
-    val tabata = !light && workMinutes >= 4 && read("tabata") == "true"
+    val tabata = mix.strength != 20 && !light && workMinutes >= 4 && read("tabata") == "true"
     val steps = buildList {
-        addAll(plan.steps.take(3))
+        if (mix.strength == 20 && !light) {
+            add(plan.steps.first())
+            val bike = plan.mode == CoachMode.BIKE
+            repeat(4) { i ->
+                add(GuidedStep("Tempo • ${i+1}/4", 300,
+                    (if (bike) "Vsedě 70–80 otáček za minutu s lehkým odporem."
+                    else "Chůze 4–5 km/h, sklon nejvýš 1 %.") +
+                    " Jen pokud můžeš mluvit v celých větách. Při bolesti zastav."))
+                add(GuidedStep("Volně • ${i+1}/4", 180,
+                    if (bike) "Uber odpor, 55–65 otáček za minutu." else "Po rovině 3–4 km/h nebo pomaleji."))
+            }
+            add(plan.steps[2])
+        } else addAll(plan.steps.take(3))
         add(plan.steps[3].copy(description = transition))
         fun interval(index: Int, rounds: Int, work: Int, pause: Int, label: String) {
             val round = "$label ${index + 1}/$rounds"
-            add(timedMove(selected[index % 2],work,round))
+            add(timedMove(selected[index % selected.size],work,round))
             add(GuidedStep("Pauza • $round",pause,"Odpočívej $position, dýchej volně."))
         }
         // One optional 4-minute timing block, always at conversational effort.
@@ -92,4 +106,21 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     return plan.copy(title = plan.title.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
         steps = steps, focus = focus, easy = light, note = "$caution$format Při bolesti skonči.\n${plan.note}")
+}
+
+// Preserve approved movements and posture when the day becomes more demanding.
+internal fun GuidedPlan.easyHour(): GuidedPlan? {
+    if (mix?.total != 60 || mode == null || focus == null) return null
+    if (easy) return this
+    val transition = intervalIndex(2400)
+    val slow = mixedSteps(mode,40,20,mix.variant,true).take(3)
+    val circuit = steps.drop(transition).map { step ->
+        when {
+            step.moveId != null -> timedMove(moves.first { it.id == step.moveId },20,step.title.substringAfterLast(" • "))
+            step.title.startsWith("Pauza") -> step.copy(seconds=40)
+            else -> step
+        }
+    }
+    return copy(steps=slow + circuit,easy=true,
+        note=note.replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }

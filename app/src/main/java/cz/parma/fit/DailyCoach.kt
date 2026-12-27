@@ -167,7 +167,10 @@ internal fun coachForToday(
         activity != null && (activity.sleep?.upperMinutes ?: 0L) >= 420 && !recovery.shorter &&
         !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
         garminBaseline(day,zone,activity,shift,recovery,decision) else null
-    val defaultSport = seed?.mode ?: if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
+    val reduction = automatic && goal == GoalKind.LOSE
+    val previousMode = completed.firstOrNull { it.mode in setOf(CoachMode.WALK,CoachMode.BIKE) }?.mode
+    val defaultSport = seed?.mode ?: if (reduction && previousMode != null)
+        alternateDevice(previousMode) else if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
     val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
         decision("response.$it")
     }
@@ -230,7 +233,16 @@ internal fun coachForToday(
         !recovery.shorter && !recovery.lowEnergy && warning == null && load?.adjustment != WeekAdjustment.LIGHT &&
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (last.mix == null && last.minutes < 10)))
-    val proposed = if (combine) {
+    val standard = reduction && combine && week == null &&
+        (last == null || last.minutes >= 60 || last.day < day.minusDays(14)) &&
+        (seed == null || seed.observed >= 40)
+    val intervals = standard && !longShift && shift != "SD" &&
+        completed.take(2).count { it.minutes >= 60 && it.rating in setOf(Effort.RIGHT,Effort.EASY) &&
+            it.day >= day.minusDays(14) } == 2 && last?.day != day.minusDays(1)
+    val proposed = if (standard) {
+        mixedPlan(single.title.substringBefore(" • "),sport,Mix(40,20,1-(last?.mix?.variant ?: 1)),
+            !intervals,single.note.replace(" • zkráceno po dlouhé směně"," • po dlouhé směně lehce"))
+    } else if (combine) {
         val mix = seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,decision)
         mixedPlan(single.title.substringBefore(" • "),sport,mix,longShift || week != null ||
@@ -247,6 +259,9 @@ internal fun coachForToday(
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
         if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
+            standard -> (if (seed != null) "Garmin • opakovaně alespoň 40 min. " else "") +
+                (if (personalized.easy) "Redukce • 60 min v lehkém tempu včetně pauz."
+                else "Po dvou dobře zvládnutých hodinách střídáš tempo 5 a 3 min.")
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
             seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
@@ -265,7 +280,7 @@ internal fun coachForToday(
             activity.sleep.upperMinutes < 420 -> "Po kratším spánku dnes zvolníš."
             else -> "Dnes lehká chůze podle směny a dostupné regenerace."
         }
-    return result.copy(historyReason = if (result.plan.steps == personalized.steps) change?.reason ?: adjust?.reason else null,
+    return result.copy(historyReason = if (!standard && result.plan.steps == personalized.steps) change?.reason ?: adjust?.reason else null,
         explanation = reason,
         readiness = readinessLabel(result.plan, activity, shift, previous, adjust))
 }

@@ -30,10 +30,10 @@ class GarminBaselineTest {
         assertEquals(plan,result(rides + rides))
         assertEquals(0L,plan.credit)
         assertEquals(CoachMode.BIKE,plan.plan.mode)
-        assertEquals(Mix(24,4,0),plan.plan.mix)
+        assertEquals(Mix(40,20,0),plan.plan.mix)
         assertTrue(plan.plan.easy)
         assertTrue("Garmin" in plan.explanation.orEmpty())
-        assertEquals(Mix(20,4,0),result(shifts="SD").plan.mix)
+        assertEquals(Mix(40,20,0),result(shifts="SD").plan.mix)
         assertEquals(Mix(16,4,0),result(listOf(ride(5,24),ride(10))).plan.mix)
         assertEquals(CoachMode.WALK,result(rides.map { it.copy(type=Session.EXERCISE_TYPE_WALKING) }).plan.mode)
     }

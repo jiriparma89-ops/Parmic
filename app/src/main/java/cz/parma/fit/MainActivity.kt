@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
                     "\n\n" + map).setPositiveButton("Zavřít",null)
                 .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
         }
-        button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
+        button("Trénink na 30 dní") { showTrainingWeek(todayCard.weekToday()) }
         screen=design.pages[2]
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
@@ -769,7 +769,13 @@ class MainActivity : ComponentActivity() {
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
         val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
-        val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val adjusted = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val result = if (adjusted.plan.mix?.total == 60) {
+            val kg = weightHistory(diaryPrefs("parmic_manual_weight_kg",MODE_PRIVATE).all,today)
+                .entries.firstOrNull { it.key >= today.minusDays(30) }?.value
+            val estimate = adjusted.plan.energyEstimate(kg)
+            adjusted.copy(plan=adjusted.plan.copy(note=adjusted.plan.note + "\n" + estimate))
+        } else adjusted
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
