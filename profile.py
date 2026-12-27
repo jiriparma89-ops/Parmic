@@ -101,5 +101,11 @@ if mode=='auto':
  shot('hour')
  tap('Jídla')
  shot('portion')
- assert 'jogurt' not in texts().lower()
+ content=texts().lower()
+ print(content,flush=True)
+ assert 'vynechám' in content and 'jogurt' in content.split('navržené časy')[0]
+ recipes=content.split('navržené časy',1)[1]
+ assert 'snídaně' in recipes and 'oběd' in recipes and ' g' in recipes
+ assert 'jogurt' not in recipes and 'mléko' not in recipes
+ print('PASS excluded ingredient named in notice, absent from recipes')
 print('PASS automatic target, restrictions and calendar',mode)
