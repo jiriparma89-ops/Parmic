@@ -1,0 +1,9 @@
+## Skutečné výsledky k 27. 12. 2026
+
+[PR #109](https://github.com/jiriparma89-ops/Parmic/pull/109) v main ccd7863 včetně #102–105. Obsah po sloučení odpovídá 4daf339. [CI](https://github.com/jiriparma89-ops/Parmic/actions/runs/52059744226) a [podepsaná sestava](https://github.com/jiriparma89-ops/Parmic/actions/runs/52059743079) prošly. Místní JVM sada 355 úspěšných, bez vynechaných. Podmíněný hodinový trénink při dostatečné kapacitě a regeneraci je scénář JVM. Na emulátoru je hodina viditelná ve výhledu, neodcvičena.
+
+- [Čistá instalace a aktualizace](https://github.com/jiriparma89-ops/Parmic/actions/runs/52059801064) prošly na emulátoru se zkušebními daty. Profil 95 → 85 kg do 1. 7. 2027, odhad 1880 kcal, potvrzení omezení, 30 dní. Při instalaci přes 0.8.1 (29) zachován obsah připravených záznamů, ručních 2110 kcal i pět oprávnění Health Connect. Prošly terén, diagnostika, světlý režim, start, graf a sdílení data. Systémová nápověda zastavila první test celé obrazovky.
+- [Opakovaný test po doplnění potvrzení nápovědy](https://github.com/jiriparma89-ops/Parmic/actions/runs/52060555047) prošel se stejným APK. Start na malé obrazovce při písmu 130 %, otočení, časovač s testovacími intervaly, uspání, probuzení, pauza. Čítač intervalů při uspání 0 → 2, pokyny 1 → 3. Český hlas nedostupný.
+- [Publikace](https://github.com/jiriparma89-ops/Parmic/actions/runs/52060880198) a [Preview 0.8.2](https://github.com/jiriparma89-ops/Parmic/releases/tag/preview-v0.8.2) ověřeny. cz.parma.fit.preview (31), stejný podpis. Veřejný soubor má SHA-256 4677f297ea0ab92f29387ea284014cdccff7d28ca410400d8099e08a80ee5750. Logika aktualizátoru nad veřejným katalogem vybrala Preview, odmítla opětovnou instalaci 31 přes 31 a nenabídla Preview v kanálu Stable.
+- Na skutečném zařízení zbývá instalace přes UI aplikace, vlastní historie, záloha a obnova, Garmin, ANT+, český zvuk a vibrace. Otevřené PR #106–108 a #110 nejsou součástí tohoto vydání.
+
