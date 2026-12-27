@@ -226,18 +226,21 @@ internal fun coachForToday(
         val earliest = when (shift) { "R","R2" -> 19; "SD" -> 15; else -> 10 }
         Duration.between(maxOf(day.atTime(now), day.atTime(earliest,0)), it).toMinutes() <= 90
     } == true
+    // Short legacy timers reflect the former app limit, not a measured fitness ceiling.
+    val legacyTimer = reduction && last != null && last.minutes <= 16 &&
+        last.rating in setOf(Effort.RIGHT,Effort.EASY)
     val lighterHour = reduction && warning == null && load != null && load.adjustment != WeekAdjustment.REST &&
         last?.mix?.total == 60 && last.rating != Effort.HARD &&
         completed.getOrNull(1)?.day != day.minusDays(2)
     val combine = automatic && single.steps.isNotEmpty() && sport != CoachMode.STRENGTH &&
-        (dailyLimit >= 10 || longShift || lighterHour) && shift in setOf("R","R2","SD","V","D") &&
+        (dailyLimit >= 10 || longShift || lighterHour || legacyTimer) && shift in setOf("R","R2","SD","V","D") &&
         previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
         (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
         !recovery.shorter && !recovery.lowEnergy && warning == null && (lighterHour || load?.adjustment != WeekAdjustment.LIGHT) &&
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
-            (last.mix == null && last.minutes < 10)))
+            (!legacyTimer && last.mix == null && last.minutes < 10)))
     val standard = reduction && combine && (week == null || lighterHour) &&
-        (last == null || last.minutes >= 52 || last.day < day.minusDays(14)) &&
+        (last == null || legacyTimer || last.minutes >= 52 || last.day < day.minusDays(14)) &&
         (seed == null || seed.observed >= 40)
     val intervals = standard && week == null && !longShift && shift != "SD" &&
         completed.take(2).count { it.minutes >= 60 && it.rating in setOf(Effort.RIGHT,Effort.EASY) &&

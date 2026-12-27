@@ -80,7 +80,8 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
 }
 
 internal fun ComponentActivity.showMonthPlan(current: GuidedPlan?, energy: EnergyPlan?) = lifecycleScope.launch {
-    val prefs = diaryPrefs("parma_fit",0).all
+    val guided = diaryPrefs("guided_session_v1",0).all
+    val prefs = guided + diaryPrefs("parma_fit",0).all
     val today = LocalDate.now()
     val kitchen = diaryPrefs("dinnerPlanV1",0).all
     val finished = diaryPrefs("guided_session_v1",0).getString("done",null) == today.toString()

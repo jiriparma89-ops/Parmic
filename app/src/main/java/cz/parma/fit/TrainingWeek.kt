@@ -16,6 +16,9 @@ internal fun trainingWeek(
         (0 until rows.length()).map { LocalDate.parse(rows.getJSONObject(it).getString("day")) }.toSet()
     }.getOrNull()
     val state = CoachRecovery()
+    val trained = recentCompletions(today) { settings[it] as? String }.take(2).count {
+        it.day >= today.minusDays(14) && it.minutes >= 60 && it.rating in setOf(Effort.RIGHT, Effort.EASY)
+    } == 2
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
     // Projections alternate exercises but never advance the training level.
     val capacity = current?.mix?.takeIf { it.strength <= 12 }
@@ -36,6 +39,7 @@ internal fun trainingWeek(
             previous.isEmpty() -> pause("Předchozí směna chybí • ověř odpočinek po noční")
             reserved == null -> pause("Nelze ověřit uložené tréninky")
             streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
+            settings["heavy.$day"] == true -> pause("Náročný den • odpočinek")
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
             else -> {
                 val preferred = autoSport(shift,goal,state,day,emptyList())
@@ -51,10 +55,11 @@ internal fun trainingWeek(
                     else -> capacity?.copy(variant=variant) ?: Mix(10,4,variant)
                 }
                 variant = 1 - variant
+                val tempo = goal == GoalKind.LOSE && trained && streak == 0 && shift in setOf("V","D")
                 val label = if (goal != GoalKind.LOSE) "Orientačně"
-                    else if (streak == 0 && shift in setOf("V","D")) "60 min • dle kondice"
+                    else if (tempo) "60 min • intervaly podle regenerace"
                     else "60 min • lehce"
-                val draft = mixedPlan(label,mode,budget,true,"Skutečnou zátěž určí až dnešní regenerace.")
+                val draft = mixedPlan(label,mode,budget,!tempo,"Skutečnou zátěž určí až dnešní regenerace.")
                 if (goal == GoalKind.LOSE) adaptRoutine(draft,day) { settings[it] as? String } else draft
 
             }

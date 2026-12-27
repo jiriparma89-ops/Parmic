@@ -24,6 +24,13 @@ class ReductionMonthTest {
         assertTrue(lifePlan(result,Movement(13500),45L,true,false,null).plan.steps.isEmpty())
     }
 
+    @Test fun oldTimerDoesNotBecomeACeiling() {
+        val old = day.minusDays(3)
+        val log = mapOf("completed.$old" to "WALK:8", "effort.$old" to "RIGHT")
+        assertEquals(3600,today(log=log).plan.totalSeconds)
+        assertTrue(today(log=log + ("effort.$old" to "HARD")).plan.totalSeconds < 3600)
+    }
+
     @Test fun intervalsKeepTransitionAndDuration() {
         val plan = adaptRoutine(mixedPlan("10",CoachMode.BIKE,Mix(40,20,1),false,""),day) { null }
         assertEquals(4,plan.steps.count { it.title.startsWith("Tempo") })
