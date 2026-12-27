@@ -100,3 +100,24 @@ Tyto položky byly v předchozí rekapitulaci neúplné a NESMÍ se vynechat:
 Uživatel může zvolit udržování, hubnutí, přibírání, kondici nebo pravidelný pohyb. Volitelný ruční cíl příjmu platí od dne změny. Úprava ve stejném dni nahradí dnešní nastavení, dřívější dny zůstanou zachované. Denní rozpočet vychází pouze ze zapsaných jídel. Chybějící hodnoty se nepovažují za nulové. Starší verze ukládaly i nevyplněné bílkoviny jako nulu, zpětně je nelze rozlišit.
 
 Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastavení, doplnění jídla po půlnoci a uchování dat po aktualizaci. Odhad výdeje, práce s cílovou hmotností, výpočet maker a adaptivní trénink zůstávají samostatnými úkoly.
+
+### Agent B • k ověření
+Osobní návrh na 30 dní používá DailyGoal.on, potvrzený výběr surovin a kalendářní účtování nočních směn. [Výstup testu](MENU_SAMPLE.md). Plán nevytváří záznamy v deníku.
+## Agent A • PR #106, ve vývoji (#4, #5, #19, #23)
+
+Z Můj cíl i Hmotnost a trend se otevírá stejný editor. Pro B/C platí
+`DailyGoal.on(day, settings)` nad parma_fit. Režim energyMode=auto při
+obnovení obrazovky přepočte dnešní hodnotu a ta platí i dál do další
+změny. Historie se nedoplňuje zpětně. Ruční kcal zůstávají v manualKcal.
+Profil profileV1 čte JSONObject.profile, váha a cíl zůstávají ve stávajících
+úložištích. Export pouze v uživatelem vyvolané záloze. monthPlan vrací
+30 PlanDay od dneška, čte rozpis, trainingWeek a návrhy WeekPlan po týdnech.
+Návrh nespotřebuje zásoby ani nevytvoří aktivitu. Prázdný den je volno.
+Volný text o omezeních není spolehlivý filtr alergenů ani lékařské doporučení.
+B/C musí zohlednit profil i mimo měsíční náhled.
+
+Mifflin et al. 1990 (PMID 2305711) pro klidový výdej dospělých.
+Koeficienty 1,25/1,45/1,65, úprava kroky, korekce do 100 kcal,
+limity změn, 20/30/50 % energie a scénáře času jsou heuristiky aplikace.
+Před vydáním ověřit na telefonu návrat po půlnoci, přechod z ručního
+Preview, změnu směny, zobrazení na malé obrazovce a anonymní snímky.

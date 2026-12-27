@@ -67,7 +67,11 @@ internal class ShiftMeals(
     }
     private val night = button()
     private val repeat = button()
-    private fun offers() = shiftOffers(LocalDateTime.now(),diary.all,plan.all)
+    private fun offers(): ShiftOffers {
+        val profile = confirmedKitchen(diary.all,plan.all)
+        if (profile == null || profile.verified.size != PantryItem.entries.size) return ShiftOffers(null,null)
+        return shiftOffers(LocalDateTime.now(),diary.all,plan.all)
+    }
     private fun bind(button: Button, title: String, pick: (ShiftOffers) -> QuickPortion?, snapshot: ShiftOffers) {
         val choice = pick(snapshot)
         button.visibility = if (choice == null) View.GONE else View.VISIBLE

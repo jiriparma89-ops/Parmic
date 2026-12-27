@@ -64,7 +64,7 @@ internal fun ComponentActivity.reviewFoodPhoto(uri: Uri, prefill: (PhotoPortion)
             note(item.label + (hints?.get(item)?.let { " • $it" } ?: ""))
             EditText(body.context).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
-                hint = "Gramy (1–5000)"
+                hint = if (item in hints.orEmpty()) "Např. ${item.startGrams()} g • ověř vážením" else "Gramy (1–5000)"
                 body.addView(this)
             }
         }
@@ -88,12 +88,16 @@ internal fun ComponentActivity.reviewFoodPhoto(uri: Uri, prefill: (PhotoPortion)
                 return@setOnClickListener
             }
             val portion = PhotoPortion(amounts)
+            val permitted = runCatching {
+                confirmedKitchen(diaryPrefs("parma_fit",0).all,diaryPrefs("dinnerPlanV1",0).all)?.choices()
+            }.getOrNull()
             val summary = buildString {
                 appendLine(portion.description)
                 appendLine("≈ ${portion.kcal} kcal • bílkoviny ${portion.protein} g • sacharidy ${portion.carbs} g • tuky ${portion.fat} g")
                 appendLine("USDA FoodData Central. Pouze zadané suroviny, bez přidaného oleje. Do deníku lze přenést název, kcal a bílkoviny.")
-                appendLine("\nDalší nápady z místních receptů na jednu porci. Zkontroluj alergeny.")
-                for (batch in portion.recipes()) {
+                if (permitted == null) appendLine("Pro tipy potvrď omezení v jídelníčku.")
+                else appendLine("\nDalší nápady z místních receptů na jednu porci. Zkontroluj alergeny.")
+                for (batch in portion.recipes().filter { it.dish in permitted.orEmpty() }) {
                     appendLine("\n${batch.dish.label} • ≈ ${batch.kcal} kcal")
                     appendLine(batch.perPlate.entries.joinToString { (item,g) -> "${item.label} $g g" })
                     val missing = shoppingList(listOf(batch), amounts)
