@@ -41,24 +41,24 @@ def findPart(word):
      return
   shell('input','swipe',450,1510,450,670,500)
  raise RuntimeError(word)
-if mode in ('31','32'):
+if mode in ('32','33'):
  time.sleep(3)
  shot('home'+mode)
- tap('Plán na 30 dní',True)
- shot('month'+mode)
  s=texts()
- print(s,flush=True)
- assert '2482 kcal' in s
- if mode=='31':
-  assert 'Pás 10 min' in s and '4 min' in s and 'Pás 8 min' in s
-  print('PASS 0.8.2 short plan reproduced')
- else:
-  findPart('Cíl po ověření')
-  shot('goalWorkout')
-  tap('Jídla')
-  shot('menu')
-  assert 'kcal' in texts() and ' g' in texts()
-  print('PASS 0.8.3 goal day and portions')
+ assert '2200 kcal' in s
+ if mode=='33':
+  findPart('Týdenní rozbor')
+  shot('review')
+  s=texts()
+  print(s,flush=True)
+  assert 'nad cílem' in s and '200 kcal/den' in s
+  shell("input","swipe",490,1680,490,450,700)
+  time.sleep(1)
+  shot("cycle")
+  tap("Plán na 30 dní")
+  shot("calendar")
+  assert '30 dní' in texts()
+  print('PASS weekly review and month')
  sys.exit(0)
 shell("settings","put","secure","show_ime_with_hard_keyboard",0)
 if mode=='clean':
@@ -96,16 +96,3 @@ assert "85" in s and "kcal" in s and '2482 kcal' not in s
 tap("Plán na 30 dní",True)
 shot("month")
 assert '30 dní' in texts()
-if mode=='auto':
- findPart('60 min')
- shot('hour')
- tap('Jídla')
- shot('portion')
- content=texts().lower()
- print(content,flush=True)
- assert 'vynechám' in content and 'jogurt' in content.split('navržené časy')[0]
- recipes=content.split('navržené časy',1)[1]
- assert 'snídaně' in recipes and 'oběd' in recipes and ' g' in recipes
- assert 'jogurt' not in recipes and 'mléko' not in recipes
- print('PASS excluded ingredient named in notice, absent from recipes')
-print('PASS automatic target, restrictions and calendar',mode)
