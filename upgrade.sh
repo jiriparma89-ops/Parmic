@@ -23,11 +23,11 @@ for i in range(1,62):
 tree.write("parmic_manual_weight_kg.xml")
 tree=ET.parse("parma_fit.xml")
 sh=tree.find(".//string[@name='shifts']")
-sh.text=json.dumps({**json.loads(sh.text),**{str(today+datetime.timedelta(days=i)):('NVVRRVVV'[i] if 0<=i<8 else 'V') for i in range(-1,30)}})
+sh.text=json.dumps({**json.loads(sh.text),**{str(today+datetime.timedelta(days=i)):('RRVNVVVR'[i] if 0<=i<8 else 'V') for i in range(-1,30)}})
 item=tree.find(".//string[@name='foods']")
 rows=json.loads(item.text)
 item.text=json.dumps(rows+[dict(rows[0],day=str(today-datetime.timedelta(days=i)),kcal=390+i*3) for i in range(1,40)])
-ET.SubElement(tree.getroot(),'string',name='profile.'+str(today)).text='1|95.0|85.0|2027-07-15|40|180|true|1|0||2482|LOSE|false'
+ET.SubElement(tree.getroot(),'string',name='profile.'+str(today)).text='1|95.0|85.0|2027-07-15|40|180|true|1|0||2350|LOSE|false'
 tree.write("parma_fit.xml")
 PY2
 for name in parma_fit parmic_manual_weight_kg guided_session_v1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
