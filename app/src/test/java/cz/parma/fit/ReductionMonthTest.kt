@@ -45,4 +45,55 @@ class ReductionMonthTest {
         assertTrue(sessions.all { it.totalSeconds == 3600 && it.current(2400)!!.first.title.contains("Přechod") })
         assertTrue(rows.slice(2..3).all { it.plan.steps.isEmpty() })
     }
+
+    @Test fun phoneRosterDoesNotImposeThirteenWorkoutsOrPrescribeAnUnverifiedHour() {
+        val start = LocalDate.of(2026,12,27)
+        val phone = listOf("N","V","V","R","R","V","V","V")
+        val night = GuidedPlan("Odpočinek před noční",emptyList(),"Noční")
+        fun month(remaining:String, capacity:Int):List<TrainingDay> {
+            val shifts = JSONObject().apply {
+                repeat(30) { put(start.plusDays(it.toLong()).toString(),phone.getOrElse(it) { remaining }) }
+            }
+            val settings = mapOf("shifts" to shifts.toString(),
+                "profile.$start" to person.copy(capacity=capacity, manual=2482).encode())
+            assertEquals(2482,DailyGoal.on(start,settings)?.kcal)
+            return trainingWeek(start,night,settings,days=30)
+        }
+        val available = month("V",60)
+        val workouts = available.filter { it.plan.steps.isNotEmpty() }
+        assertEquals(14,workouts.size)
+        assertEquals(3,month("N",60).count { it.plan.steps.isNotEmpty() })
+        assertTrue(workouts.all { it.plan.totalSeconds == 3600 })
+        assertTrue(workouts.zipWithNext().all { (a,b) -> a.plan.mode != b.plan.mode })
+        assertTrue(workouts.map { it.plan.steps.mapNotNull { step -> step.moveId } }.distinct().size > 1)
+        assertTrue(workouts.any { it.plan.instructions.contains("lehkou gumu") })
+        val target = month("V",0)[2].plan
+        assertTrue(target.title.contains("Cíl po ověření výdrže"))
+        assertTrue(target.note.contains("Výdrž zatím neznám"))
+        val safeStart=today(emptyMap(),capacity=0)
+        assertTrue(safeStart.plan.totalSeconds < 3600)
+        assertTrue(safeStart.explanation.orEmpty().contains("40 + 20"))
+    }
+
+    @Test fun sameShiftRecoveryChangesIntensityAndRest() {
+        val history = listOf(4L,9L).flatMap {
+            val day=date.minusDays(it)
+            listOf("completed.$day" to "BIKE:60","mix.$day" to "40:20:1","effort.$day" to "RIGHT")
+        }.toMap()
+        fun session(minutes:Long, steps:Long, tired:Boolean=false):CoachResult {
+            val activity = CoachActivity(LocalTime.NOON,false,CoachSleep(minutes,"test"))
+            val result = coachForToday(date,LocalTime.NOON,ZoneId.of("Europe/Prague"),"V","V",person.kind,
+                activity,false,CoachRecovery(tired=tired),null,emptyList(),profile=person,decision=history::get)
+            return lifePlan(result,Movement(steps),null,false,false,null)
+        }
+        val active = session(480,3500)
+        val light = session(480,13500)
+        assertEquals(3600,active.plan.totalSeconds)
+        assertEquals(3600,light.plan.totalSeconds)
+        assertFalse(active.plan.easy)
+        assertTrue(light.plan.easy)
+        assertTrue(light.explanation.orEmpty().contains("13500"))
+        assertTrue(session(300,3500).plan.note.contains("pod 6 h"))
+        assertTrue(session(480,3500,true).plan.note.contains("únavu"))
+    }
 }

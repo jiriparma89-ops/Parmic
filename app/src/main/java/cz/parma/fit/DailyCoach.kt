@@ -287,6 +287,8 @@ internal fun coachForToday(
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
             seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
             capacity != null && completed.isEmpty() -> "Podle profilu a směny dnes ${proposed.mix.total} min včetně zahřátí, kalisteniky a zklidnění."
+            profile != null && goal == GoalKind.LOSE && capacity == null && last == null ->
+                "Cíl je 40 + 20 minut. Výdrž ještě neznám, dnes začni na ${proposed.mix.total} minutách včetně pauz."
             profile != null && last?.mix == null -> "Začni zlehka. Délku upravím podle potvrzených sestav a regenerace."
             last?.mix == null -> "Začni zlehka. K cíli 40 + 12 minut postupuj podle zvládnuté zátěže."
             proposed.mix.total > last.minutes -> "Po zvládnutých sestavách přidávám dvě minuty bez zvýšení tempa."

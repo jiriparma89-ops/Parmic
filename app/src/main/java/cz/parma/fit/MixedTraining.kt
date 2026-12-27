@@ -73,7 +73,7 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
         else -> last
     }
     val legacy = completed.firstOrNull()?.takeIf { it.mix == null && it.day >= day.minusDays(7) }
-    val ceiling = capacity?.takeIf { it >= 12 } ?: 52
+    val ceiling = capacity?.takeIf { it >= 12 } ?: if (previous?.mix?.total == 60) 60 else 52
     val total = minOf(normal,ceiling,legacy?.let { it.minutes + 2 } ?: ceiling)
     // A longer first cardio session from Garmin does not qualify as strength practice.
     val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12

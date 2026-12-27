@@ -16,8 +16,8 @@ internal fun allowedMoves(read: (String) -> String?): List<Move> = moves.filter 
 
 private fun timedMove(move: Move, seconds: Int, round: String): GuidedStep {
     val reps = if (seconds <= 20) 4 else 6
-    val band = if (move.id == "elbow-arom" && seconds == 30)
-        " Volitelně s lehkou gumou pod chodidly, jen pokud pevně drží." else ""
+    val band = if (move.id == "elbow-arom")
+        " Bez odporu. Pokud cvik bezpečně zvládáš, můžeš použít lehkou gumu pevně zajištěnou pod chodidly." else ""
     return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}$band", moveId = move.id)
 }
 
@@ -63,7 +63,9 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         .thenBy { useCount[it.id] ?: 0 })
     // Start with the preferred focus, then alternate muscle groups within the same posture.
     val selected = if (mix.strength != 20) ordered.take(2) else {
-        val groups = ordered.groupBy { it.focus }.values
+        val groups = ordered.groupBy { it.focus }.values.map { group ->
+            if (mix.variant == 0) group else group.drop(1) + group.take(1)
+        }
         (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(6)
     }
     val focus = selected.first().focus
