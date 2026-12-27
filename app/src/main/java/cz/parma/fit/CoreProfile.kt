@@ -122,3 +122,11 @@ internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
         plan.projected?.let { append(" • orientační výhled ${it.format(weightCalendarDate)}") }
     }
 }
+
+// Use the same dated, smoothed weight as the energy budget. Do not edit saved goals.
+internal fun trainingProfile(day:LocalDate, settings:Map<String,*>) : CoreProfile? {
+    val profile = profileOn(day,settings) ?: return null
+    val start = effective("profile.",day,settings) ?: return profile
+    val average = trendOn(day,start,settings)?.second?.last() ?: return profile
+    return profile.copy(currentKg=average)
+}

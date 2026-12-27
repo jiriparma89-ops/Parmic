@@ -908,7 +908,7 @@ class MainActivity : ComponentActivity() {
             manual, targets, (1L..28L).mapNotNull { offset ->
                 val date = today.minusDays(offset)
                 shifts.optString(date.toString()).takeIf { it.isNotBlank() }?.let { date to it }
-            }.toMap(),profile=profileOn(today,prefs.all)) { key ->
+            }.toMap(),profile=trainingProfile(today,prefs.all)) { key ->
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
         val busy = prefs.getBoolean("heavy.$today",false)

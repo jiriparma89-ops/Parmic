@@ -15,7 +15,7 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 internal fun trainingWeek(
     today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7
 ): List<TrainingDay> {
-    require(days in 1..30)
+    require(days in 1..31)
     val shifts = checkedShifts(settings["shifts"])
     val reserved = runCatching {
         val rows = JSONArray((settings["workouts"] ?: "[]") as String)
@@ -24,21 +24,26 @@ internal fun trainingWeek(
     fun read(key:String) = settings[key] as? String
     fun range(key:String) = coachRange(read(key+"Low").orEmpty(),read(key+"High").orEmpty())
     val state = CoachRecovery(target=range("coach"),bikeTarget=range("coachBike"))
-    val completed = recentCompletions(today,::read)
+    val actual = recentCompletions(today,::read)
+    val completed = actual.filterNot { it.recovery }
+    val weekly = WeeklyTraining(today,actual)
+    var circuits = 0
     var yesterdayMinutes = 0
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
     // Projections alternate exercises but never advance the training level.
     val capacity = current?.mix
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
-    var lastMode = completed.firstOrNull { it.mode == CoachMode.WALK || it.mode == CoachMode.BIKE }?.mode
+    var lastMode = actual.firstOrNull { it.mode == CoachMode.WALK || it.mode == CoachMode.BIKE }?.mode
     return (0L until days.toLong()).map { offset ->
         val day = today.plusDays(offset)
         val shift = shifts?.optString(day.toString()).orEmpty()
         val previous = shifts?.optString(day.minusDays(1).toString()).orEmpty()
         val goal = DailyGoal.on(day, settings)?.kind
-        val profile = profileOn(day,settings)?.takeUnless { it.paused }
+        val profile = trainingProfile(day,settings)?.takeUnless { it.paused }
         val declared = profile?.capacity?.takeIf { it > 0 }
+        val choice = if (declared == 60 && goal == GoalKind.LOSE && profile != null && !profile.rapidChange)
+            weekly.choose(day,shift,profile) else null
         val caution = offset == 1L && (finished || settings["heavy.$today"] == true ||
             current?.steps?.isEmpty() == true || (current?.totalSeconds ?: Int.MAX_VALUE) <= 480)
         fun pause(title: String) = GuidedPlan(title, emptyList(), "")
@@ -53,10 +58,12 @@ internal fun trainingWeek(
             profile != null && declared == 60 && shift in setOf("R","R2") &&
                 shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
                 pause("Po přechodu z noční na dlouhou ranní odpočinek")
-            profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
+            choice?.kind == TrainingLoad.REST -> GuidedPlan("Úplný odpočinek • ${choice.reason}",emptyList(),choice.note)
+            choice == null && profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
             declared != null && declared < 8 -> pause("Krátká výdrž • návrat prober s fyzioterapeutem")
-            streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
+            choice == null && streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
+            choice?.kind == TrainingLoad.RECOVERY -> recoveryPlan(alternateDevice(lastMode),variant,choice.note)
             declared != null && declared < 12 -> GuidedPlan("Krátká chůze podle profilu • 8 min",
                 guidedSteps(CoachMode.WALK,2,"velmi lehce"),
                 "Výdrž v profilu je pod 12 minut. Při bolesti odpočívej.", CoachMode.WALK,target=state.target)
@@ -81,8 +88,8 @@ internal fun trainingWeek(
                         else -> capacity?.total ?: 14
                     }
                     val limit = when {
-                        profile.rapidChange || caution -> 12
-                        yesterdayMinutes >= 24 -> 20
+                        profile.rapidChange || caution && choice == null -> 12
+                        choice == null && yesterdayMinutes >= 24 -> 20
                         else -> reference
                     }
                     capacityMix(minOf(reference,limit),shift,variant)
@@ -94,6 +101,7 @@ internal fun trainingWeek(
                 variant = 1 - variant
                 val target = personalRange(day,mode,state,emptyList())
                 val why = when {
+                    choice != null && budget.total == 60 -> "${choice.note} Cíl ${profile?.targetKg} kg do ${profile?.deadline?.format(weightCalendarDate)}."
                     targetOnly -> "Cílová sestava pro redukci. Výdrž zatím neznám. Začni kratší verzí z dnešní karty, na hodinu přejdi až podle zvládnuté zátěže."
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
                     caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
@@ -107,20 +115,24 @@ internal fun trainingWeek(
                 }
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
-                val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
+                val tempo = budget.total == 60 && !caution && (choice?.kind == TrainingLoad.TEMPO ||
+                    choice == null && shift in setOf("V","D") && readyForTempo(today,completed))
                 val label = when {
                     targetOnly -> "Cíl po ověření výdrže"
-                    tempo -> "Intervaly"
+                    tempo -> TrainingLoad.TEMPO.label
+                    choice != null -> TrainingLoad.LIGHT.label
                     else -> "Lehce"
                 }
                 val draft = mixedPlan(label,mode,budget,!tempo,
                     "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read)
+                if (profile == null) draft else adaptRoutine(draft,day,::read,circuits)
             }
         }
         // A saved plan reserves time even though it has not been performed.
         val busy = plan.steps.isNotEmpty() || (offset == 0L && finished) || reserved?.contains(day) == true
         streak = if (busy) streak + 1 else 0
+        weekly.reserve(day,plan)
+        if (plan.totalSeconds >= 3000) circuits++
         yesterdayMinutes = plan.totalSeconds / 60
         if (plan.mode in setOf(CoachMode.WALK,CoachMode.BIKE) || profile == null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
@@ -147,6 +159,6 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         "$date • $shift\n${plan.title}"
     }
     AlertDialog.Builder(this).setTitle("Trénink na 7 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, intervaly jen podle regenerace. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+        .setMessage(weeklySummary(rows.map { it.plan }) + "\n\n$summary\n\nBudoucí dny jsou předběžné, intervaly jen podle regenerace. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }

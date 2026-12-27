@@ -26,7 +26,8 @@ class PhoneMonthTest {
         val days=month(settings(profile))
         assertEquals(30,days.size)
         assertEquals(visible,days.take(8).map { it.training.shift })
-        assertEquals(14,days.count { it.training.plan.totalSeconds==3600 })
+        assertEquals(12,days.count { it.training.plan.totalSeconds==3600 })
+        assertEquals(8,days.count { it.training.plan.activeRecovery })
         assertEquals(4,days[2].meals.size)
         for (row in days){
             assertEquals(4,row.meals.size)

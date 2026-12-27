@@ -178,3 +178,5 @@ Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a tré
 ## Po vydání 0.8.2
 
 Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, třicet konkrétních dní a vyloučení potravin i podle volného textu. Samostatné inovace stojí. Stav a odchylky jsou v [inventáři](CORE_ACCEPTANCE.md).
+
+- [ ] #11 · C · [Lednový rozpis a týdenní zátěž](JANUARY_TRAINING.md). Ověřit po aktualizaci na telefonu, že aktivní regenerace má samostatný časovač a nepřidá se k hodinovým sestavám.

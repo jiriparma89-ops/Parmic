@@ -42,7 +42,7 @@ class ReductionMonthTest {
         val sessions=rows.map { it.plan }.filter { it.steps.isNotEmpty() }
         assertTrue(sessions.size >= 8)
         assertTrue(sessions.zipWithNext().all { (a,b) -> a.mode != b.mode })
-        assertTrue(sessions.all { it.totalSeconds == 3600 && it.current(2400)!!.first.title.contains("Přechod") })
+        assertTrue(sessions.all { if (it.activeRecovery) it.totalSeconds == 1200 else it.totalSeconds == 3600 && it.current(2400)!!.first.title.contains("Přechod") })
         assertTrue(rows.slice(2..3).all { it.plan.steps.isEmpty() })
     }
 
@@ -60,11 +60,13 @@ class ReductionMonthTest {
             return trainingWeek(start,night,settings,days=30)
         }
         val available = month("V",60)
-        val workouts = available.filter { it.plan.steps.isNotEmpty() }
-        assertEquals(14,workouts.size)
-        assertEquals(3,month("N",60).count { it.plan.steps.isNotEmpty() })
+        val active = available.filter { it.plan.steps.isNotEmpty() }
+        val workouts = active.filterNot { it.plan.activeRecovery }
+        assertEquals(12,workouts.size)
+        assertEquals(8,active.count { it.plan.activeRecovery })
+        assertEquals(3,month("N",60).count { it.plan.totalSeconds==3600 })
         assertTrue(workouts.all { it.plan.totalSeconds == 3600 })
-        assertTrue(workouts.zipWithNext().all { (a,b) -> a.plan.mode != b.plan.mode })
+        assertTrue(active.zipWithNext().all { (a,b) -> a.plan.mode != b.plan.mode })
         assertTrue(workouts.map { it.plan.steps.mapNotNull { step -> step.moveId } }.distinct().size > 1)
         assertTrue(workouts.any { it.plan.instructions.contains("lehkou gumu") })
         val target = month("V",0)[2].plan

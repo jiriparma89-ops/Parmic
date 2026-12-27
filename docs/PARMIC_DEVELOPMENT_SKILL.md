@@ -110,3 +110,7 @@ Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). 
 Zachovat společný CoreProfile a DailyGoal.on při převzetí #106–108 a #110. V původním profilu musí být možné přepnout z ručních kcal na Automaticky podle cíle bez ručního smazání hodnoty. Potvrzená výdrž platí pro celou kombinaci. Hodinový cíl v kalendáři při neověřené výdrži není potvrzení schopnosti cvičit hodinu. Základní kontrola je 40 minut kardia a 20 minut vedené sestavy, výměna pásu a spinningu, skutečná regenerace a ochrana rozjeté sestavy. Frekvence se řídí rozpisem a zátěží, žádná kvóta 13 tréninků.
 
 Ověřit vlastní text omezení i pro uložené porce, záměny, krabičky a nákup. Neznámé složení nebo omezení nesmí být vydáváno za bezpečné. Zkontrolovat změnu termínu, trend vážení a příchod aktivity při běžícím časovači. Doklady verzovat v inventáři.
+
+## Trenér C · lednové ověření po 0.8.3
+
+[Lednový plán](JANUARY_TRAINING.md) rozlišuje intervaly, lehké kardio, aktivní regeneraci a úplný odpočinek. U redukce s potvrzenou hodinovou výdrží se posuzuje sedmidenní zátěž a potvrzené výkony za 14 dní. Budoucí dny nezvyšují výdrž. V aplikaci zůstává průběžný výhled na 30 dní.
