@@ -31,6 +31,7 @@ internal fun trainingWeek(
     val capacity = current?.mix
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
+    var projectedSessions = 0
     var lastMode: CoachMode? = null
     return (0L until days.toLong()).map { offset ->
         val day = today.plusDays(offset)
@@ -49,7 +50,11 @@ internal fun trainingWeek(
             shift.isEmpty() -> pause("Směna chybí • zatím bez zátěže")
             previous.isEmpty() -> pause("Předchozí směna chybí • ověř odpočinek po noční")
             reserved == null -> pause("Nelze ověřit uložené tréninky")
-            profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
+            profile != null && settings["heavy.$day"] == true -> pause("Náročný den • odpočinek")
+            profile != null && declared == 60 && shift in setOf("R","R2") &&
+                shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
+                pause("Po přechodu z noční na dlouhou ranní odpočinek")
+            profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po včerejší sestavě ($yesterdayMinutes min)")
             declared != null && declared < 8 -> pause("Krátká výdrž • návrat prober s fyzioterapeutem")
             streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
@@ -59,12 +64,14 @@ internal fun trainingWeek(
             else -> {
                 val preferred = autoSport(shift,goal,state,day,completed)
                 val mode = when {
+                    profile != null && lastMode != null -> alternateDevice(lastMode)
                     preferred == CoachMode.BIKE -> CoachMode.BIKE
                     lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
                     else -> CoachMode.WALK
                 }
                 val budget = if (profile != null) {
                     val reference = when {
+                        declared == 60 && completed.firstOrNull()?.let { it.minutes <= 16 && it.rating in setOf(Effort.RIGHT, Effort.EASY) } == true -> 60
                         completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
                         declared != null -> declared
                         else -> capacity?.total ?: 14
@@ -84,24 +91,36 @@ internal fun trainingWeek(
                 val target = personalRange(day,mode,state,emptyList())
                 val why = when {
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
-                    caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
-                    yesterdayMinutes >= 24 -> "Kratší sestava po delším plánovaném tréninku."
-                    shift in setOf("R","R2","SD") -> "Po směně nech čas na odpočinek."
-                    declared != null -> "Podle profilu, volného dne a dosavadní zátěže."
+                    caution && finished -> "Dnešní trénink už máš za sebou, zítra jen lehce."
+                    caution && settings["heavy.$today"] == true -> "Po dnešní fyzické práci zítra jen lehce."
+                    caution -> "Dnes je na kartě odpočinek nebo krátký pohyb, zítra ověř regeneraci."
+                    declared != null && budget.total < declared && yesterdayMinutes < 24 &&
+                        shift in setOf("V","D") -> "Podle potvrzených sestav zatím jen ${budget.total} min z výdrže $declared min."
+                    yesterdayMinutes >= 24 -> "Po včerejším plánu ($yesterdayMinutes min) dnes jen ${budget.total} min."
+                    shift in setOf("R","R2","SD") -> "Po směně $shift dnes ${budget.total} min lehce, aby zbyl čas na odpočinek."
+                    declared != null -> "V profilu máš potvrzenou výdrž $declared min. Dnes je volný den."
                     else -> "Chybí potvrzená výdrž, proto začni lehce."
                 }
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
-                val draft = mixedPlan("Orientačně",mode,budget,true,
-                    "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read)
+                val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
+                val goalNote = profile?.let {
+                    "${it.kind.label} • cíl ${it.targetKg} kg do ${it.deadline.format(weightCalendarDate)}."
+                }.orEmpty()
+                val draft = mixedPlan(if (tempo) "Intervaly" else "Lehce",mode,budget,!tempo,
+                    "$goalNote $why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
+                if (profile == null) draft else {
+                    val adjusted = adaptRoutine(draft,day,::read,projectedSessions)
+                    if (adjusted.steps.isNotEmpty()) projectedSessions++
+                    adjusted
+                }
             }
         }
         // A saved plan reserves time even though it has not been performed.
         val busy = plan.steps.isNotEmpty() || (offset == 0L && finished) || reserved?.contains(day) == true
         streak = if (busy) streak + 1 else 0
         yesterdayMinutes = plan.totalSeconds / 60
-        lastMode = plan.mode
+        if (plan.mode != null || profile == null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
     }
 }
@@ -126,6 +145,6 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         "$date • $shift\n${plan.title}"
     }
     AlertDialog.Builder(this).setTitle("Trénink na 7 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, cvičení velmi lehké. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+        .setMessage("$summary\n\nBudoucí dny jsou předběžné, intervaly jen podle regenerace. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }

@@ -16,7 +16,9 @@ internal fun allowedMoves(read: (String) -> String?): List<Move> = moves.filter 
 
 private fun timedMove(move: Move, seconds: Int, round: String): GuidedStep {
     val reps = if (seconds <= 20) 4 else 6
-    return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}", moveId = move.id)
+    val band = if (move.id == "elbow-arom" && seconds == 30)
+        " Volitelně s lehkou gumou pod chodidly, jen pokud pevně drží." else ""
+    return GuidedStep("${move.name} • $round", seconds, "Až ${reps}× pomalu. ${move.how}$band", moveId = move.id)
 }
 
 internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
@@ -24,13 +26,16 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 
 // Only apply to an unstarted mixed proposal. Keep cardio, transition time, and total duration.
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
-internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?): GuidedPlan {
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?) =
+    adaptRoutine(plan,day,read,0)
+
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, rotationOffset: Int): GuidedPlan {
     val mix = plan.mix ?: return plan
     if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
     val dates = (1L..28L).map { day.minusDays(it) }
         .filter { (read("focus.$it")?.toIntOrNull() ?: -1) in 0..3 }
     val last = dates.firstOrNull()
-    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1) % 4
+    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1 + rotationOffset) % 4
     fun ids(date: LocalDate) = read("moves.$date").orEmpty().split(',').toSet()
     fun knee(date: LocalDate) = read("response.${date.plusDays(1)}.knee") == "PAIN"
     fun difficult(date: LocalDate) = knee(date) || read("effort.$date") == "HARD" ||
@@ -56,9 +61,14 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         (if (group.any { it.focus == next }) 10 else 0) - distance
     } ?: return GuidedPlan("Odpočinek • omezený výběr",emptyList(),
         "Po zohlednění omezení a hodnocení nezbývá vhodná dvojice cviků. Dnes odpočívej.")
-    val selected = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
+    val ordered = pool.sortedWith(compareBy<Move> { (it.focus - next + 4) % 4 }
         .thenBy { if (read("rating.${it.id}") in setOf("RIGHT","EASY")) 0 else 1 }
-        .thenBy { useCount[it.id] ?: 0 }).take(2)
+        .thenBy { useCount[it.id] ?: 0 })
+    // Start with the preferred focus, then alternate muscle groups within the same posture.
+    val selected = if (mix.strength != 20) ordered.take(2) else {
+        val groups = ordered.groupBy { it.focus }.values
+        (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }.take(6)
+    }
     val focus = selected.first().focus
     val position = selected.first().position
     val transition = when (position) {
@@ -67,20 +77,37 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         else -> plan.steps[3].description
     }
     val workMinutes = mix.strength - 2
-    val tabata = !light && workMinutes >= 4 && read("tabata") == "true"
+    val tabata = mix.strength != 20 && !light && workMinutes >= 4 && read("tabata") == "true"
     val steps = buildList {
-        addAll(plan.steps.take(3))
+        if (mix.strength == 20 && !light) {
+            add(plan.steps.first())
+            val bike = plan.mode == CoachMode.BIKE
+            repeat(4) { i ->
+                add(GuidedStep("Tempo • ${i+1}/4", 300,
+                    (if (bike) "Vsedě 70–80 otáček za minutu s lehkým odporem."
+                    else "Chůze 4–5 km/h, sklon nejvýš 1 %.") +
+                    " Jen pokud můžeš mluvit v celých větách. Při bolesti zastav."))
+                add(GuidedStep("Volně • ${i+1}/4", 180,
+                    if (bike) "Uber odpor, 55–65 otáček za minutu." else "Po rovině 3–4 km/h nebo pomaleji."))
+            }
+            add(plan.steps[2])
+        } else addAll(plan.steps.take(3))
         add(plan.steps[3].copy(description = transition))
         fun interval(index: Int, rounds: Int, work: Int, pause: Int, label: String) {
             val round = "$label ${index + 1}/$rounds"
-            add(timedMove(selected[index % 2],work,round))
+            add(timedMove(selected[index % selected.size],work,round))
             add(GuidedStep("Pauza • $round",pause,"Odpočívej $position, dýchej volně."))
         }
         // One optional 4-minute timing block, always at conversational effort.
         if (tabata) repeat(8) { interval(it,8,20,10,"Tabata") }
         val remaining = workMinutes - if (tabata) 4 else 0
         val work = if (light || tabata) 20 else 30
-        repeat(remaining) { interval(it,remaining,work,60-work,"kolo") }
+        repeat(remaining) {
+            if (mix.strength == 20 && remaining % selected.size == 0) {
+                val series = it / selected.size + 1
+                interval(it % selected.size,selected.size,work,60-work,"série $series/${remaining / selected.size}, cvik")
+            } else interval(it,remaining,work,60-work,"kolo")
+        }
         add(if (position == "vsedě") plan.steps.last() else plan.steps.last().copy(
             description = "Zůstaň $position, uvolni ramena a dýchej klidně. Potom pomalu přejdi do sedu s oporou."))
     }
@@ -92,4 +119,22 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     return plan.copy(title = plan.title.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
         steps = steps, focus = focus, easy = light, note = "$caution$format Při bolesti skonči.\n${plan.note}")
+}
+
+// Preserve approved movements and posture when the day becomes more demanding.
+internal fun GuidedPlan.easyHour(): GuidedPlan? {
+    if (mix?.strength != 20 || mode == null || focus == null) return null
+    if (easy) return this
+    if (steps.any { step -> step.moveId != null && moves.none { it.id == step.moveId && it.position == "vsedě" } }) return null
+    val transition = intervalIndex(2400)
+    val slow = mixedSteps(mode,40,20,mix.variant,true).take(3)
+    val circuit = steps.drop(transition).map { step ->
+        when {
+            step.moveId != null -> timedMove(moves.first { it.id == step.moveId },20,step.title.substringAfterLast(" • "))
+            step.title.startsWith("Pauza") -> step.copy(seconds=40)
+            else -> step
+        }
+    }
+    return copy(steps=slow + circuit,easy=true,
+        note=note.substringBefore("\nHrubý odhad za hodinu").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }

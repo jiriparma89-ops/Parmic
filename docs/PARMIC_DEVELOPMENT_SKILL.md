@@ -104,3 +104,7 @@ Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastaven�
 ## Revize po zkušenosti s Preview 0.8.1
 
 Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). Profil účinný od dne změny sdílí DailyGoal.on, trenér, domácí kuchyně a výhled na třicet dní. Vydání a ověření uživatelem sleduj odděleně. Dřívější požadavky výše i původní issues zůstávají v platnosti. Nezaváděj další samostatný cíl ani paralelní tréninkovou logiku. Při změnách kontroluj ruční výjimky, běžící časovač, historii a nedostupná měření. O vydání rozhoduje koordinátor.
+
+## C · Společný profil a sestava na 60 minut
+
+Integrační PR #110 navazuje na #109. Čte datovaný CoreProfile a DailyGoal. Pro potvrzenou hodinovou výdrž a příznivou regeneraci plánuje 40 minut na jednom stroji a 20 minut včetně přechodu, posilování, pauz a zklidnění. Původní časovače 48 + 12 zůstávají čitelné. [Kalendář a seznam intervalů](COACH_MONTH.md) jsou výstup modelového profilu, bez dat z telefonu.

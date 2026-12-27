@@ -59,15 +59,21 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
         return if (reason.isEmpty()) result else result.copy(plan = plan.copy(title=label),
             explanation=listOfNotNull(reason,result.explanation).joinToString("\n"))
     }
-    val why = reason.ifBlank { "Do konce volného času zbývá $remaining min." }
+    val timeReason = if (remaining.toLong() * 60 < plan.totalSeconds)
+        "Do konce volného času zbývá $remaining min." else null
+    val why = listOfNotNull(reason.takeIf { it.isNotBlank() },timeReason).joinToString("\n")
+    if (!rest && load != null && remaining >= 60) plan.easyHour()?.let {
+        return result.copy(plan=it,explanation=why,historyReason=null,readiness="")
+    }
     val mode = plan.mode
     val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
-        if (result.importText.isBlank()) "Další trénink dnes není potřeba." else result.importText)
-    else (if (load == null) compactSession(plan,remaining) else null) ?: run {
+        listOf(why,result.importText).filter { it.isNotBlank() }.joinToString("\n"))
+    else (if (load == null) compactSession(plan,remaining)
+        else plan.easyHour()?.let { compactSession(it,remaining) }) ?: run {
         val minutes = minOf(if (load != null) 8 else 14, remaining, plan.totalSeconds / 60) / 2 * 2
         if (minutes < 8) return result
         GuidedPlan("${plan.title.substringBefore(" • ")} • ${mode.title} $minutes min",
-            guidedSteps(mode,minutes-6,"velmi lehce"),plan.note,mode,target=plan.target)
+            guidedSteps(mode,minutes-6,"velmi lehce"),plan.note.substringBefore("\nHrubý odhad za hodinu"),mode,target=plan.target)
     }
     return result.copy(plan=update,explanation=why,historyReason=null,readiness="")
 }

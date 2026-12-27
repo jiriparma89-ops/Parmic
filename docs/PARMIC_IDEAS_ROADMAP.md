@@ -174,3 +174,5 @@ Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit 
 ## Priorita po 0.8.1
 
 Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a trénink v jednom scénáři](CORE_ACCEPTANCE.md). N18 je schválená kontrola zachování historie jen pro čtení. N19 je odloženo. Dosavadní návrhy tím nejsou uzavřeny.
+
+- [ ] #11 · C · [Hodinová sestava a měsíční rozpis](COACH_MONTH.md) jsou v PR #110. Před potvrzením na telefonu ověřit výpadek ANT+ u Venu Sq, český hlas a vibrace po uzamčení a následný import jedné jízdy.

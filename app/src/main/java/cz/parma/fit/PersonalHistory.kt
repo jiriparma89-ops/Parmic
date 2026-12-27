@@ -102,9 +102,10 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
     val reason = history.caution(day,types) ?: history.deviation(day,types,movement,sport,activity?.sleep?.upperMinutes)
         ?: return timed
     val mode = timed.plan.mode
-    val plan = GuidedPlan("${timed.plan.title.substringBefore(" • ")} • ${mode.title} 8 min",
-        guidedSteps(mode,2,"velmi lehce"),timed.plan.note,mode,target=timed.plan.target)
-    return timed.copy(plan=plan,readiness="",historyReason=null,explanation="$reason Dnes jen velmi lehce.")
+    val plan = timed.plan.easyHour() ?: GuidedPlan("${timed.plan.title.substringBefore(" • ")} • ${mode.title} 8 min",
+        guidedSteps(mode,2,"velmi lehce"),timed.plan.note.substringBefore("\nHrubý odhad za hodinu"),mode,target=timed.plan.target)
+    return timed.copy(plan=plan,readiness="",historyReason=null,explanation=listOfNotNull(timed.explanation?.takeIf { timed.plan.totalSeconds < 3600 && "volného času" in it },
+        "$reason Dnes jen velmi lehce.").joinToString("\n"))
 }
 
 internal fun personalReport(day: LocalDate, data: PersonalHistory, diary: Map<String,*>,
