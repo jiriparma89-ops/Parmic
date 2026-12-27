@@ -26,7 +26,9 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 
 // Only apply to an unstarted mixed proposal. Keep cardio, transition time, and total duration.
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
-internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?): GuidedPlan {
+internal fun adaptRoutine(plan:GuidedPlan,day:LocalDate,read:(String)->String?)=adaptRoutine(plan,day,read,null)
+
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, phase:TrainingPhase?): GuidedPlan {
     val mix = plan.mix ?: return plan
     if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
     val dates = (1L..28L).map { day.minusDays(it) }
@@ -41,7 +43,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val adverse = recent.filter(::difficult).flatMap(::ids).toSet()
     val useCount = dates.flatMap(::ids).groupingBy { it }.eachCount()
     val kneeConcern = recent.any(::knee)
-    val light = plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
+    val light = phase==TrainingPhase.BASE || phase==TrainingPhase.RECOVERY || plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
 
     // A single posture for the entire block avoids timed chair/floor transfers.
     // Prefer movements in the next focus. If restricted, fill from the same posture.
@@ -76,9 +78,9 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         else -> plan.steps[3].description
     }
     val workMinutes = mix.strength - 2
-    val tabata = mix.strength != 20 && !light && workMinutes >= 4 && read("tabata") == "true"
+    val tabata = phase==null && mix.strength != 20 && !light && workMinutes >= 4 && read("tabata") == "true"
     val steps = buildList {
-        if (mix.strength == 20 && !light) {
+        if (mix.strength == 20 && !light && phase!=TrainingPhase.STRENGTH) {
             add(plan.steps.first())
             val bike = plan.mode == CoachMode.BIKE
             repeat(4) { i ->
@@ -90,6 +92,8 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
                     if (bike) "Uber odpor, 55–65 otáček za minutu." else "Po rovině 3–4 km/h nebo pomaleji."))
             }
             add(plan.steps[2])
+        } else if (phase!=null && plan.mode!=null) {
+            addAll(mixedSteps(plan.mode,mix.cardio,mix.strength,mix.variant,true).take(3))
         } else addAll(plan.steps.take(3))
         add(plan.steps[3].copy(description = transition))
         fun interval(index: Int, rounds: Int, work: Int, pause: Int, label: String) {
@@ -100,7 +104,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         // One optional 4-minute timing block, always at conversational effort.
         if (tabata) repeat(8) { interval(it,8,20,10,"Tabata") }
         val remaining = workMinutes - if (tabata) 4 else 0
-        val work = if (light || tabata) 20 else 30
+        val work = if (light || tabata || phase==TrainingPhase.CARDIO) 20 else if (phase==TrainingPhase.STRENGTH) 25 else 30
         repeat(remaining) {
             if (mix.strength == 20 && remaining % selected.size == 0) {
                 val series = it / selected.size + 1
@@ -112,12 +116,16 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     }
     val format = when {
         tabata -> "Tabata 8 × 20/10 s jen v lehkém tempu. Necvič na maximum."
+        light && phase!=null -> "Lehká varianta • 20 s pohybu a 40 s pauzy."
+        phase==TrainingPhase.CARDIO -> "Vytrvalost • cviky 20 s a 40 s pauzy."
+        phase==TrainingPhase.STRENGTH -> "Síla • 25 s pohybu a 35 s pauzy."
         light -> "Velmi lehce, 20 s pohybu a 40 s pauzy."
         else -> "Lehce, 30 s pohybu a 30 s pauzy."
     }
+    val block=phase?.let { "Týden • ${it.label}. " }.orEmpty()
     val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     return plan.copy(title = plan.title.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
-        steps = steps, focus = focus, easy = light, note = "$caution$format Při bolesti skonči.\n${plan.note}")
+        steps = steps, focus = focus, easy = light, note = "$block$caution$format Při bolesti skonči.\n${plan.note}")
 }
 
 // Preserve approved movements and posture when the day becomes more demanding.
@@ -135,5 +143,5 @@ internal fun GuidedPlan.easyHour(): GuidedPlan? {
         }
     }
     return copy(steps=slow + circuit,easy=true,
-        note=note.replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
+        note=note.replace("Síla • 25 s pohybu a 35 s pauzy.","Lehká varianta • 20 s pohybu a 40 s pauzy.").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }

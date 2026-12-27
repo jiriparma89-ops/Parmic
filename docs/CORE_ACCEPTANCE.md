@@ -60,3 +60,7 @@ Původní zadání platí v plném rozsahu v odkazovaných issues včetně komen
 - #107 a #110 pro #7 a #23 sjednocuje hodinové sestavy, zátěž a změny režimu. Při chybějící výdrži se zobrazuje budoucí cílová hodina s upozorněním, dnešní start stále vyžaduje bezpečné dávkování.
 - #108 pro #2–4 rozšiřuje stávající plánovač na 30 dní včetně nákupů a expirací. Ruční omezení jsou součástí profilu. Slovník neověřuje etikety ani stopy. Při neznámém výrazu automatický výběr zastavit.
 - PhoneMonthTest a ReductionMonthTest používají zkušební profil. Porovnat skutečnou aktualizaci emulátoru s původním APK a samostatně vyžádat ověření uživatelem. Dřívější mezery uvedené výše zůstávají otevřené, pokud pro ně chybí důkaz.
+
+## Týdenní program po 0.8.3 (32)
+
+#5, #7 a #23 • WeeklyProgramTest ověřuje uzavřené týdny, neúplná data, stagnaci, ruční výjimku, změnu porcí, kondici, sílu a ochranu rozjeté sestavy. Ověřit i přechod s historií, viditelnost rozboru a zachování oprávnění. Posouzení skutečného pokroku vyžaduje týdny používání na telefonu, nikoli výsledek simulace.

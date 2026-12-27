@@ -28,6 +28,7 @@ internal fun trainingWeek(
     var yesterdayMinutes = 0
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
     // Projections alternate exercises but never advance the training level.
+    val cycle=effective("profile.",today,settings)?.let { programOn(today,it,settings) }
     val capacity = current?.mix
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
@@ -38,6 +39,9 @@ internal fun trainingWeek(
         val previous = shifts?.optString(day.minusDays(1).toString()).orEmpty()
         val goal = DailyGoal.on(day, settings)?.kind
         val profile = profileOn(day,settings)?.takeUnless { it.paused }
+        val future=if(cycle!=null && day>cycle.until && profile?.kind==GoalKind.LOSE)
+            phaseOutlook(cycle.phase)[((day.toEpochDay()-cycle.from.toEpochDay())/7%4).toInt()] else null
+        val phase=profile?.phase ?: future
         val declared = profile?.capacity?.takeIf { it > 0 }
         val caution = offset == 1L && (finished || settings["heavy.$today"] == true ||
             current?.steps?.isEmpty() == true || (current?.totalSeconds ?: Int.MAX_VALUE) <= 480)
@@ -107,15 +111,18 @@ internal fun trainingWeek(
                 }
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
-                val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
+                val tempo = phase !in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) && budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
                 val label = when {
                     targetOnly -> "Cíl po ověření výdrže"
+                    tempo && phase==TrainingPhase.STRENGTH -> "Síla"
                     tempo -> "Intervaly"
                     else -> "Lehce"
                 }
-                val draft = mixedPlan(label,mode,budget,!tempo,
-                    "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read)
+                val heading=if(future==null || targetOnly) label else "Výhled • ${future.label}"
+                val condition=if(future==null) "" else "Pouze pokud zvládneš předchozí týden a zotavíš se. "
+                val draft = mixedPlan(heading,mode,budget,!tempo,
+                    "$condition$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
+                if (profile == null) draft else adaptRoutine(draft,day,::read,phase)
             }
         }
         // A saved plan reserves time even though it has not been performed.
