@@ -23,7 +23,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
     }
     val inputs = mutableMapOf<String,Any?>().apply { putAll(settings) }
     inputs["shifts"] = normalized.toString()
-    val training = trainingWeek(today,current,inputs,finished,30)
+    val training = trainingWeek(today,current,inputs,finished)
     val days = training.map { (day,code,plan) ->
             val goal = DailyGoal.on(day,settings)
             val after = normalized.optString(day.minusDays(1).toString()) in setOf("N","N2")
@@ -35,7 +35,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
                 "V" -> "Volno" to 10
                 else -> "Ověř směny" to 10
             }
-            val minutes = minOf(profile?.optInt("minutes",30) ?: 30,
+            val minutes = minOf(profile?.optInt("minutes",60) ?: 60,
                 ((settings["freeUntil.$day"] as? Int) ?: 1440)-hour*60)
             val reason = when {
                 after -> "Po noční • spánek a regenerace"

@@ -13,7 +13,7 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 // A rolling, read-only outlook. Never store projections as completed activities or
 // feed them back to the coach as measured minutes. Today belongs to TodayCard.
 internal fun trainingWeek(
-    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7
+    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false
 ): List<TrainingDay> {
     val shifts = checkedShifts(settings["shifts"])
     val reserved = runCatching {
@@ -27,7 +27,7 @@ internal fun trainingWeek(
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
     var lastMode: CoachMode? = null
-    return (0L until days.toLong()).map { offset ->
+    return (0L..29L).map { offset ->
         val day = today.plusDays(offset)
         val shift = shifts?.optString(day.toString()).orEmpty()
         val previous = shifts?.optString(day.minusDays(1).toString()).orEmpty()
@@ -86,7 +86,7 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         val date = if (day == today) "Dnes" else day.format(fmt).replaceFirstChar { it.uppercase() }
         "$date • $shift\n${plan.title}"
     }
-    AlertDialog.Builder(this).setTitle("Trénink na 7 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, cvičení velmi lehké. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+    AlertDialog.Builder(this).setTitle("Trénink na 30 dní")
+        .setMessage("$summary\n\nBudoucí dny jsou předběžné. Intervaly jen po zvládnutí lehké sestavy. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }
