@@ -237,11 +237,13 @@ internal fun coachForToday(
         val earliest = when (shift) { "R","R2" -> 19; "SD" -> 15; else -> 10 }
         Duration.between(maxOf(day.atTime(now), day.atTime(earliest,0)), it).toMinutes() <= 90
     } == true
+    val fairSleep = full && (baseline?.sleep?.upperMinutes ?: 0L) in 390L..419L && week == null &&
+        readyForTempo(day,completed)
     val legacy = full && last != null && last.minutes <= 16 && last.rating in setOf(Effort.RIGHT, Effort.EASY)
     val combine = automatic && single.steps.isNotEmpty() && sport != CoachMode.STRENGTH &&
-        (dailyLimit >= 10 || longShift || legacy) && shift in setOf("R","R2","SD","V","D") &&
+        (dailyLimit >= 10 || longShift || legacy || fairSleep) && shift in setOf("R","R2","SD","V","D") &&
         previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
-        (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
+        ((baseline.sleep?.upperMinutes ?: -1) >= 420 || fairSleep) && !nearBed && !evening &&
         !recovery.shorter && !recovery.lowEnergy && warning == null && load?.adjustment != WeekAdjustment.LIGHT &&
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (!legacy && last.mix == null && last.minutes < 10)))
@@ -254,7 +256,7 @@ internal fun coachForToday(
     } else if (combine && (capacity == null || capacity >= 12)) {
         val mix = if (legacy && week == null) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
-        val easy = longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
+        val easy = fairSleep || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
         val note = if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
         mixedPlan(single.title.substringBefore(" • "),sport,mix,easy,note)
@@ -273,6 +275,7 @@ internal fun coachForToday(
         if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
+            fairSleep && proposed.mix.total == 60 -> "Spánek pod 7 hodin • dnes bez intervalů, s delšími pauzami."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."

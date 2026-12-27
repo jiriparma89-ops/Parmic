@@ -10,6 +10,34 @@ Dnešní sestava je připravená ke spuštění. Další dny jsou předběžné.
 
 ![Třicet dní směn a tréninků](COACH_MONTH.svg)
 
+## Jak směny mění počet tréninků
+
+Stejný profil s výdrží 60 minut, stejná historie a stejných 30 dní. Test `ProfileCoachTest.thirteenIsNotAQuota` opakuje každou posloupnost od prvního dne. Po sestavě dlouhé alespoň 50 minut plánuje výhled den regenerace. Před noční a po noční dává přednost odpočinku. Při souběhu důvodů se vynechá jediný den.
+
+| Opakovaný rozpis | Sestavy | Celkem | Dny bez sestavy |
+|---|---:|---:|---:|
+| Volno, noční, volno | 10 × 60 min | 600 min | 20 |
+| Volno, ranní, noční, volno, krátká, dovolená, volno | 13 × 60 min | 780 min | 17 |
+| Samé volné dny | 15 × 60 min | 900 min | 15 |
+
+Ve všech třech případech se střídají pás a spinning i po dnech odpočinku. Plán opírá volbu intenzity o dvě potvrzené hodinové sestavy. Samotné naplánování další hodiny se do historie nepočítá.
+
+## Stejná směna a různá regenerace
+
+Test `ProfileCoachTest.sameShiftDifferentRecoveryAndAvailableTime` používá volný den ve 12 hodin. Řádky představují alternativní průběhy téhož dne.
+
+| Spánek | Kroky | Výsledek | Důvod |
+|---|---:|---|---|
+| 8 h | 3 500 | 60 min, 4 × (5 min svižně + 3 min volně), síla 30/30 s | Dvě potvrzené hodiny bez nepříznivého hodnocení. |
+| 6 h 45 min | 3 500 | 60 min, rovnoměrně, síla 20/40 s | Kratší spánek. Délka se zachová jen při dostatečné doložené kondici a bez dalšího varování. |
+| 8 h | 13 500 | 60 min, rovnoměrně, síla 20/40 s | Vyšší počet kroků, bez svižných úseků. |
+| 8 h | 13 500 | 40 min lehce | Volné okno končí za 40 minut. Kroky snižují intenzitu. |
+| 8 h | 18 500 | Odpočinek | Vysoká zátěž chůzí. |
+| 8 h | 3 500 | Odpočinek | Uživatel výslovně hlásí únavu. |
+| 5 h | 3 500 | Odpočinek | Zaznamenaný spánek pod šest hodin. |
+
+Časy a počty kroků jsou pravidla aplikace pro tento testovací profil. Skutečný snímek směn ani soukromý cíl nebyly k dispozici. Změnu cíle načítá plán přes datovaný CoreProfile a DailyGoal. Termín hubnutí sám nezvyšuje intenzitu.
+
 ## 28. prosince · 10.00–11.00 · pás a posilování vsedě
 
 Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min.
@@ -74,7 +102,7 @@ Hrubý odhad za hodinu včetně pauz • 270–405 kcal při 90 kg. Skutečný v
 
 ## Integrační testy
 
-Lokální JUnit na JVM pokrývá 35 testů v devíti třídách. Běh používá čisté funkce ze souboru CoachHealth a náhrady číselných konstant typů aktivit Health Connect. Nepoužívá senzor ani přístup k osobním údajům.
+Lokální JUnit na JVM pokrývá 37 testů v devíti třídách. Běh používá čisté funkce ze souboru CoachHealth a náhrady číselných konstant typů aktivit Health Connect. Nepoužívá senzor ani přístup k osobním údajům.
 
 | Scénář | Kontrola |
 |---|---|

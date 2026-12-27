@@ -26,13 +26,16 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 
 // Only apply to an unstarted mixed proposal. Keep cardio, transition time, and total duration.
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
-internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?): GuidedPlan {
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?) =
+    adaptRoutine(plan,day,read,0)
+
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, rotationOffset: Int): GuidedPlan {
     val mix = plan.mix ?: return plan
     if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
     val dates = (1L..28L).map { day.minusDays(it) }
         .filter { (read("focus.$it")?.toIntOrNull() ?: -1) in 0..3 }
     val last = dates.firstOrNull()
-    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1) % 4
+    val next = ((last?.let { read("focus.$it")?.toIntOrNull() } ?: -1) + 1 + rotationOffset) % 4
     fun ids(date: LocalDate) = read("moves.$date").orEmpty().split(',').toSet()
     fun knee(date: LocalDate) = read("response.${date.plusDays(1)}.knee") == "PAIN"
     fun difficult(date: LocalDate) = knee(date) || read("effort.$date") == "HARD" ||
@@ -133,5 +136,5 @@ internal fun GuidedPlan.easyHour(): GuidedPlan? {
         }
     }
     return copy(steps=slow + circuit,easy=true,
-        note=note.replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
+        note=note.substringBefore("\nHrubý odhad za hodinu").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }

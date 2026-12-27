@@ -31,6 +31,7 @@ internal fun trainingWeek(
     val capacity = current?.mix
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
+    var projectedSessions = 0
     var lastMode: CoachMode? = null
     return (0L until days.toLong()).map { offset ->
         val day = today.plusDays(offset)
@@ -53,7 +54,7 @@ internal fun trainingWeek(
             profile != null && declared == 60 && shift in setOf("R","R2") &&
                 shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
                 pause("Po přechodu z noční na dlouhou ranní odpočinek")
-            profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
+            profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po včerejší sestavě ($yesterdayMinutes min)")
             declared != null && declared < 8 -> pause("Krátká výdrž • návrat prober s fyzioterapeutem")
             streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
@@ -90,18 +91,29 @@ internal fun trainingWeek(
                 val target = personalRange(day,mode,state,emptyList())
                 val why = when {
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
-                    caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
-                    yesterdayMinutes >= 24 -> "Kratší sestava po delším plánovaném tréninku."
-                    shift in setOf("R","R2","SD") -> "Po směně nech čas na odpočinek."
-                    declared != null -> "Podle profilu, volného dne a dosavadní zátěže."
+                    caution && finished -> "Dnešní trénink už máš za sebou, zítra jen lehce."
+                    caution && settings["heavy.$today"] == true -> "Po dnešní fyzické práci zítra jen lehce."
+                    caution -> "Dnes je na kartě odpočinek nebo krátký pohyb, zítra ověř regeneraci."
+                    declared != null && budget.total < declared && yesterdayMinutes < 24 &&
+                        shift in setOf("V","D") -> "Podle potvrzených sestav zatím jen ${budget.total} min z výdrže $declared min."
+                    yesterdayMinutes >= 24 -> "Po včerejším plánu ($yesterdayMinutes min) dnes jen ${budget.total} min."
+                    shift in setOf("R","R2","SD") -> "Po směně $shift dnes ${budget.total} min lehce, aby zbyl čas na odpočinek."
+                    declared != null -> "V profilu máš potvrzenou výdrž $declared min. Dnes je volný den."
                     else -> "Chybí potvrzená výdrž, proto začni lehce."
                 }
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
                 val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
+                val goalNote = profile?.let {
+                    "${it.kind.label} • cíl ${it.targetKg} kg do ${it.deadline.format(weightCalendarDate)}."
+                }.orEmpty()
                 val draft = mixedPlan(if (tempo) "Intervaly" else "Lehce",mode,budget,!tempo,
-                    "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read)
+                    "$goalNote $why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
+                if (profile == null) draft else {
+                    val adjusted = adaptRoutine(draft,day,::read,projectedSessions)
+                    if (adjusted.steps.isNotEmpty()) projectedSessions++
+                    adjusted
+                }
             }
         }
         // A saved plan reserves time even though it has not been performed.

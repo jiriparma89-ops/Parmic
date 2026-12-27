@@ -918,7 +918,11 @@ class MainActivity : ComponentActivity() {
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
         val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
-        val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val adjusted = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val result = if (adjusted.plan.mix?.strength == 20 && adjusted.plan.easy && !original.plan.easy) {
+            val estimate = adjusted.plan.energyEstimate(profileOn(today,prefs.all)?.currentKg)
+            adjusted.copy(plan=adjusted.plan.copy(note=adjusted.plan.note + "\n" + estimate))
+        } else adjusted
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
