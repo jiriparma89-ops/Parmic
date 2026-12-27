@@ -23,6 +23,7 @@ internal fun WeekPlan.shiftPrep(shifts: Map<LocalDate,String>, goal: (LocalDate)
         val limits = pair.associateWith { replacementBudget(it,key,goal(it)) }
         val candidates = options(key,pair.first()).mapNotNull { recipe ->
             val boxes = pair.associateWith { date ->
+                if (!permits(date,recipe)) return@mapNotNull null
                 val budget = limits[date] ?: return@mapNotNull null
                 val count = pending(date).getValue(key).portions
                 val base = recipe.copy(portions = count)

@@ -46,7 +46,7 @@ internal fun WeekPlan.suggest(day: LocalDate, goal: DailyGoal?) =
     proposeDay(day, goal, days.takeWhile { it < day }.flatMap { pending(it).values }, false)
 
 private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<DinnerBatch>,
-    vary: Boolean): Map<MealSlot,DinnerBatch>? {
+    vary: Boolean, automatic:Boolean=false): Map<MealSlot,DinnerBatch>? {
     val target = goal?.kcal ?: return null
     val eaten = intake(day) ?: return null
     var remaining = target - eaten.kcal
@@ -71,9 +71,19 @@ private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<
             remaining * weight(slot) / (slots.keys - result.keys).sumOf { weight(it) }
         } else remaining / (slots.size - result.size)
         val recovery = afterWorkout(day)?.takeIf { it.slot == slot }
-        val candidates = recovery?.choices?.map { DinnerBatch(it) } ?: options(slot,day)
-        val choice = candidates.mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
+        val candidates = recovery?.choices?.map { DinnerBatch(it) }
+            ?.filter { permits(day,it) }?.takeIf { it.isNotEmpty() } ?: options(slot,day)
+        // Keep compatible selections first. Do not copy previous intake or debit real pantry stock.
+        val saved = existing(day,slot)?.takeIf { automatic }
+        if (saved != null && saved.kcal <= limit) {
+            result[slot] = saved
+            remaining -= saved.kcal
+            reserve(saved)
+            continue
+        }
+        val choice = saved?.forBudget(limit) ?: candidates.mapNotNull { it.copy(portions = original.portions).forBudget(limit) }
             .minWithOrNull(compareBy<DinnerBatch>(
+                { if (automatic && it.kcal < limit * 0.9) limit - it.kcal else 0 },
                 { (vary || recovery != null) && shoppingList(listOf(it), available).isNotEmpty() },
                 { if (recovery == null) 0 else -it.protein },
                 { candidate -> if (vary) earlier.count { it.dish == candidate.dish } else 0 },
@@ -102,4 +112,16 @@ internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodM
         earlier.addAll((proposal ?: pending(date)).values)
     }
     return PeriodMeals(changes,shoppingList(earlier,stock))
+}
+
+
+// One projection for the agenda, plan editor and monthly coaching calendar.
+// An empty day is an unavailable proposal, never a zero calorie prescription.
+internal fun WeekPlan.automaticMeals(settings:Map<String,*>):Map<LocalDate,Map<MealSlot,DinnerBatch>> {
+    val reserved = mutableListOf<DinnerBatch>()
+    return days.associateWith { date ->
+        val meals = proposeDay(date, DailyGoal.on(date,settings),reserved,true,true).orEmpty()
+        reserved.addAll(meals.values)
+        meals
+    }
 }

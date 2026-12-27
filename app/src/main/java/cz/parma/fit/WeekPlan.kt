@@ -12,7 +12,17 @@ internal enum class MealSlot(val label: String, val diaryIndex: Int) {
 internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val todayIntake: MealIntake? = MealIntake(0, emptySet()),
     private val shifts: Map<LocalDate,String> = emptyMap(),
-    private val withSnack: Boolean = false, private val workout: WorkoutMeal? = null) {
+    private val withSnack: Boolean = false, private val workout: WorkoutMeal? = null,
+    private val horizon: Int = 7,
+    excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
+    private val dates = (0 until horizon.also { require(it in 1..30) }).map { start.plusDays(it.toLong()) }
+    private val restrictions = dates.associateWith { excluded(it)?.toSet() }
+    fun permits(day: LocalDate, batch: DinnerBatch) = batch.allowedFor(restrictions[day])
+    val blocked = mutableSetOf<String>()
+    private val saved = mutableSetOf<String>()
+    fun existing(day:LocalDate,slot:MealSlot) = this[day][slot]?.takeIf {
+        slot.key(day) in saved && permits(day,it)
+    }
     fun afterWorkout(day: LocalDate) = workout?.takeIf { day == start }
     fun schedule(day: LocalDate) = when (shifts[day]) {
         "R", "R2" -> "Ranní • svačina a oběd do práce"
@@ -24,11 +34,11 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     }
 
     fun intake(day: LocalDate) = if (day == start) todayIntake else MealIntake(0, emptySet())
-    fun pending(day: LocalDate) = this[day] - intake(day)?.recorded.orEmpty()
+    fun pending(day: LocalDate) = (this[day] - intake(day)?.recorded.orEmpty()).filterValues { permits(day,it) }
 
-    var length = (settings["days"] as? Int ?: 3).coerceIn(1,7)
+    var length = (settings["days"] as? Int ?: 3).coerceIn(1,horizon)
         set(value) {
-            require(value in 1..7)
+            require(value in 1..horizon)
             field = value
         }
 
@@ -38,19 +48,30 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         raw
     }.toMutableMap()
 
-    private val slots = (0..6).associate { offset ->
-        val date = start.plusDays(offset.toLong())
-        date to MealSlot.entries.filter { it != MealSlot.SNACK || withSnack || it.key(date) in settings }.associateWith { slot ->
-            val raw = settings[slot.key(date)]
-            if (raw != null) requireNotNull(DinnerBatch.decode(raw as String))
-            else {
-                val choices = options(slot,date).filterNot { it.dish in setOf(
-                    Dinner.LENTIL_SOUP, Dinner.LENTIL_SPREAD, Dinner.APPLE_RICE,
-                    Dinner.EGG_ROLL, Dinner.BANANA_CUP, Dinner.LENTIL_BOX, Dinner.TRAINING_RICE) } // Preserve original draft rotation.
-                val shift = if (slot == MealSlot.DINNER) 1 else 0
-                choices[(offset + shift) % choices.size]
+    private val slots = dates.withIndex().associate { (offset,date) ->
+        val meals = linkedMapOf<MealSlot,DinnerBatch>()
+        for (slot in MealSlot.entries) {
+            val key = slot.key(date)
+            if (slot == MealSlot.SNACK && !withSnack && key !in settings) continue
+            val raw = settings[key]
+            if (raw != null) {
+                val batch = requireNotNull(DinnerBatch.decode(raw as String))
+                if (permits(date,batch)) {
+                    meals[slot] = batch
+                    saved.add(key)
+                    continue
+                }
+                blocked.add(key)
             }
-        }.toMutableMap()
+            val all = options(slot,date)
+            if (all.isEmpty()) continue
+            val choices = all.filterNot { it.dish in setOf(
+                Dinner.LENTIL_SOUP, Dinner.LENTIL_SPREAD, Dinner.APPLE_RICE,
+                Dinner.EGG_ROLL, Dinner.BANANA_CUP, Dinner.LENTIL_BOX, Dinner.TRAINING_RICE) }.ifEmpty { all }
+            val shift = if (slot == MealSlot.DINNER) 1 else 0
+            meals[slot] = choices[(offset + shift) % choices.size]
+        }
+        date to meals
     }
 
     val days get() = slots.keys.take(length)
@@ -66,7 +87,14 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             slot == MealSlot.SNACK -> listOf(Dinner.APPLE_CUP, Dinner.EGG_SPREAD, Dinner.LENTIL_SPREAD, Dinner.BANANA_CUP, Dinner.EGG_ROLL)
             else -> suggestDinners(stock).map { it.dish } + listOf(Dinner.LENTIL_BOX, Dinner.TRAINING_RICE)
         }
-        return choices.map { DinnerBatch(it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
+        val restricted = restrictions[day] ?: return emptyList()
+        val alternate = when {
+            restricted.isEmpty() -> emptyList()
+            slot == MealSlot.BREAKFAST -> listOf(Dinner.FRUIT_RICE,Dinner.CHICKPEA_DIP)
+            slot == MealSlot.SNACK -> listOf(Dinner.CHICKPEA_DIP,Dinner.FRUIT_RICE)
+            else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL)
+        }
+        return (choices + alternate).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }
 
     // One recipe, two dated batches. Replacing tomorrow never doubles today's intake.
@@ -74,7 +102,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         val next = day.plusDays(1)
         if (day !in days || next !in days || slot !in setOf(MealSlot.LUNCH, MealSlot.DINNER)) return null
         val portions = pending(next)[slot]?.portions ?: return null
-        return pending(day)[slot]?.copy(portions = portions)
+        return pending(day)[slot]?.takeIf { permits(next,it) }?.copy(portions = portions)
     }
 
     // Reserve one plate per other meal for energy, but every portion for shopping.
@@ -107,7 +135,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
 
     // A prospective swap shares the very same pantry as the rest of the draft.
     fun missingAfterSwap(day: LocalDate, slot: MealSlot, candidate: DinnerBatch): Map<PantryItem,Int> {
-        require(day in days && pending(day)[slot]?.portions == candidate.portions)
+        require(day in days && permits(day,candidate) && pending(day)[slot]?.portions == candidate.portions)
         return shoppingList(days.flatMap { date ->
             pending(date).map { (key,batch) -> if (day == date && slot == key) candidate else batch }
         }, stock)
@@ -130,7 +158,10 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     fun missing() = shoppingList(days.flatMap { pending(it).values }, stock)
 
     fun savedMeals(): Map<String,String> = buildMap {
-        for (day in days) for ((slot,batch) in this@WeekPlan[day]) put(slot.key(day),batch.encode())
+        for (day in days) for ((slot,batch) in this@WeekPlan[day]) {
+            require(permits(day,batch))
+            put(slot.key(day),batch.encode())
+        }
     }
 
     // One plate per person and meal, even when shopping for a larger batch.
