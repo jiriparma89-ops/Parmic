@@ -87,4 +87,15 @@ class PersonalMealsTest {
         assertTrue(plate.perPlate.getValue(PantryItem.RICE) < plate.perPlate.getValue(PantryItem.CHICKPEAS))
         assertEquals(saved,original.encode())
     }
+
+    @Test fun shiftTrainingAndConsumption() {
+        val stock = mapOf(PantryItem.RICE to 20, PantryItem.TOMATO to 500)
+        val used = stockUse(DinnerBatch(Dinner.BOWL),stock)
+        assertEquals(20,used[PantryItem.RICE])
+        assertEquals(100,used[PantryItem.TOMATO])
+        assertEquals(500,stock[PantryItem.TOMATO])
+        val menu = personalMenu(start,goals,profile,stock,mapOf(start to "R"),
+            workouts = mapOf(start to LocalTime.of(19,45)))
+        assertTrue(menu.plates.any { it.at == start.atTime(20,0) && it.slot == MealSlot.DINNER })
+    }
 }

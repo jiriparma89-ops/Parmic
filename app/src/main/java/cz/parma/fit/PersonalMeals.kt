@@ -58,6 +58,10 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
         var protein = 0
         var fat = 0
         var carbs = 0
+        if (left <= 0) {
+            notes[date] = "Cíl $target • zapsáno ${intake.kcal} kcal • další jídla nenavrhuji."
+            continue
+        }
         val night = shifts[prev] in nights
         val times = when (shifts[date]) {
             "R","R2" -> listOf(5,12,16,19)
@@ -72,7 +76,10 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 times != null -> LocalTime.of(times[weights.keys.indexOf(slot)],0)
                 else -> profile.times[i]
             }
-            slot to t
+            val end = workouts[date]
+            val adjusted = if (slot == MealSlot.DINNER && end != null && end >= t && end.hour < 23)
+                end.plusMinutes(15) else t
+            slot to adjusted
         }.filter { it.first !in intake.recorded }.sortedBy { it.second }
         val recovery = workouts[date]?.let { end -> schedule.firstOrNull { it.second >= end }?.first }
         for ((i,entry) in schedule.withIndex()) {
@@ -141,3 +148,7 @@ private fun DinnerBatch.fitPortion(limit: Int): DinnerBatch? {
     val grams = perPlate.mapValues { (_,g) -> (g * scale).toInt().coerceIn(1,5000) }
     return DinnerBatch(dish,1,grams).takeIf { it.kcal in 1..limit }
 }
+
+
+internal fun stockUse(batch: DinnerBatch, stock: Map<PantryItem,Int>) =
+    batch.perPlate.mapValues { (item,g) -> minOf(g,stock[item] ?: 0) }.filterValues { it > 0 }

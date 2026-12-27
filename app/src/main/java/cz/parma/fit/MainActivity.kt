@@ -489,6 +489,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) historyDialog(automatic = true)
     }
 
+    private var proposedPlate: Pair<MealSlot,DinnerBatch>? = null
+
     private fun openMeals() {
         val activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second
         val fill: (MealSlot,DinnerBatch) -> Unit = { slot, batch ->
@@ -496,6 +498,7 @@ class MainActivity : ComponentActivity() {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {
                 meal.setSelection(slot.diaryIndex)
+                proposedPlate = slot to batch
                 food.setText(batch.dish.label + " (1 porce, odhad)")
                 calories.setText(batch.kcal.toString())
                 protein.setText(batch.protein.toString())
@@ -1257,6 +1260,14 @@ class MainActivity : ComponentActivity() {
             confirmed?.let { put("portionGrams",it.portionGrams) }
         })
         prefs.edit().putString("foods",arr.toString()).apply()
+        proposedPlate?.let { (slot,batch) ->
+            if (photoUri.isEmpty() && meal.selectedItemPosition == slot.diaryIndex &&
+                name == batch.dish.label + " (1 porce, odhad)" &&
+                kcal == batch.kcal.toDouble() && grams == batch.protein.toDouble()) {
+                confirmStockUse(batch)
+            }
+        }
+        proposedPlate = null
         food.text.clear();calories.text.clear();protein.text.clear()
         photoUri="";photoLabel.text="Bez fotografie"
         portionWeight.text.clear()

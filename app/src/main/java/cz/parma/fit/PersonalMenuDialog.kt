@@ -212,3 +212,20 @@ internal fun Activity.personalPlanner(current: GuidedPlan?, activity: CoachActiv
     }
     render(today)
 }
+
+internal fun Activity.confirmStockUse(batch: DinnerBatch) {
+    val kitchen = diaryPrefs("dinnerPlanV1",0)
+    val stock = batch.perPlate.keys.associateWith { kitchen.getInt(it.name,0) }
+    val used = stockUse(batch,stock)
+    if (used.isEmpty()) return
+    AlertDialog.Builder(this).setTitle("Odečíst spotřebované zásoby?")
+        .setMessage(used.entries.joinToString("\n") { "${it.key.label} • ${it.value} g" })
+        .setNegativeButton("Ponechat",null)
+        .setPositiveButton("Odečíst") { _,_ ->
+            val editor = kitchen.edit()
+            used.forEach { (item,g) ->
+                editor.putInt(item.name,(kitchen.getInt(item.name,0) - g).coerceAtLeast(0))
+            }
+            editor.apply()
+        }.show()
+}
