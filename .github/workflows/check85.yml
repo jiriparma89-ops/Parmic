@@ -1,0 +1,23 @@
+name: Check candidate 34
+on:
+  push:
+    branches: [cloud/check85]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  dex:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+    steps:
+      - run: |
+          set -euo pipefail
+          gh run download 52177471292 -n Parmic-Preview-0.8.5-34-04b46b43f9edfc5b452d8146d5e468780e870901
+          sha256sum -c Parmic-Preview.apk.sha256
+          unzip -p Parmic-Preview.apk 'classes*.dex' | strings > symbols
+          for name in BalancedMealsKt WeeklyTraining CoreProfileKt PlanOverviewKt WeeklyProgramKt; do grep -Fx "Lcz/parma/fit/$name;" symbols; done
+          grep -F 'alternativeDeadline' symbols | head -c 1000
+          echo "### DEX OK $(cut -d' ' -f1 Parmic-Preview.apk.sha256)" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Verified DEX::$(cut -d' ' -f1 Parmic-Preview.apk.sha256)"
