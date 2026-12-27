@@ -6,7 +6,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>) {
+internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -19,15 +20,27 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
             "D"->"dovolená"
             else->"směna neurčena"
         }
-        return "${training.day.format(fmt)}  •  $label  •  $kcal\n${plan.title}\n${meals.size} návrhů jídel"
+        val menu=meals.entries.joinToString("\n") { (slot,portion) ->
+            "${times[slot] ?: slot.label}  ${portion.dish.label}"
+        }
+        return "${training.day.format(fmt)}  •  $label  •  $kcal\n${plan.title}\n"+
+            menu.ifEmpty { "Bez dalších návrhů jídel" }
     }
-    fun detail()=buildString {
-        val plan=training.plan
-        appendLine(plan.summary)
-        appendLine()
-        appendLine("Jídla na zbývající část dne • odhady na porci")
+
+    val recovery get()=when {
+        afterNight -> "Po návratu z noční dej přednost spánku. Odlož další zátěž."
+        training.shift in setOf("N","N2") -> "Před noční si vyhraď čas na odpočinek. Po směně naplánuj spánek."
+        training.plan.steps.isEmpty() -> "Volný čas ponech na regeneraci. Nedoháněj vynechanou zátěž."
+        training.plan.totalSeconds>=3000 -> "Po sestavě doplň tekutiny. Další těžký trénink dnes vynech."
+        else -> "Po cvičení zkontroluj únavu a koleno. Při bolesti nepokračuj."
+    }
+
+    fun menu()=buildString {
+        appendLine(goal?.kcal?.let { "Denní cíl $it kcal" } ?: "Bez rozpočtu")
+        appendLine(budgetReason)
+        appendLine("Navržené časy • odhady na porci")
         for((slot,batch) in meals) {
-            appendLine("\n${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
+            appendLine("\n${times[slot] ?: ""} ${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
             appendLine(batch.perPlate.entries.joinToString { (item,g) -> "${item.label} $g g" })
             appendLine("B ${batch.protein} g • S ${batch.carbs} g • T ${batch.fat} g")
             appendLine(batch.dish.method)
@@ -35,32 +48,50 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         if(meals.isEmpty()) appendLine("Bez návrhu. Ověř zapsaná jídla, zbývající rozpočet a omezení.")
         else appendLine("\nDohromady ≈ ${meals.values.sumOf { it.kcal }} kcal. Návrhy nemusí vyčerpat celý rozpočet. Ověř složení na obalech.")
     }
+
+    fun detail()=training.plan.summary+"\n\nRegenerace • "+recovery+"\n\n"+menu()
 }
 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
     kitchen:Map<String,*>,recent:WorkoutMeal?):List<PlanDate> {
     require(profileOn(day,settings)!=null)
+    val shifts=checkedShifts(settings["shifts"])
     val meals=monthMeals(day,settings,kitchen,recent)
     return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30).map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.excluded
         val choices=meals[date].orEmpty().filterValues { it.allowedFor(allowed) }
-        PlanDate(training,DailyGoal.on(date,settings),choices)
+        val previous=shifts?.optString(date.minusDays(1).toString())
+        val times=mealTimes(training.shift,previous)
+        val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
+        PlanDate(training,DailyGoal.on(date,settings),ordered,times,
+            energyPlan(date,settings)?.reason.orEmpty(),previous in setOf("N","N2"))
     }
 }
 
 internal fun MainActivity.openMonth(plan:List<PlanDate>,current:()->Boolean) {
     val items=plan.map { it.summary() }.toTypedArray()
-    val list=AlertDialog.Builder(this).setTitle("30 dní • průběžný plán")
-        .setItems(items,null).setNegativeButton("Zavřít",null).show()
+    val list=AlertDialog.Builder(this).setTitle("30 dní • plán podle směn")
+        .setItems(items,null)
+        .setNeutralButton("Jídla a nákup"){_,_-> if(current()) openMeals() }.setNegativeButton("Zavřít",null).show()
     list.listView.setOnItemClickListener { _,_,index,_ ->
         if(!current()) {
             list.dismiss()
             Toast.makeText(this,"Plán se změnil. Otevři aktuální přehled.",Toast.LENGTH_LONG).show()
         } else {
             val row=plan[index]
-            AlertDialog.Builder(this).setTitle(row.training.day.format(DateTimeFormatter.ofPattern("d. M. yyyy")))
-                .setMessage(row.detail()).setPositiveButton("Zpět",null).show()
+            fun showDay(food:Boolean){
+                val date=row.training.day.format(DateTimeFormatter.ofPattern("d. M. yyyy"))
+                AlertDialog.Builder(this).setTitle(date+if(food) " • Jídla" else " • Pohyb")
+                    .setMessage(if(food) row.menu() else row.training.plan.summary+"\n\n"+row.recovery)
+                    .setPositiveButton(if(food) "Pohyb" else "Jídla"){_,_->
+                        if(current()) showDay(!food) else {
+                            list.dismiss()
+                            Toast.makeText(this,"Otevři aktuální plán.",Toast.LENGTH_LONG).show()
+                        }
+                    }.setNegativeButton("Zpět",null).show()
+            }
+            showDay(false)
         }
     }
 }
