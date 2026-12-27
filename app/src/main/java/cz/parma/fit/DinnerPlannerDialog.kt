@@ -25,6 +25,11 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
+    val profile=profileOn(today,goals)
+    if (profile == null) {
+        Toast.makeText(this, "Nejdřív v osobním profilu potvrď alergie a potravinová omezení.", Toast.LENGTH_LONG).show()
+        return
+    }
     val intake = MealIntake.read(today, goals["foods"], withSnack = true)
     val rawShifts = checkedShifts(goals["shifts"])
     val shifts = (0L..6L).map { today.plusDays(it) }.associateWith {
@@ -32,10 +37,24 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
     }
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
-    val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout) }.getOrNull() ?: run {
+    val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
+        excluded={ profileOn(it,goals)?.excluded }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
+    // Auto-fill the editable preview only. Until explicit save, even a conflicting
+    // old plan remains intact in storage and can be reopened after a profile change.
+    val length = plan.length
+    plan.length = 7
+    plan.automaticMeals(goals).forEach { (date,proposals) ->
+        val budget=DailyGoal.on(date,goals)?.kcal
+        if (proposals.isEmpty() && budget!=null) {
+            plan[date].clear()
+        } else {
+            plan[date].putAll(proposals)
+        }
+    }
+    plan.length = length
     val stock = plan.stock
     var day = today
     val fmt = DateTimeFormatter.ofPattern("d. M.")
@@ -104,13 +123,21 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
     }
 
     val body = column()
-    fun savePlan() {
+    fun savePlan():Boolean {
+        val current=diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all
+        if (today != LocalDate.now() || plan.days.any {
+                profileOn(it,current)!=profileOn(it,goals) || DailyGoal.on(it,current)!=DailyGoal.on(it,goals)
+            } || current["foods"]!=goals["foods"]) {
+            Toast.makeText(this,"Profil, den nebo deník se změnil. Otevři jídelníček znovu.", Toast.LENGTH_LONG).show()
+            return false
+        }
         val editor = prefs.edit()
         stock.forEach { (item,grams) -> editor.putInt(item.name, grams) }
         editor.putInt("days", plan.length)
         plan.savedMeals().forEach { (key,value) -> editor.putString(key,value) }
         editor.apply()
         onSave()
+        return true
     }
     val dialog = AlertDialog.Builder(this).setTitle("Jídelníček od dneška")
         .setView(ScrollView(this).apply { addView(body) })
@@ -123,6 +150,10 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
         body.removeAllViews()
         if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
             body.note(workout.note).textSize = 17f
+        val banned=profileOn(day,goals)?.excluded
+        val limits=banned?.joinToString { it.label }?.ifEmpty { "žádná zadaná" } ?: "nepotvrzená"
+        body.note("Omezení z profilu • $limits. Kontroluji složení receptu. Stopy alergenů ověř na obalu.")
+        if (plan.blocked.isNotEmpty()) body.note("Původní jídla s vyloučenou surovinou v návrhu vynechávám. Uložením potvrdíš možné náhrady.")
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {
             AlertDialog.Builder(this).setTitle("Kolik dní od dneška?")
@@ -198,6 +229,9 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
         if (rawShifts == null) body.note("Rozpis nelze načíst. Směny zůstávají beze změny.")
         body.note(plan.summary(day, goal)).textSize = 17f
         val recorded = plan.intake(day)?.recorded.orEmpty()
+        val absent=MealSlot.entries - recorded - plan.pending(day).keys
+        if (absent.isNotEmpty()) body.note("Bez návrhu • " + absent.joinToString { it.label } +
+            ". Zkontroluj omezení, zbývající rozpočet a záznamy. Chybějící jídlo neznamená doporučení hladovět.")
         if (recorded.isNotEmpty()) {
             body.note("Už zapsáno • ${recorded.joinToString { it.label }}. Do plánu ani nákupu je znovu nepočítám.")
         }
@@ -269,6 +303,10 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
             body.action("Vyměnit jídlo") {
                 val limit = plan.replacementBudget(day,index,goal)
                 val choices = plan.replacementOptions(day,index,goal)
+                if (choices.isEmpty()) {
+                    Toast.makeText(this,"Pro zadaná omezení není vhodná náhrada.",Toast.LENGTH_LONG).show()
+                    return@action
+                }
                 val title = if (limit == null) "Bez přepočtu podle cíle"
                     else "Po ostatních jídlech zbývá $limit kcal"
                 fun portionNote(batch: DinnerBatch) = when {
@@ -297,7 +335,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
             }
             if (day == today) body.action("Uložit plán i zásoby a předvyplnit jednu porci") {
                 if (today == LocalDate.now()) {
-                    savePlan()
+                    if (!savePlan()) return@action
                     prefill(index,batch)
                     dialog.dismiss()
                 } else Toast.makeText(this, "Změnil se den. Otevři plán znovu.", Toast.LENGTH_LONG).show()

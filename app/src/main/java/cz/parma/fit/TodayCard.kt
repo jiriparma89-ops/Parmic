@@ -39,9 +39,16 @@ internal class TodayCard(
             field = value
             extra.visibility = if (value && !isRunning) GONE else VISIBLE
             readiness.visibility = if (value || !showReadiness) GONE else VISIBLE
-            historyReason.maxLines = if (value) 2 else Int.MAX_VALUE
+            compactPlan(value)
             tick()
         }
+    private var showReason = false
+    private fun compactPlan(value: Boolean) {
+        title.maxLines = if (value) 2 else Int.MAX_VALUE
+        title.ellipsize = if (value) android.text.TextUtils.TruncateAt.END else null
+        historyReason.maxLines = if (value) 2 else Int.MAX_VALUE
+        historyReason.visibility = if (showReason && (!value || primary.visibility != VISIBLE)) VISIBLE else GONE
+    }
     private var showReadiness = false
     private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private fun tone(day: String, night: String) = Color.parseColor(if (dark) night else day)
@@ -118,6 +125,29 @@ internal class TodayCard(
         textSize = 17f
         setTypeface(null, Typeface.BOLD)
     }
+    private val gymButton = action("PÁS / KOLO") { openGym() }.apply {
+        visibility = GONE
+        setTextColor(accent)
+    }
+    private var gym: GymDisplay? = null
+    val gymVisible get() = gym?.isShowing == true
+    fun openGym() {
+        val host = context as? android.app.Activity ?: return
+        val session = active ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (gymVisible || host.isFinishing || host.isDestroyed || session.plan.current(session.elapsed(now)) == null) return
+        val panel = GymDisplay(host,dark,::startOrToggle) { settings.performClick() }
+        gym = panel
+        panel.setOnDismissListener { if (gym === panel) gym = null }
+        panel.show()
+        panel.render(session, now)
+    }
+
+    fun closeGym() {
+        gym?.dismiss()
+        gym = null
+    }
+
     private val bpm = textLine(52).apply {
         setTypeface(null, Typeface.BOLD)
         setAutoSizeTextTypeUniformWithConfiguration(18,52,2,android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -249,7 +279,7 @@ internal class TodayCard(
         readiness.visibility = if (!compact && showReadiness) VISIBLE else GONE
         historyReason.text = result.explanation ?: result.historyReason
         if (idle && plan.steps.isEmpty()) historyReason.text = plan.note.ifBlank { historyReason.text.toString() }
-        historyReason.visibility = if (idle && historyReason.text.isNotBlank()) VISIBLE else GONE
+        showReason = idle && historyReason.text.isNotBlank()
         details.text = if (idle || session != null) visiblePlan.instructions else ""
         details.visibility = if (details.text.isEmpty()) GONE else VISIBLE
         note.text = when {
@@ -260,6 +290,7 @@ internal class TodayCard(
         }
         movement.visibility = if (session == null) GONE else VISIBLE
         primary.visibility = if (idle && plan.steps.isNotEmpty()) VISIBLE else GONE
+        compactPlan(compact)
         primary.isEnabled = !idle || !loading
         primary.text = if (idle && loading) "Ověřuji dnešní zátěž…" else "Začít trénink"
         stop.visibility = movement.visibility
@@ -388,6 +419,8 @@ internal class TodayCard(
         guide.showMove(current?.first?.moveId)
         timer.visibility = if (current != null) VISIBLE else GONE
         heart.visibility = timer.visibility
+        gymButton.visibility = timer.visibility
+        if (current == null) closeGym() else gym?.render(session, now)
         title.visibility = if (current != null) GONE else VISIBLE
         heading.text = if (current == null) "Dnešní trénink" else
             (if (session.paused) "Pozastaveno • " else "Rozjetý trénink • ") + session.plan.title.substringAfter(" • ")

@@ -1,0 +1,139 @@
+package cz.parma.fit
+
+import android.app.AlertDialog
+import android.content.Context
+import android.text.InputType
+import android.widget.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+internal fun MainActivity.refreshProfileTrend() {
+    val today=LocalDate.now()
+    val prefs=diaryPrefs("parma_fit",Context.MODE_PRIVATE)
+    val profile=profileOn(today,prefs.all) ?: return
+    val history=weightHistory(diaryPrefs("parmic_manual_weight_kg",Context.MODE_PRIVATE).all,today)
+    val trend=weightTrend(history,today) ?: return
+    if(history.keys.none { it==today } || (prefs.contains("profile.$today") &&
+            kotlin.math.abs(profile.currentKg-trend.recentKg)>3)) return
+    prefs.edit().putString("profileTrend.${today.plusDays(1)}","${trend.previousKg}|${trend.recentKg}").apply()
+}
+
+internal fun MainActivity.editProfile(saved:()->Unit) {
+    val today=LocalDate.now()
+    val settings=diaryPrefs("parma_fit",Context.MODE_PRIVATE)
+    val original=profileOn(today,settings.all)
+    val target=diaryPrefs("parmic_weight_target",Context.MODE_PRIVATE).all["kg"] as? String
+    val latest=weightHistory(diaryPrefs("parmic_manual_weight_kg",Context.MODE_PRIVATE).all,today).entries.firstOrNull()
+    val oldBudget=if(original==null) DailyGoal.on(today,settings.all)?.kcal else original.manual
+    val body=LinearLayout(this).apply {
+        orientation=LinearLayout.VERTICAL
+        val pad=(resources.displayMetrics.density*16).toInt()
+        setPadding(pad,pad,pad,pad)
+    }
+    fun row()=LinearLayout(this).also { body.addView(it) }
+    fun field(parent:LinearLayout,label:String,key:String,initial:Any?=null,decimal:Boolean=false):EditText {
+        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        parent.addView(box,LinearLayout.LayoutParams(0,-2,1f))
+        box.addView(TextView(this).apply { text=label })
+        return EditText(this).apply {
+            contentDescription=key
+            inputType=InputType.TYPE_CLASS_NUMBER or (if(decimal)InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
+            isSingleLine=true
+            setText(initial?.toString().orEmpty())
+            box.addView(this)
+        }
+    }
+    val weights=row()
+    val kg=field(weights,"Nyní (kg)","kg",original?.currentKg ?: latest?.value,true)
+    val goal=field(weights,"Cíl (kg)","target",original?.targetKg ?: target,true)
+    val a=row()
+    val deadline=field(a,"Termín RRRRMMDD","deadline",original?.deadline?.format(DateTimeFormatter.BASIC_ISO_DATE))
+    val capacity=field(a,"Zvládnu (min)","capacity",original?.capacity)
+    val b=row()
+    val age=field(b,"Věk (roky)","age",original?.age)
+    val height=field(b,"Výška (cm)","cm",original?.height)
+    val sex=RadioGroup(this).apply {orientation=RadioGroup.HORIZONTAL}
+    val choices=listOf("Muž","Žena").map { label ->
+        RadioButton(this).apply { text=label; id=android.view.View.generateViewId();sex.addView(this) }
+    }
+    original?.let { sex.check(choices[if(it.male)0 else 1].id) }
+    body.addView(sex)
+    fun select(labels:List<String>,i:Int)=Spinner(this).apply {
+        adapter=ArrayAdapter(this@editProfile,android.R.layout.simple_spinner_dropdown_item,labels)
+        setSelection(i)
+        body.addView(this)
+    }
+    val activity=select(listOf("Pohyb • málo","Pohyb • lehký","Pohyb • střední","Pohyb • vysoký"),original?.activity ?: 0)
+    val kind=select(listOf("Automaticky podle hmotností")+GoalKind.entries.map { it.label },
+        original?.kind?.takeIf { it==GoalKind.FITNESS || it==GoalKind.REGULARITY }?.let{it.ordinal+1} ?: 0)
+    val manual=field(row(),"Ruční kcal • prázdné = automaticky","manual",oldBudget)
+    val confirmation=CheckBox(this).apply { text="Omezení jsem zkontroloval(a)" }
+    val excluded=original?.excluded.orEmpty().toMutableSet()
+    val items=PantryItem.entries
+    val restrictions=Button(this).apply {
+        isAllCaps=false
+        text="Vyloučit potraviny"
+    }
+    val current=TextView(this)
+    fun update(){
+        current.text=if(excluded.isEmpty()) "Bez výluk. Ověř alergie a omezení." else
+            "Vyloučeno • "+excluded.joinToString { it.label }
+        confirmation.isChecked=false
+    }
+    update()
+    restrictions.setOnClickListener {
+        val labels=items.map {
+            when(it) {
+                PantryItem.YOGURT -> "Mléko • jogurt"
+                PantryItem.RYE -> "Lepek • žito i oves"
+                else -> it.label
+            }
+        }+"Jiné omezení • zastavit návrhy"
+        val checked=BooleanArray(labels.size) { i -> if(i<items.size) items[i] in excluded else excluded.size==items.size }
+        AlertDialog.Builder(this).setTitle("Alergie a omezení")
+            .setMultiChoiceItems(labels.toTypedArray(),checked) { _, index, value -> checked[index]=value }
+            .setNegativeButton("Zrušit",null).setPositiveButton("Použít"){_,_->
+                excluded.clear()
+                items.forEachIndexed { index,item -> if(checked[index] || checked.last()) excluded.add(item) }
+                if(PantryItem.RYE in excluded) excluded.add(PantryItem.OATS)
+                update()
+            }.show()
+    }
+    body.addView(restrictions)
+    body.addView(current)
+    body.addView(confirmation)
+    body.addView(TextView(this).apply {
+        text="Zadej jen nedávno bezpečně zvládnuté minuty kombinovaného tréninku (0–60). Když nevíš, nech prázdné. Výluky se týkají katalogu. Zkontroluj složení výrobků i stopy alergenů. Při jiném omezení zastav návrhy. Výpočet Mifflin–St Jeor je odhad pro dospělé. Při těhotenství, kojení či léčebné dietě řeš příjem s odborníkem."
+    })
+    val dialog=AlertDialog.Builder(this).setTitle("Osobní profil")
+        .setView(ScrollView(this).apply { addView(body) })
+        .setNegativeButton("Zrušit",null).setPositiveButton("Uložit profil",null)
+    fun store(p:CoreProfile){
+        settings.edit().putString("profile.$today",p.encode()).remove("profileTrend.${today.plusDays(1)}").apply()
+        saved()
+    }
+    if(original!=null && !original.paused) dialog.setNeutralButton("Pozastavit"){_,_->
+        if(today==LocalDate.now()) store(original.copy(paused=true))
+    }
+    val shown=dialog.show()
+    shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        fun warn(msg:String){Toast.makeText(this,msg,Toast.LENGTH_LONG).show()}
+        if(today!=LocalDate.now()) return@setOnClickListener warn("Změnil se den. Otevři profil znovu.")
+        val from=parseWeightKg(kg.text.toString()) ?: return@setOnClickListener kg.setError("Zadej aktuální kg")
+        val to=parseWeightKg(goal.text.toString()) ?: return@setOnClickListener goal.setError("Zadej cíl v kg")
+        val date=runCatching { LocalDate.parse(deadline.text,DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
+            ?: return@setOnClickListener deadline.setError("Datum ve tvaru RRRRMMDD")
+        if(sex.checkedRadioButtonId==-1) return@setOnClickListener warn("Vyber pohlaví pro výpočet výdeje.")
+        val budget=parseBudget(manual.text.toString())
+        if(manual.text.isNotBlank() && budget==null) return@setOnClickListener manual.setError("Oprav kcal nebo nech prázdné")
+        if(!confirmation.isChecked) return@setOnClickListener warn("Potvrď kontrolu alergií a dalších omezení.")
+        val selected=GoalKind.entries.getOrNull(kind.selectedItemPosition-1)
+            ?: when { from>to -> GoalKind.LOSE; from<to -> GoalKind.GAIN; else -> GoalKind.MAINTAIN }
+        val p=CoreProfile(from,to,date,age.text.toString().toIntOrNull() ?: 0,height.text.toString().toIntOrNull() ?: 0,
+            choices.first().isChecked,activity.selectedItemPosition,capacity.text.toString().ifBlank { "0" }.toIntOrNull() ?: -1,
+            excluded,budget,selected)
+        p.error(today)?.let { return@setOnClickListener warn(it) }
+        shown.dismiss()
+        store(p)
+    }
+}

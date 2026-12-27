@@ -55,9 +55,9 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
     val goal = DailyGoal.on(day,prefs)
     val food = MealIntake.read(day,prefs["foods"],withSnack = true)
     val logged = food?.recorded.orEmpty()
-    val suggestions = if (goal?.kcal != null && food != null && MealSlot.entries.none { it.key(day) in kitchen }) runCatching {
+    val suggestions = if (goal?.kcal != null && food != null && profileOn(day,prefs)!=null) runCatching {
         val recent = workoutMeal(day,moment.atZone(zone).toInstant(),zone,shift,guided,activity,food,prefs["foods"])
-        WeekPlan(day,kitchen,food,mapOf(day to shift),true,recent).suggest(day,goal)
+        plannedMeals(day,prefs,kitchen,recent)
     }.getOrNull() else null
     val events = mutableListOf<Pair<String,String>>()
     when {
@@ -118,14 +118,13 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         val ordered = if (night) listOf(MealSlot.BREAKFAST,MealSlot.LUNCH,MealSlot.DINNER,MealSlot.SNACK)
             else MealSlot.entries
         for (slot in ordered) {
-            val dish = (kitchen[slot.key(day)] as? String)?.let { DinnerBatch.decode(it) }
             val proposal = suggestions?.get(slot)
             val text = when {
                 slot in logged -> "zapsáno"
                 food == null -> "deník nelze ověřit"
                 proposal != null -> times[slot.ordinal] + " • návrh " + proposal.dish.label +
                     " • " + proposal.perPlate.values.sum() + " g ≈ " + proposal.kcal + " kcal"
-                else -> times[slot.ordinal] + (dish?.let { " • ${it.dish.label}" } ?: "")
+                else -> times[slot.ordinal]
             }
             if(slot !in logged && food!=null) events.add(times[slot.ordinal] to slot.label)
             appendLine("${slot.label} • $text")

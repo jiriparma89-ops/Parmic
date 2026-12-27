@@ -10,7 +10,7 @@ internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
             val parts = raw?.split(':') ?: return null
             if (parts.size != 3) return null
             val (c,s,v) = parts.map { it.toIntOrNull() ?: return null }
-            return if (c in 8..40 && s in 4..12 step 2 && v in 0..1) Mix(c,s,v) else null
+            return if (c in 8..48 && s in 4..12 step 2 && v in 0..1) Mix(c,s,v) else null
         }
     }
 }
@@ -18,14 +18,34 @@ internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
 internal fun mixedPlan(start: String, mode: CoachMode, mix: Mix, easy: Boolean, note: String): GuidedPlan {
     val cardio = if (mode == CoachMode.BIKE) "Spinning" else "Pás"
     val variant = if (mix.variant == 0) "A" else "B"
-    return GuidedPlan("$start • $cardio ${mix.cardio} min + kalistenika $variant ${mix.strength} min",
+    val time = if (mix.total == 60) "$start • 60 min" else start
+    return GuidedPlan("$time • $cardio ${mix.cardio} min + kalistenika $variant ${mix.strength} min",
         mixedSteps(mode,mix.cardio,mix.strength,mix.variant,easy), note, mode, mix, easy = easy)
+}
+
+// A declared combined duration is a starting point, never evidence of a completed session.
+// The 48 min machine block includes 5 min warm-up and 3 min deceleration.
+internal fun capacityMix(minutes: Int, shift: String, variant: Int, strengthLimit: Int = 12): Mix {
+    val total = minOf(minutes, when (shift) {
+        "R", "R2" -> 12
+        "SD" -> 24
+        "V", "D" -> 60
+        else -> 12
+    }).coerceAtLeast(12)
+    val strength = minOf(strengthLimit, when {
+        total >= 50 -> 12
+        total >= 40 -> 10
+        total >= 32 -> 8
+        total >= 22 -> 6
+        else -> 4
+    })
+    return Mix(minOf(48,total-strength),strength,variant)
 }
 
 // Advance at most one two-minute step after two confirmed sessions at this level.
 // Never use projected days, a timer alone or two copies of a watch workout as evidence.
 internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<Completion>,
-    history: CoachHistory?, reduced: Boolean, read: (String) -> String?): Mix {
+    history: CoachHistory?, reduced: Boolean, capacity: Int?, read: (String) -> String?): Mix {
     val recent = completed.filter { it.mix != null && it.day >= day.minusDays(14) }
     fun poor(c: Completion) = c.rating == Effort.HARD ||
         read("response.${c.day.plusDays(1)}.knee") == "PAIN" ||
@@ -37,6 +57,8 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
     val variant = if (adverse.count { it.mix?.variant == next } >= 2 &&
         adverse.none { it.mix?.variant != next }) 1-next else next
     val initial = base.coerceIn(8,12) + 4
+    if (completed.isEmpty() && !reduced && capacity != null && capacity >= 12)
+        return capacityMix(capacity,shift,variant)
     val last = previous?.minutes ?: initial
     val familiar = recent.take(2).size == 2 && recent.take(2).all {
         it.minutes >= last && !poor(it) &&
@@ -49,22 +71,10 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
         familiar && shift in setOf("D","V") -> last + 2
         else -> last
     }
-    val limit = when (shift) {
-        "R","R2" -> 12
-        "SD" -> 24
-        else -> 52
-    }
     val legacy = completed.firstOrNull()?.takeIf { it.mix == null && it.day >= day.minusDays(7) }
-    val total = minOf(normal,limit, legacy?.let { it.minutes + 2 } ?: 52).coerceIn(12,52)
-    val strength = when {
-        total >= 50 -> 12
-        total >= 40 -> 10
-        total >= 32 -> 8
-        total >= 22 -> 6
-        else -> 4
-    }
+    val ceiling = capacity?.takeIf { it >= 12 } ?: 52
+    val total = minOf(normal,ceiling,legacy?.let { it.minutes + 2 } ?: ceiling)
     // A longer first cardio session from Garmin does not qualify as strength practice.
     val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12
-    val work = minOf(strength,strengthLimit)
-    return Mix(total-work,work,variant)
+    return capacityMix(total,shift,variant,strengthLimit)
 }

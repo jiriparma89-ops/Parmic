@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter
 private val weightDate = DateTimeFormatter.ofPattern("d. M. yyyy")
 private fun Double.kgText() = toString().removeSuffix(".0").replace('.', ',')
 
-internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
+internal fun Context.showWeightHistory(changed: () -> Unit = {}, openDay: (LocalDate) -> Unit) {
     val today = LocalDate.now()
     val settings = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE)
     val measurements = weightHistory(settings.all, today)
@@ -24,9 +24,15 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
     val trend = weightTrend(measurements, today)?.summary()
         ?: "Pro trend je potřeba vážení alespoň ve 3 různých dnech za posledních 7 dní i za předchozích 7 dní."
     val targets = diaryPrefs("parmic_weight_target", Context.MODE_PRIVATE)
-    val target = targets.getString("kg", null)?.let(::parseWeightKg)
+    val profile=profileOn(today,diaryPrefs("parma_fit",Context.MODE_PRIVATE).all)
+    val target = profile?.targetKg ?: targets.getString("kg", null)?.let(::parseWeightKg)
     lateinit var historyDialog: AlertDialog
     fun editTarget() {
+        if(this is MainActivity) {
+            historyDialog.dismiss()
+            editProfile { changed(); showWeightHistory(changed,openDay) }
+            return
+        }
         val field = EditText(this).apply {
             hint = "Cílová hmotnost v kg"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -35,7 +41,7 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
         fun save(kg: Double?) {
             targets.edit().putString("kg", kg?.toString()).apply()
             historyDialog.dismiss()
-            showWeightHistory(openDay)
+            showWeightHistory(changed,openDay)
         }
         val builder = AlertDialog.Builder(this).setTitle("Cílová hmotnost")
             .setMessage("Volitelná hodnota pro odhad vývoje. Nemění kalorický cíl ani záznamy vážení.")
@@ -114,8 +120,10 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
                 return@setOnClickListener
             }
             settings.edit().putString(day.toString(), kg.toString()).apply()
+            if(this is MainActivity) refreshProfileTrend()
+            changed()
             dialog.dismiss()
-            showWeightHistory(openDay)
+            showWeightHistory(changed,openDay)
         }
     }
     val historyList = ListView(this).apply {

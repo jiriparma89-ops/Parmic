@@ -1,0 +1,78 @@
+package cz.parma.fit
+
+import androidx.health.connect.client.records.ExerciseSessionRecord as Session
+import java.time.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProfileCoachTest {
+    private val date=LocalDate.of(2026,12,30)
+    private val zone=ZoneId.of("Europe/Prague")
+    private val profile=CoreProfile(95.0,85.0,date.plusDays(200),40,180,true,1,60,setOf(PantryItem.YOGURT))
+    private val good=CoachActivity(LocalTime.NOON,false,CoachSleep(480,"test"))
+    private fun recommendation(data: CoachActivity?=good, shift:String="V", previous:String="V",
+        recovery:CoachRecovery=CoachRecovery(target=96..117), person:CoreProfile=profile)=
+        coachForToday(date,LocalTime.NOON,zone,shift,previous,person.kind,data,false,recovery,null,
+            emptyList(),profile=person) { null }
+
+    @Test fun familiarHourHasTimedCardioAndIntervalsAndSurvivesRestore() {
+        val plan=recommendation().plan
+        assertEquals(3600,plan.totalSeconds)
+        assertEquals(listOf(300,2400,180),plan.steps.take(3).map { it.seconds })
+        assertEquals(12,plan.mix?.strength)
+        assertEquals(10,plan.steps.count { it.moveId!=null })
+        assertTrue(plan.steps.last().title.contains("Zklidnění"))
+        assertEquals(96..117,plan.target)
+        assertEquals(plan,GuidedSession.decode(GuidedSession.start(plan,date,0,1).encode(),1)?.plan)
+        assertEquals(1440,recommendation(shift="SD").plan.totalSeconds)
+        assertEquals(720,recommendation(shift="R2").plan.totalSeconds)
+        assertEquals(1800,recommendation(person=profile.copy(capacity=30)).plan.totalSeconds)
+    }
+
+    @Test fun warningsAndMissingDataOverrideSelfReportedCapacity() {
+        assertTrue(recommendation(recovery=CoachRecovery(pain=true)).plan.steps.isEmpty())
+        assertTrue(recommendation(previous="N2").plan.steps.isEmpty())
+        assertTrue(recommendation(shift="N").plan.steps.isEmpty())
+        assertTrue(recommendation(good.copy(sleep=CoachSleep(300,"test"))).plan.steps.isEmpty())
+        assertTrue(recommendation(null).explanation.orEmpty().contains("měření"))
+        assertTrue(recommendation(previous="").explanation.orEmpty().contains("směna"))
+        assertTrue(recommendation(person=profile.copy(rapidChange=true)).explanation.orEmpty().contains("váhy"))
+        val yesterday=CoachHistory(mapOf(date.minusDays(1) to 95L),emptyMap())
+        assertTrue(recommendation(good.copy(history=yesterday)).plan.totalSeconds<3600)
+    }
+
+    @Test fun realRecordShapeReconcilesExactlyOnceAndDoesNotMutateSnapshot() {
+        val active=GuidedSession.start(recommendation().plan,date,10)
+        val start=date.atTime(10,0).atZone(zone).toInstant()
+        val treadmill=WorkoutSession(start,start.plusSeconds(2880),Session.EXERCISE_TYPE_RUNNING_TREADMILL,GARMIN_ORIGIN)
+        val record=CoachRecord(treadmill,emptyList(),true)
+        fun sync(n:Int)=recommendation(good.copy(hasActivity=true,records=List(n){record}))
+        assertEquals(sync(1),sync(2))
+        assertEquals(48L,sync(2).credit)
+        assertTrue(sync(2).plan.steps.isEmpty())
+        assertEquals(3600,active.plan.totalSeconds)
+    }
+
+    @Test fun reproduceShortLegacyWeekThenProjectThirtyDaysFromOneProfile() {
+        val codes=listOf("N2","V","R2","V","N2","V","D")
+        val shifts=JSONObject().apply {
+            repeat(30){put(date.plusDays(it.toLong()).toString(),codes.getOrElse(it){"V"})}
+        }
+        val today=recommendation(shift="N2").plan
+        val old=trainingWeek(date,today,mapOf("shifts" to shifts.toString()))
+        assertEquals(28,old.sumOf { it.plan.mix?.cardio ?: 0 })
+        assertEquals(12,old.sumOf { it.plan.mix?.strength ?: 0 })
+        val settings=mapOf("shifts" to shifts.toString(),"profile.$date" to profile.encode())
+        val month=trainingWeek(date,today,settings,days=30)
+        assertEquals(date.plusDays(29),month.last().day)
+        assertSame(today,month.first().plan)
+        assertTrue(month[1].plan.steps.isEmpty())
+        assertEquals(3600,month[3].plan.totalSeconds)
+        assertTrue(month[7].plan.steps.isEmpty())
+        val updated=settings+("shifts" to shifts.put(date.plusDays(3).toString(),"N2").toString())
+        val changed=trainingWeek(date,today,updated,days=30)
+        assertEquals(month.take(3),changed.take(3))
+        assertTrue(changed[3].plan.steps.isEmpty())
+    }
+}
