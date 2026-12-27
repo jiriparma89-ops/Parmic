@@ -21,7 +21,7 @@ internal fun pantryBalance(needed: Int, input: String): String {
     }
 }
 
-internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
@@ -44,7 +44,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
-        horizon=30, datedIntake=dated, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
+        horizon=30, datedIntake=dated,hasProfile=true, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
@@ -52,11 +52,10 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
     // old plan remains intact in storage and can be reopened after a profile change.
     val length = if(month) 30 else plan.length
     plan.length = 30
-    plan.automaticMeals(goals).forEach { (date,proposals) ->
+    plan.automaticMeals(goals,training).forEach { (date,proposals) ->
         val budget=DailyGoal.on(date,goals)?.kcal
-        if (proposals.isEmpty() && budget!=null) {
-            plan[date].clear()
-        } else {
+        if (budget != null) {
+            plan[date].keys.retainAll(plan.intake(date)?.recorded.orEmpty())
             plan[date].putAll(proposals)
         }
     }
@@ -216,7 +215,10 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
             }
         }
         if (plan.length > 1) body.action("Navrhnout celé období podle směn") {
-            val proposal = plan.proposePeriod { DailyGoal.on(it, goals) }
+            val changes = plan.automaticMeals(goals,training).filterValues { it.isNotEmpty() }
+            val proposal = PeriodMeals(changes,datedShopping(plan.days.associateWith {
+                (changes[it] ?: plan.pending(it)).values.toList()
+            },stock,plan.expires))
             val preview = plan.days.joinToString("\n\n") { date ->
                 val meals = proposal.changes[date]
                 val title = "${date.format(fmt)} • ${plan.schedule(date)}"
@@ -277,7 +279,8 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
             remaining == null -> body.note("Nejdřív zkontroluj údaje v deníku.")
             remaining <= 0 -> body.note("Cíl už je naplněn. Porce můžeš upravit ručně.")
             plan.pending(day).isNotEmpty() -> body.action("Navrhnout podle směny a zásob • zbývá $remaining kcal") {
-                val proposal = plan.suggest(day, goal)
+                val proposal = plan.balancedDay(day,goals,plan.days.takeWhile { it < day }.flatMap { plan.pending(it).values },
+                    training[day] ?: 0,plan.days.lastOrNull { it < day }?.let { plan.pending(it) }.orEmpty()).takeIf { it.isNotEmpty() }
                 if (proposal == null) {
                     Toast.makeText(this, "Do zůstatku se návrh nevejde. Uprav porce ručně.", Toast.LENGTH_LONG).show()
                 } else {
@@ -296,7 +299,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit =
                 }
             }
         }
-        body.note("Odhady podle USDA FoodData Central bez oleje. Jde o návrh jídel, skutečný příjem najdeš v deníku.")
+        body.note("Odhady podle USDA FoodData Central. Olej počítám pouze tam, kde je uveden. Jde o návrh jídel, skutečný příjem najdeš v deníku.")
         val hours = mealTimes(shifts[day], shifts[day.minusDays(1)])
         plan.pending(day).entries.sortedBy { hours[it.key] }.forEach { (index, batch) ->
             body.note("\n${hours[index]} • ${index.label} • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f

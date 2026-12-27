@@ -559,7 +559,7 @@ class MainActivity : ComponentActivity() {
 
     internal fun openMeals(month:Boolean=false) {
         if(profileOn(LocalDate.now(),shiftPreferences().all)==null){configure();return}
-        showDinnerPlanner(month=month,onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        showDinnerPlanner(month=month,training=outlook.associate { it.training.day to it.training.plan.totalSeconds/60 },onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {

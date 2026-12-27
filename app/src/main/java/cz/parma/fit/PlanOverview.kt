@@ -43,6 +43,8 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
             else if (recordedKcal>0) appendLine("Zapsáno $recordedKcal kcal • zbývá ${(target-recordedKcal).coerceAtLeast(0)} kcal")
         }
         if(restrictionNote.isNotEmpty()) appendLine(restrictionNote)
+        if (training.plan.totalSeconds >= 1200 && MealSlot.SNACK in meals)
+            appendLine("Tréninkový den • větší díl příjmu připadá na svačinu. Výdej nepřičítám.")
         appendLine("Navržené časy • odhady na porci")
         for((slot,batch) in meals) {
             appendLine("\n${times[slot] ?: ""} ${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
@@ -50,6 +52,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
             appendLine("B ${batch.protein} g • S ${batch.carbs} g • T ${batch.fat} g")
             appendLine(batch.dish.method)
         }
+        if (meals.isNotEmpty()) appendLine("Návrhy celkem • B ${meals.values.sumOf { it.protein }} g • S ${meals.values.sumOf { it.carbs }} g • T ${meals.values.sumOf { it.fat }} g")
         if(meals.isEmpty()) appendLine("Bez návrhu. Ověř zapsaná jídla, zbývající rozpočet a omezení.")
         else appendLine("\nDohromady ≈ ${meals.values.sumOf { it.kcal }} kcal. Návrhy nemusí vyčerpat celý rozpočet. Ověř složení na obalech.")
     }
@@ -62,8 +65,9 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
     require(profileOn(day,settings)!=null)
     val shifts=checkedShifts(settings["shifts"])
     val intake=MealIntake.period((0L..29L).map(day::plusDays),settings["foods"])
-    val meals=monthMeals(day,settings,kitchen,recent,intake)
-    return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30).map { training ->
+    val sessions=trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30)
+    val meals=monthMeals(day,settings,kitchen,recent,intake,sessions.associate { it.day to it.plan.totalSeconds/60 })
+    return sessions.map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.blocked
         val choices=meals[date].orEmpty().filterValues { it.allowedFor(allowed) }

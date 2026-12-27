@@ -135,10 +135,12 @@ internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodM
 
 // One projection for the agenda, plan editor and monthly coaching calendar.
 // An empty day is an unavailable proposal, never a zero calorie prescription.
-internal fun WeekPlan.automaticMeals(settings:Map<String,*>):Map<LocalDate,Map<MealSlot,DinnerBatch>> {
+internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalDate,Int> = emptyMap()):Map<LocalDate,Map<MealSlot,DinnerBatch>> {
     val reserved = mutableListOf<DinnerBatch>()
+    var previous = emptyMap<MealSlot,DinnerBatch>()
     return days.associateWith { date ->
-        val meals = proposeDay(date, DailyGoal.on(date,settings),reserved,true,true).orEmpty()
+        val meals = balancedDay(date,settings,reserved,training[date] ?: 0,previous)
+        previous = meals
         reserved.addAll(meals.values)
         meals
     }
