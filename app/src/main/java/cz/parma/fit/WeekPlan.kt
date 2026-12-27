@@ -14,6 +14,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val shifts: Map<LocalDate,String> = emptyMap(),
     private val withSnack: Boolean = false, private val workout: WorkoutMeal? = null,
     private val horizon: Int = 7,
+    private val datedIntake: Map<LocalDate, MealIntake?> = emptyMap(),
     excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
     private val dates = (0 until horizon.also { require(it in 1..30) }).map { start.plusDays(it.toLong()) }
     private val restrictions = dates.associateWith { excluded(it)?.toSet() }
@@ -33,7 +34,9 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         else -> "Směna nezadaná • běžný režim"
     }
 
-    fun intake(day: LocalDate) = if (day == start) todayIntake else MealIntake(0, emptySet())
+    fun intake(day: LocalDate) = datedIntake.getOrElse(day) {
+        if (day == start) todayIntake else MealIntake(0, emptySet())
+    }
     fun pending(day: LocalDate) = (this[day] - intake(day)?.recorded.orEmpty()).filterValues { permits(day,it) }
 
     var length = (settings["days"] as? Int ?: 3).coerceIn(1,horizon)
@@ -94,7 +97,10 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             slot == MealSlot.SNACK -> listOf(Dinner.CHICKPEA_DIP,Dinner.FRUIT_RICE)
             else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL)
         }
-        return (choices + alternate).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
+        val allowed = (choices + alternate).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }
+        // Keep the generic rice fallback only when no portable recipe passes the exclusions.
+        val portable = if (packed) allowed.filterNot { it.dish == Dinner.BOWL } else allowed
+        return portable.ifEmpty { allowed }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }
 
     // One recipe, two dated batches. Replacing tomorrow never doubles today's intake.

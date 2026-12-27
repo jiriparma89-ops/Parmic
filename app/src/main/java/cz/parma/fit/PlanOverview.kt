@@ -6,7 +6,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>) {
+internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
+    val recordedKcal:Int? = null, val automatic:Boolean = false) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -25,6 +26,12 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         val plan=training.plan
         appendLine(plan.summary)
         appendLine()
+        goal?.kcal?.let { target ->
+            val source = if (automatic) "Výpočet z profilu" else "Ruční cíl"
+            appendLine("$source • $target kcal")
+            if (recordedKcal == null) appendLine("Příjem nelze ověřit.")
+            else appendLine("Zapsáno $recordedKcal kcal • před návrhy zbývá ${(target-recordedKcal).coerceAtLeast(0)} kcal")
+        }
         appendLine("Jídla na zbývající část dne • odhady na porci")
         for((slot,batch) in meals) {
             appendLine("\n${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
@@ -40,12 +47,14 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
     kitchen:Map<String,*>,recent:WorkoutMeal?):List<PlanDate> {
     require(profileOn(day,settings)!=null)
-    val meals=monthMeals(day,settings,kitchen,recent)
+    val intake = MealIntake.period((0L..29L).map(day::plusDays),settings["foods"])
+    val meals=monthMeals(day,settings,kitchen,recent,intake)
     return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30).map { training ->
         val date=training.day
-        val allowed=profileOn(date,settings)?.excluded
+        val profile = profileOn(date,settings)
+        val allowed=profile?.excluded
         val choices=meals[date].orEmpty().filterValues { it.allowedFor(allowed) }
-        PlanDate(training,DailyGoal.on(date,settings),choices)
+        PlanDate(training,DailyGoal.on(date,settings),choices,intake[date]?.kcal,profile != null && profile.manual == null)
     }
 }
 

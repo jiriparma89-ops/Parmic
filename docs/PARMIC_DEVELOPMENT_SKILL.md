@@ -104,3 +104,6 @@ Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastaven�
 ## Revize po zkušenosti s Preview 0.8.1
 
 Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). Profil účinný od dne změny sdílí DailyGoal.on, trenér, domácí kuchyně a výhled na třicet dní. Vydání a ověření uživatelem sleduj odděleně. Dřívější požadavky výše i původní issues zůstávají v platnosti. Nezaváděj další samostatný cíl ani paralelní tréninkovou logiku. Při změnách kontroluj ruční výjimky, běžící časovač, historii a nedostupná měření. O vydání rozhoduje koordinátor.
+
+### Výživa po #109
+Měsíční rozpis i editor odečítají potvrzená jídla podle data. Detail uvádí zdroj cíle a zůstatek před návrhy. [Čtyři běhy ze stejného profilu](SHARED_MENU_109.md).
