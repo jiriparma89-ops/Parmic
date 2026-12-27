@@ -3,7 +3,6 @@
 Výstup PersonalMealsTest.month pro společný testovací cíl 1 900 kcal, bez zásob. B/S/T jsou bílkoviny, sacharidy a tuky. Svačina ve 02:00 pokračuje v první směně a účtuje se do druhého dne.
 
 ~~~
-Cíl 1900 • zapsáno 0 • návrh 1900 • rozdíl 0 kcal
 Cíl 1900 • zapsáno 0 • návrh 1899 • rozdíl 1 kcal
 Návrh B/S/T 96/255/56 g • cíl 95/237/63 g
 2026-12-28 10:00 • Snídaně • Žitný sendvič s vejcem a rajčetem • 327 g

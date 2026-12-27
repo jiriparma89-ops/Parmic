@@ -10,7 +10,8 @@ internal data class KitchenProfile(
     val times: List<LocalTime>,
     val quick: Boolean,
     val economical: Boolean,
-    val expires: Map<PantryItem, LocalDate>
+    val expires: Map<PantryItem, LocalDate>,
+    val recipes: Map<Dinner,DinnerBatch> = emptyMap()
 ) {
     fun choices() = Dinner.entries.filter { dish ->
         verified.containsAll(dish.grams.keys) && (!quick || dish in setOf(
@@ -83,7 +84,11 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 (slot == MealSlot.DINNER && shifts[date] in nights)
             val light = setOf(Dinner.OAT_BOWL,Dinner.FRUIT_YOGURT,Dinner.APPLE_OATS,Dinner.APPLE_CUP,
                 Dinner.BANANA_CUP,Dinner.EGG_ROLL,Dinner.EGG_SPREAD,Dinner.LENTIL_SPREAD,Dinner.APPLE_RICE)
-            val candidates = choices.mapNotNull { DinnerBatch(it).forBudget(limit) }
+            val candidates = choices.mapNotNull { dish ->
+                val custom = profile.recipes[dish]?.takeIf { it.dish == dish }
+                if (custom == null) DinnerBatch(dish).forBudget(limit)
+                else custom.fitPortion(limit)
+            }
             fun shortage(b: DinnerBatch) = shoppingList(listOf(b),available).values.sum()
             // Compare cumulative deviations. Logged meals have no complete fat/carb data.
             fun deviation(b: DinnerBatch): Int {
@@ -101,6 +106,7 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 { if (slot == recovery) -it.protein else 0 },
                 { shortage(it) > 0 },
                 { plates.count { p -> p.batch.dish == it.dish } },
+                { it.dish !in profile.recipes },
                 { it.dish.grams.keys.none(profile.favorites::contains) },
                 { if (profile.economical) shortage(it) else 0 },
                 { (limit - it.kcal) / 20 },
@@ -123,4 +129,15 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
             if (intake.kcal > 0) "\nMakra zapsaných jídel nejsou úplná. Porovnání zahrnuje jen návrh." else ""
     }
     return Menu(plates,missing,notes)
+}
+
+
+// A saved recipe specifies proportions. Only the new proposal is scaled.
+private fun DinnerBatch.fitPortion(limit: Int): DinnerBatch? {
+    if (kcal <= 0 || limit <= 0) return null
+    if (kcal == limit) return this
+    val scale = minOf(2.0,limit.toDouble()/kcal)
+    if (scale < 0.5) return null
+    val grams = perPlate.mapValues { (_,g) -> (g * scale).toInt().coerceIn(1,5000) }
+    return DinnerBatch(dish,1,grams).takeIf { it.kcal in 1..limit }
 }

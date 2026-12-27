@@ -32,7 +32,11 @@ internal fun sharedDiet(settings: Map<String,*>) = JSONObject(settings["profileV
 internal fun confirmedKitchen(settings: Map<String,*>, kitchen: Map<String,*>) = runCatching {
     val json = JSONObject(kitchen[PROFILE] as String)
     require(json.getString("shared") == sharedDiet(settings))
-    readProfile(json)
+    val profile = readProfile(json)
+    profile.copy(recipes = profile.choices().mapNotNull { dish ->
+        val raw = kitchen["recipe.$dish"] as? String ?: return@mapNotNull null
+        DinnerBatch.decode(raw)?.takeIf { it.dish == dish && it.portions == 1 }?.let { dish to it }
+    }.toMap())
 }.getOrNull()
 
 internal fun Activity.personalPlanner(current: GuidedPlan?, activity: CoachActivity?, legacy: () -> Unit,
@@ -136,6 +140,14 @@ internal fun Activity.personalPlanner(current: GuidedPlan?, activity: CoachActiv
         }
         body.note("${roster[day]} • ${menu.notes[day]}")
         val list = menu.plates.filter { it.at.toLocalDate() == day }
+        val tomorrow = menu.plates.filter { it.at.toLocalDate() == day.plusDays(1) }
+        val lunch = list.find { it.slot == MealSlot.LUNCH }
+        val second = tomorrow.find { it.slot == MealSlot.LUNCH }
+        if (lunch != null && second != null && lunch.batch.dish == second.batch.dish) {
+            val total = shoppingList(listOf(lunch.batch,second.batch),emptyMap())
+            body.note("Oběd na dva dny • rychle zchlaď a ulož do lednice.\n" +
+                total.entries.joinToString { "${it.key.label} ${it.value} g" })
+        }
         if (list.isEmpty()) body.note("Bez další vhodné porce. Zkontroluj omezení a zůstatek.")
         for (plate in list) {
             val slot = plate.slot
@@ -145,10 +157,42 @@ internal fun Activity.personalPlanner(current: GuidedPlan?, activity: CoachActiv
                 kitchen.edit().putString("choice."+slot.key(d),dish.name).apply()
                 render(d)
             }
+            val dish = plate.batch.dish
+            val key = "recipe.$dish"
+            val custom = kitchen.getString(key,null)?.let { DinnerBatch.decode(it) }
+            body.button(if (custom == null) "Uložit vlastní oblíbenou variantu" else "Upravit oblíbenou variantu") {
+                val form = column()
+                form.note("Zadej gramy na porci. Poměr použiji i příště, množství přizpůsobím cíli. Zapsané porce zůstanou stejné.")
+                val fields = (custom ?: plate.batch).perPlate.mapValues { (item,g) ->
+                    form.note(item.label)
+                    EditText(this).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText(g.toString())
+                        form.addView(this)
+                    }
+                }
+                val dialog = AlertDialog.Builder(this).setTitle(dish.label)
+                    .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Zrušit",null)
+                    .setNeutralButton("Původní recept") { _,_ -> kitchen.edit().remove(key).apply(); render(day) }
+                    .setPositiveButton("Uložit",null).show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val updated = runCatching {
+                        DinnerBatch(dish,1,fields.mapValues { it.value.text.toString().toInt() })
+                    }.getOrNull()
+                    if (updated == null || updated.kcal !in 50..1500) {
+                        Toast.makeText(this,"Zkontroluj gramy a velikost porce (50–1500 kcal).",Toast.LENGTH_LONG).show()
+                    } else {
+                        kitchen.edit().putString(key,updated.encode()).apply()
+                        dialog.dismiss()
+                        choose(day,dish)
+                    }
+                }
+            }
             body.button("Vyměnit") {
                 val choices = profile.choices().filter { it != plate.batch.dish }
+                    .sortedByDescending { kitchen.contains("recipe.$it") }
                 AlertDialog.Builder(this).setTitle("Dle dostupného rozpočtu")
-                    .setItems(choices.map { it.label }.toTypedArray()) { _,i -> choose(day,choices[i]) }.show()
+                    .setItems(choices.map { if (kitchen.contains("recipe.$it")) "★ ${it.label}" else it.label }.toTypedArray()) { _,i -> choose(day,choices[i]) }.show()
             }
             if (day < today.plusDays(29)) body.button("Zopakovat zítra podle rozpočtu") {
                 choose(day.plusDays(1),plate.batch.dish)

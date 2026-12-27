@@ -58,4 +58,33 @@ class PersonalMealsTest {
         assertTrue(used > 0)
         assertEquals(shoppingList(menu.plates.map { it.batch },mapOf(PantryItem.RICE to used)),menu.missing)
     }
+
+    @Test fun changedRestrictionsBlockAllSavedVariantsUntilReviewed() {
+        val json = org.json.JSONObject().put("shared","\n").put("confirmed",true)
+            .put("times","07:00,12:00,18:00").put("quick",false).put("econ",false)
+            .put("milk",true).put("gluten",false).put("legumes",false).put("egg",false)
+        for (item in PantryItem.entries) {
+            json.put(item.name,true).put("fav$item",false).put("until$item","")
+        }
+        val kitchen = mapOf(PROFILE to json.toString(),"recipe.SALAD" to DinnerBatch(Dinner.SALAD).encode())
+        val safe = confirmedKitchen(goals,kitchen)!!
+        assertFalse(PantryItem.YOGURT in safe.verified)
+        assertTrue(safe.recipes.isEmpty())
+        assertNull(confirmedKitchen(goals + ("profileV1" to """{"diet":"alergie"}"""),kitchen))
+        assertNull(confirmedKitchen(goals,emptyMap<String,String>()))
+        val days = monthPlan(start,goals,kitchen,null,false)
+        assertEquals(30,days.size)
+        assertTrue(days.all { it.meals.size == 3 && it.meals.none { text -> text.contains("jogurt",true) } })
+    }
+
+    @Test fun favoriteScalesOnlyNewPortions() {
+        val original = DinnerBatch(Dinner.BOWL,1,Dinner.BOWL.grams + (PantryItem.RICE to 80))
+        val saved = original.encode()
+        val menu = personalMenu(start,goals,profile.copy(recipes = mapOf(Dinner.BOWL to original)),
+            emptyMap(),shifts,mapOf((start to MealSlot.LUNCH) to Dinner.BOWL))
+        val plate = menu.plates.single { it.at == start.atTime(15,0) }.batch
+        assertEquals(Dinner.BOWL,plate.dish)
+        assertTrue(plate.perPlate.getValue(PantryItem.RICE) < plate.perPlate.getValue(PantryItem.CHICKPEAS))
+        assertEquals(saved,original.encode())
+    }
 }
