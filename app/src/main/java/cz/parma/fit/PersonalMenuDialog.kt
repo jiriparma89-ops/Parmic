@@ -26,11 +26,24 @@ internal fun readProfile(j: JSONObject): KitchenProfile {
         }.toMap())
 }
 
-internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Unit,
+internal fun sharedDiet(settings: Map<String,*>) = JSONObject(settings["profileV1"] as? String ?: "{}")
+    .let { listOf(it.optString("diet"),it.optString("limits")).joinToString("\n") }
+
+internal fun confirmedKitchen(settings: Map<String,*>, kitchen: Map<String,*>) = runCatching {
+    val json = JSONObject(kitchen[PROFILE] as String)
+    require(json.getString("shared") == sharedDiet(settings))
+    readProfile(json)
+}.getOrNull()
+
+internal fun Activity.personalPlanner(current: GuidedPlan?, activity: CoachActivity?, legacy: () -> Unit,
     prefill: (MealSlot,DinnerBatch) -> Unit) {
     val kitchen = diaryPrefs("dinnerPlanV1",Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val data = diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all
+    val shared = runCatching { sharedDiet(data) }.getOrNull() ?: run {
+        Toast.makeText(this,"Zkontroluj profil v nabídce Můj cíl.",Toast.LENGTH_LONG).show()
+        return
+    }
     val raw = kitchen.getString(PROFILE,null)
     val json = runCatching { JSONObject(raw ?: "{}") }.getOrElse {
         AlertDialog.Builder(this).setMessage("Profil výživy nelze ověřit. Plán pozastaven.").show()
@@ -56,6 +69,7 @@ internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Un
             }
         }
         form.note("Alergie, intolerance i dietu promítni do výběru surovin níže. Volný text aplikace nevyhodnocuje.")
+        form.note("Můj cíl • dieta a zdravotní omezení\n$shared")
         field("allergy","Alergie a intolerance (nebo žádné)")
         field("diet","Zdravotní a jiné požadavky (nebo žádné)")
         check("milk","Vyloučit mléko včetně laktózy")
@@ -77,7 +91,7 @@ internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Un
             .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Zrušit",null)
             .setPositiveButton("Potvrdit",null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val result = JSONObject()
+            val result = JSONObject().put("shared",shared)
             val changes = kitchen.edit()
             runCatching {
                 fields.forEach { (k,v) -> result.put(k,v.text.toString().trim()) }
@@ -96,28 +110,22 @@ internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Un
             }
             changes.putString(PROFILE,result.toString()).apply()
             dialog.dismiss()
-            personalPlanner(activity,legacy,prefill)
+            personalPlanner(current,activity,legacy,prefill)
         }
     }
-    val profile = runCatching { readProfile(json) }.getOrNull() ?: return edit()
+    val profile = confirmedKitchen(data,kitchen.all) ?: return edit()
     val shifts = checkedShifts(data["shifts"])
     val roster = (-1L..29L).map { today.plusDays(it) }.associateWith { shifts?.optString(it.toString()).orEmpty() }
-    val stock = PantryItem.entries.associateWith { kitchen.getInt(it.name,0) }
+    val finished = diaryPrefs("guided_session_v1",0).getString("done",null) == today.toString()
+    val days = monthPlan(today,data,kitchen.all,current,finished)
     val workout = workoutMeal(today,java.time.Instant.now(),java.time.ZoneId.systemDefault(),roster[today],
         diaryPrefs("guided_session_v1",Activity.MODE_PRIVATE).all,activity,MealIntake.read(today,data["foods"],true),data["foods"])
-    val overrides = mutableMapOf<Pair<LocalDate,MealSlot>,Dinner>()
-    for (i in 0L..29L) for (slot in MealSlot.entries) {
-        val d = today.plusDays(i)
-        val name = kitchen.getString("choice."+slot.key(d),null)
-        Dinner.entries.find { it.name == name }?.let { overrides[d to slot] = it }
-    }
     val body = column()
     val scroll = ScrollView(this).apply { addView(body) }
     val window = AlertDialog.Builder(this).setTitle("30 dní • podle mého cíle").setView(scroll)
         .setNegativeButton("Zavřít",null).show()
     fun render(day: LocalDate) {
-        val menu = personalMenu(today,data,profile,stock,roster,overrides,
-            workout?.let { mapOf(today to it.end) }.orEmpty())
+        val menu = monthMenu(today,data,kitchen.all,days,workout?.end) ?: return
         body.removeAllViews()
         scroll.scrollTo(0,0)
         body.button("Omezení, časy a zásoby") { window.dismiss(); edit() }
@@ -134,7 +142,6 @@ internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Un
             if (plate.shiftDay != day) body.note("Noční z ${plate.shiftDay}")
             body.note(plate.detail())
             fun choose(d: LocalDate, dish: Dinner) {
-                overrides[d to slot] = dish
                 kitchen.edit().putString("choice."+slot.key(d),dish.name).apply()
                 render(d)
             }

@@ -68,7 +68,7 @@ internal class ShiftMeals(
     private val night = button()
     private val repeat = button()
     private fun offers(): ShiftOffers {
-        val profile = runCatching { readProfile(org.json.JSONObject(requireNotNull(plan.getString(PROFILE,null)))) }.getOrNull()
+        val profile = confirmedKitchen(diary.all,plan.all)
         if (profile == null || profile.verified.size != PantryItem.entries.size) return ShiftOffers(null,null)
         return shiftOffers(LocalDateTime.now(),diary.all,plan.all)
     }

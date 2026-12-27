@@ -53,6 +53,10 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
         }
         profile.expires.filterValues { it < date }.keys.forEach { available.remove(it) }
         var left = target - intake.kcal
+        val macros = macroBudget(target)
+        var protein = 0
+        var fat = 0
+        var carbs = 0
         val night = shifts[prev] in nights
         val times = when (shifts[date]) {
             "R","R2" -> listOf(5,12,16,19)
@@ -81,6 +85,13 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 Dinner.BANANA_CUP,Dinner.EGG_ROLL,Dinner.EGG_SPREAD,Dinner.LENTIL_SPREAD,Dinner.APPLE_RICE)
             val candidates = choices.mapNotNull { DinnerBatch(it).forBudget(limit) }
             fun shortage(b: DinnerBatch) = shoppingList(listOf(b),available).values.sum()
+            // Compare cumulative deviations. Logged meals have no complete fat/carb data.
+            fun deviation(b: DinnerBatch): Int {
+                val share = (target - intake.kcal - left + b.kcal).toDouble() / target
+                return ((kotlin.math.abs(macros.protein * share - protein - b.protein) * 4 +
+                    kotlin.math.abs(macros.fat * share - fat - b.fat) * 9 +
+                    kotlin.math.abs(macros.carbs * share - carbs - b.carbs) * 4) / 40).toInt()
+            }
             val batch = candidates.minWithOrNull(compareBy<DinnerBatch>(
                 { it.dish != requested },
                 { packed && it.dish !in setOf(Dinner.SHIFT_BOX,Dinner.LENTIL_BOX,Dinner.EGG_ROLL,Dinner.SALAD) },
@@ -92,8 +103,13 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 { plates.count { p -> p.batch.dish == it.dish } },
                 { it.dish.grams.keys.none(profile.favorites::contains) },
                 { if (profile.economical) shortage(it) else 0 },
+                { (limit - it.kcal) / 20 },
+                { deviation(it) },
                 { limit - it.kcal }
             )) ?: continue
+            protein += batch.protein
+            fat += batch.fat
+            carbs += batch.carbs
             left -= batch.kcal
             val owner = if (night && time.hour < 6) prev else date
             plates.add(Plate(date.atTime(time),owner,slot,batch))
@@ -103,7 +119,8 @@ internal fun personalMenu(start: LocalDate, settings: Map<String,*>, profile: Ki
                 if (rest < 0) missing[item] = (missing[item] ?: 0) - rest
             }
         }
-        notes[date] = "Cíl $target • zapsáno ${intake.kcal} • návrh ${target-intake.kcal-left} • rozdíl $left kcal"
+        notes[date] = "Cíl $target • zapsáno ${intake.kcal} • návrh ${target-intake.kcal-left} • rozdíl $left kcal\nNávrh B/S/T $protein/$carbs/$fat g • cíl ${macros.protein}/${macros.carbs}/${macros.fat} g" +
+            if (intake.kcal > 0) "\nMakra zapsaných jídel nejsou úplná. Porovnání zahrnuje jen návrh." else ""
     }
     return Menu(plates,missing,notes)
 }

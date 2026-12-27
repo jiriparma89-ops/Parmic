@@ -20,8 +20,11 @@ internal data class GoalProfile(
 
 internal data class EnergyPlan(val goal: DailyGoal, val explanation: String, val delta: Double)
 
-internal fun nutrition(kcal: Int) =
-    "Bílkoviny ~${kcal/20} g • tuky ~${kcal/30} g • sacharidy ~${kcal/8} g"
+internal data class MacroBudget(val protein: Int, val fat: Int, val carbs: Int)
+internal fun macroBudget(kcal: Int) = MacroBudget(kcal/20,kcal/30,kcal/8)
+internal fun nutrition(kcal: Int) = with(macroBudget(kcal)) {
+    "Bílkoviny ~$protein g • tuky ~$fat g • sacharidy ~$carbs g"
+}
 
 internal fun GoalProfile.calculate(today: LocalDate, weights: Map<LocalDate,Double>,
     history: PersonalHistory, intake: List<Int>): EnergyPlan {

@@ -495,7 +495,7 @@ class MainActivity : ComponentActivity() {
                 toast("Zkontroluj porci a potvrď uložení jídla.")
             }
         }
-        personalPlanner(activity, { showDinnerPlanner(::renderHistory,activity,fill) },fill)
+        personalPlanner(todayCard.weekToday(),activity, { showDinnerPlanner(::renderHistory,activity,fill) },fill)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

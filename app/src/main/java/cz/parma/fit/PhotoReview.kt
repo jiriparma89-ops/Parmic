@@ -89,8 +89,7 @@ internal fun ComponentActivity.reviewFoodPhoto(uri: Uri, prefill: (PhotoPortion)
             }
             val portion = PhotoPortion(amounts)
             val permitted = runCatching {
-                val raw = diaryPrefs("dinnerPlanV1",android.content.Context.MODE_PRIVATE).getString(PROFILE,null)
-                readProfile(org.json.JSONObject(requireNotNull(raw))).choices()
+                confirmedKitchen(diaryPrefs("parma_fit",0).all,diaryPrefs("dinnerPlanV1",0).all)?.choices()
             }.getOrNull()
             val summary = buildString {
                 appendLine(portion.description)

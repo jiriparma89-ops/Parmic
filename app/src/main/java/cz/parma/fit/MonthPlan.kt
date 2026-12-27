@@ -10,7 +10,7 @@ import java.time.LocalDate
 import org.json.JSONObject
 
 internal data class PlanDay(val date: LocalDate, val goal: DailyGoal?, val shift: String,
-    val meals: List<String>, val training: GuidedPlan, val window: String)
+    val meals: List<String>, val training: GuidedPlan, val window: String, val end: java.time.LocalTime? = null)
 
 internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<String,*>,
     current: GuidedPlan?, finished: Boolean): List<PlanDay> {
@@ -24,17 +24,7 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
     val inputs = mutableMapOf<String,Any?>().apply { putAll(settings) }
     inputs["shifts"] = normalized.toString()
     val training = trainingWeek(today,current,inputs,finished,30)
-    val shifts = training.associate { it.day to it.shift }
-    val intake = MealIntake.read(today,settings["foods"],true)
-    return training.chunked(7).flatMap { week ->
-        val start = week.first().day
-        val menu = runCatching {
-            WeekPlan(start,kitchen,if (start == today) intake else MealIntake(0,emptySet()),shifts,true)
-                .apply { length = week.size }
-        }.getOrNull()
-        val proposals = if (profile?.optString("diet").isNullOrBlank())
-            menu?.proposePeriod { DailyGoal.on(it,settings) }?.changes else null
-        week.map { (day,code,plan) ->
+    val days = training.map { (day,code,plan) ->
             val goal = DailyGoal.on(day,settings)
             val after = normalized.optString(day.minusDays(1).toString()) in setOf("N","N2")
             val (label,hour) = when (code) {
@@ -57,25 +47,33 @@ internal fun monthPlan(today: LocalDate, settings: Map<String,*>, kitchen: Map<S
                 else -> null
             }
             val workout = reason?.let { GuidedPlan(it,emptyList(),"") } ?: plan
-            val times = when {
-                after -> listOf("13","16","18","21")
-                code in setOf("N","N2") -> listOf("09","21","13","17")
-                code in setOf("R","R2","SD") -> listOf("05","09","12","19")
-                else -> listOf("08","11","13","18")
-            }
-            val dishes = when {
-                !profile?.optString("diet").isNullOrBlank() -> null
-                menu == null -> null
-                MealSlot.entries.any { it.key(day) in kitchen } -> menu.pending(day)
-                else -> proposals?.get(day)
-            }
-            val meals = MealSlot.entries.filterNot { day == today && it in intake?.recorded.orEmpty() }.map {
-                "${times[it.ordinal]} h • ${it.label} • " + (dishes?.get(it)?.let { meal -> "${meal.dish.label} • ${meal.kcal} kcal" } ?: "vyber podle omezení a rozpočtu")
-            }.sorted()
-            PlanDay(day,goal,label,meals,workout,if (workout.steps.isEmpty()) "" else
-                "$hour:00 • ${(workout.totalSeconds+59)/60} min")
-        }
+            val end = if (workout.steps.isEmpty()) null else
+                java.time.LocalTime.of(hour,0).plusSeconds(workout.totalSeconds.toLong())
+            PlanDay(day,goal,label,emptyList(),workout,if (end == null) "" else
+                "$hour:00 • ${(workout.totalSeconds+59)/60} min",end)
     }
+    val menu = monthMenu(today,settings,kitchen,days)
+    return days.map { row ->
+        val meals = menu?.plates?.filter { it.at.toLocalDate() == row.date }?.map { it.detail() }
+            ?: MealSlot.entries.map { "${it.label} • potvrď omezení v jídelníčku" }
+        row.copy(meals = meals.ifEmpty { listOf("Zkontroluj rozpočet, deník a vhodné suroviny.") })
+    }
+}
+
+internal fun monthMenu(today: LocalDate, settings: Map<String,*>, kitchen: Map<String,*>,
+    days: List<PlanDay>, recent: java.time.LocalTime? = null): Menu? {
+    val profile = confirmedKitchen(settings,kitchen) ?: return null
+    val times = days.mapNotNull { row -> row.end?.let { row.date to it } }.toMap().toMutableMap()
+    if (recent != null) times[today] = recent
+    val shifts = checkedShifts(settings["shifts"])
+    val roster = (-1L..29L).map { today.plusDays(it) }.associateWith { shifts?.optString(it.toString()).orEmpty() }
+    val stock = PantryItem.entries.associateWith { kitchen[it.name] as? Int ?: 0 }
+    val overrides = mutableMapOf<Pair<LocalDate,MealSlot>,Dinner>()
+    for (row in days) for (slot in MealSlot.entries) {
+        val name = kitchen["choice."+slot.key(row.date)]
+        Dinner.entries.find { it.name == name }?.let { overrides[row.date to slot] = it }
+    }
+    return personalMenu(today,settings,profile,stock,roster,overrides,times)
 }
 
 internal fun ComponentActivity.showMonthPlan(current: GuidedPlan?, energy: EnergyPlan?) = lifecycleScope.launch {
