@@ -68,8 +68,13 @@ internal fun trainingWeek(
                     lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
                     else -> CoachMode.WALK
                 }
+                // A goal session in the calendar is not a prescription for today.
+                // Never feed these illustrative minutes into the daily coach.
+                val targetOnly = goal == GoalKind.LOSE && profile != null && declared == null &&
+                    !profile.rapidChange && !caution && completed.isEmpty() && yesterdayMinutes < 24
                 val budget = if (profile != null) {
                     val reference = when {
+                        targetOnly -> 60
                         declared == 60 && completed.firstOrNull()?.let { it.minutes <= 16 && it.rating in setOf(Effort.RIGHT, Effort.EASY) } == true -> 60
                         completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
                         declared != null -> declared
@@ -89,6 +94,7 @@ internal fun trainingWeek(
                 variant = 1 - variant
                 val target = personalRange(day,mode,state,emptyList())
                 val why = when {
+                    targetOnly -> "Cílová sestava pro redukci. Výdrž zatím neznám. Začni kratší verzí z dnešní karty, na hodinu přejdi až podle zvládnuté zátěže."
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
                     caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
                     yesterdayMinutes >= 24 -> "Kratší sestava po delším plánovaném tréninku."
@@ -102,7 +108,12 @@ internal fun trainingWeek(
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
                 val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
-                val draft = mixedPlan(if (tempo) "Intervaly" else "Lehce",mode,budget,!tempo,
+                val label = when {
+                    targetOnly -> "Cíl po ověření výdrže"
+                    tempo -> "Intervaly"
+                    else -> "Lehce"
+                }
+                val draft = mixedPlan(label,mode,budget,!tempo,
                     "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
                 if (profile == null) draft else adaptRoutine(draft,day,::read)
             }
