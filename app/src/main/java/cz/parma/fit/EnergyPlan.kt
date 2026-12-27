@@ -40,7 +40,7 @@ internal fun GoalProfile.calculate(today: LocalDate, weights: Map<LocalDate,Doub
     val trend = weightTrend(weights,today)
     val observed = trend?.let { it.recentKg - it.previousKg }
     val correction = if (observed != null && abs(observed) <= 1 && intake.size == 7 &&
-        intake.all { it in estimate*0.65..estimate*1.45 })
+        intake.all { it.toDouble() in estimate*0.65..estimate*1.45 })
         ((intake.average() - observed*7700/7 - estimate)*0.2).coerceIn(-100.0,100.0) else 0.0
     val expenditure = estimate + correction
     val left = max(0.0, ((target ?: weight)-weight)*direction)
