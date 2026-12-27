@@ -7,19 +7,26 @@ import kotlin.math.roundToInt
 internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
     companion object {
         // A missing date could belong to today. Don't infer a free budget from broken data.
-        fun read(day: LocalDate, raw: Any?, withSnack: Boolean = false): MealIntake? = runCatching {
-            val rows = JSONArray((raw ?: "[]") as String)
-            var total = 0.0
-            val recorded = mutableSetOf<MealSlot>()
-            for (i in 0 until rows.length()) {
-                val row = rows.getJSONObject(i)
-                if (LocalDate.parse(row.getString("day")) != day) continue
-                total += requireNotNull(mealNumber(row.optString("kcal")))
-                MealSlot.entries.find { it.label == row.optString("meal") }?.let { if (withSnack || it != MealSlot.SNACK) recorded.add(it) }
+        fun read(day: LocalDate, raw: Any?, withSnack: Boolean = false): MealIntake? =
+            period(listOf(day),raw,withSnack)[day]
+
+        // Parse the diary once. A bad quantity invalidates only its own dated balance.
+        fun period(days: List<LocalDate>, raw: Any?, withSnack: Boolean = true): Map<LocalDate, MealIntake?> {
+            val rows = runCatching {
+                val array = JSONArray((raw ?: "[]") as String)
+                (0 until array.length()).groupBy { LocalDate.parse(array.getJSONObject(it).getString("day")) }
+                    .mapValues { (_, indices) -> indices.map { array.getJSONObject(it) } }
+            }.getOrNull() ?: return days.associateWith { null }
+            return days.associateWith { day ->
+                val meals = rows[day].orEmpty()
+                val kcal = diaryTotal(meals.map { mealNumber(it.optString("kcal")) })
+                    ?: return@associateWith null
+                val recorded = meals.mapNotNull { meal ->
+                    MealSlot.entries.find { it.label == meal.optString("meal") && (withSnack || it != MealSlot.SNACK) }
+                }.toSet()
+                MealIntake(kcal,recorded)
             }
-            require(total.isFinite() && total <= Int.MAX_VALUE.toDouble())
-            MealIntake(total.roundToInt(), recorded)
-        }.getOrNull()
+        }
     }
 }
 
