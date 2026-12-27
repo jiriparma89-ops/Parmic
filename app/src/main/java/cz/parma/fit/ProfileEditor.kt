@@ -74,7 +74,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     original?.let { sex.check(choices[if(it.male)0 else 1].id) }
     body.addView(sex)
     fun select(labels:List<String>,i:Int)=Spinner(this).apply {
-        adapter=ArrayAdapter(this@editProfile,android.R.layout.simple_spinner_dropdown_item,labels)
+        adapter=ArrayAdapter(body.context,android.R.layout.simple_spinner_dropdown_item,labels)
         setSelection(i)
         body.addView(this)
     }
@@ -149,6 +149,32 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     reviewNotes()
     body.addView(notes)
     body.addView(review)
+    fun selectFoods(title:String, choices:List<PantryItem>, initial:Set<PantryItem>):Set<PantryItem> {
+        val selection = initial.toMutableSet()
+        body.addView(Button(this).apply {
+            isAllCaps=false
+            fun label() { text = "$title (${selection.size})" }
+            label()
+            setOnClickListener {
+                val checked = BooleanArray(choices.size) { choices[it] in selection }
+                AlertDialog.Builder(body.context).setTitle(title)
+                    .setMultiChoiceItems(choices.map { it.label }.toTypedArray(),checked) { _,i,b -> checked[i]=b }
+                    .setNegativeButton("Zrušit",null).setPositiveButton("Použít") { _,_ ->
+                        selection.clear()
+                        choices.filterIndexedTo(selection) { i,_ -> checked[i] }
+                        confirmation.isChecked=false
+                        label()
+                    }.show()
+            }
+        })
+        return selection
+    }
+    body.addView(TextView(this).apply {
+        text="Nové suroviny povol až po kontrole složení a stop alergenů. Výluky a neoblíbené suroviny mají přednost."
+    })
+    val extras=selectFoods("Povolit nové suroviny",extraFoods.toList(),original?.enabledExtras.orEmpty())
+    val favorites=selectFoods("Oblíbené potraviny",items,original?.favorites.orEmpty())
+    val dislikes=selectFoods("Neoblíbené • vynechat",items,original?.dislikes.orEmpty())
     body.addView(confirmation)
     body.addView(TextView(this).apply {
         text="Zadej jen nedávno bezpečně zvládnuté minuty kombinovaného tréninku (0–60). Když nevíš, nech prázdné. Výluky se týkají katalogu. Zkontroluj složení výrobků i stopy alergenů. Při jiném omezení zastav návrhy. Výpočet Mifflin–St Jeor je odhad pro dospělé. Při těhotenství, kojení či léčebné dietě řeš příjem s odborníkem."
@@ -181,7 +207,8 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
             ?: when { from>to -> GoalKind.LOSE; from<to -> GoalKind.GAIN; else -> GoalKind.MAINTAIN }
         val p=CoreProfile(from,to,date,age.text.toString().toIntOrNull() ?: 0,height.text.toString().toIntOrNull() ?: 0,
             choices.first().isChecked,activity.selectedItemPosition,capacity.text.toString().ifBlank { "0" }.toIntOrNull() ?: -1,
-            excluded,budget,selected,customRestrictions=notes.text.toString().trim())
+            excluded,budget,selected,customRestrictions=notes.text.toString().trim(),
+            favorites=favorites,dislikes=dislikes,enabledExtras=extras)
         p.error(today)?.let { return@setOnClickListener warn(it) }
         shown.dismiss()
         store(p)

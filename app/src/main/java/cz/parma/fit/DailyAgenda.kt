@@ -57,7 +57,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
     val logged = food?.recorded.orEmpty()
     val suggestions = if (goal?.kcal != null && food != null && profileOn(day,prefs)!=null) runCatching {
         val recent = workoutMeal(day,moment.atZone(zone).toInstant(),zone,shift,guided,activity,food,prefs["foods"])
-        plannedMeals(day,prefs,kitchen,recent)
+        plannedMeals(day,prefs,kitchen,recent,if (done) 0 else result.plan.totalSeconds/60)
     }.getOrNull() else null
     val events = mutableListOf<Pair<String,String>>()
     when {

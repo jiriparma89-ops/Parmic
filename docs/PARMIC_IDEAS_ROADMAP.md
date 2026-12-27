@@ -178,3 +178,5 @@ Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a tré
 ## Po vydání 0.8.2
 
 Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, třicet konkrétních dní a vyloučení potravin i podle volného textu. Samostatné inovace stojí. Stav a odchylky jsou v [inventáři](CORE_ACCEPTANCE.md).
+
+- [ ] #2–5 • [Týden s porcemi, makry a nákupem](WEEKLY_NUTRITION.md). Ověřit na telefonu výběr surovin, migraci, změnu směny, tréninku a váhového trendu.
