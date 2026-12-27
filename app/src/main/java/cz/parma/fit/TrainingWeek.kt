@@ -31,7 +31,7 @@ internal fun trainingWeek(
     val capacity = current?.mix
     var variant = 1 - (capacity?.variant ?: 1)
     var streak = 0
-    var lastMode: CoachMode? = null
+    var lastMode = completed.firstOrNull { it.mode == CoachMode.WALK || it.mode == CoachMode.BIKE }?.mode
     return (0L until days.toLong()).map { offset ->
         val day = today.plusDays(offset)
         val shift = shifts?.optString(day.toString()).orEmpty()
@@ -49,6 +49,10 @@ internal fun trainingWeek(
             shift.isEmpty() -> pause("Směna chybí • zatím bez zátěže")
             previous.isEmpty() -> pause("Předchozí směna chybí • ověř odpočinek po noční")
             reserved == null -> pause("Nelze ověřit uložené tréninky")
+            profile != null && settings["heavy.$day"] == true -> pause("Náročný den • odpočinek")
+            profile != null && declared == 60 && shift in setOf("R","R2") &&
+                shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
+                pause("Po přechodu z noční na dlouhou ranní odpočinek")
             profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
             declared != null && declared < 8 -> pause("Krátká výdrž • návrat prober s fyzioterapeutem")
             streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
@@ -59,12 +63,14 @@ internal fun trainingWeek(
             else -> {
                 val preferred = autoSport(shift,goal,state,day,completed)
                 val mode = when {
+                    profile != null && lastMode != null -> alternateDevice(lastMode)
                     preferred == CoachMode.BIKE -> CoachMode.BIKE
                     lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
                     else -> CoachMode.WALK
                 }
                 val budget = if (profile != null) {
                     val reference = when {
+                        declared == 60 && completed.firstOrNull()?.let { it.minutes <= 16 && it.rating in setOf(Effort.RIGHT, Effort.EASY) } == true -> 60
                         completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
                         declared != null -> declared
                         else -> capacity?.total ?: 14
@@ -86,13 +92,17 @@ internal fun trainingWeek(
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
                     caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
                     yesterdayMinutes >= 24 -> "Kratší sestava po delším plánovaném tréninku."
+                    profile != null && declared != null && budget.total < declared ->
+                        "Podle nedávných tréninků a směny zatím jen ${budget.total} minut z ${declared} minut v profilu."
                     shift in setOf("R","R2","SD") -> "Po směně nech čas na odpočinek."
+                    declared != null && declared < 60 -> "Výdrž v profilu je $declared minut."
                     declared != null -> "Podle profilu, volného dne a dosavadní zátěže."
                     else -> "Chybí potvrzená výdrž, proto začni lehce."
                 }
                 val intensity = target?.let { "Vlastní rozsah $it tep/min, tep nedoháněj." }
                     ?: "Lehce, zvládej celé věty."
-                val draft = mixedPlan("Orientačně",mode,budget,true,
+                val tempo = budget.total == 60 && shift in setOf("V","D") && readyForTempo(today,completed)
+                val draft = mixedPlan(if (tempo) "Intervaly" else "Lehce",mode,budget,!tempo,
                     "$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
                 if (profile == null) draft else adaptRoutine(draft,day,::read)
             }
@@ -101,7 +111,7 @@ internal fun trainingWeek(
         val busy = plan.steps.isNotEmpty() || (offset == 0L && finished) || reserved?.contains(day) == true
         streak = if (busy) streak + 1 else 0
         yesterdayMinutes = plan.totalSeconds / 60
-        lastMode = plan.mode
+        if (plan.mode in setOf(CoachMode.WALK,CoachMode.BIKE) || profile == null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
     }
 }
@@ -126,6 +136,6 @@ internal fun Activity.showTrainingWeek(todayPlan: GuidedPlan?) {
         "$date • $shift\n${plan.title}"
     }
     AlertDialog.Builder(this).setTitle("Trénink na 7 dní")
-        .setMessage("$summary\n\nBudoucí dny jsou předběžné, cvičení velmi lehké. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
+        .setMessage("$summary\n\nBudoucí dny jsou předběžné, intervaly jen podle regenerace. Každý den rozhodne aktuální spánek, únava a stav kolene. Cvič jen podle dnešní karty.")
         .setPositiveButton("Zavřít",null).show()
 }
