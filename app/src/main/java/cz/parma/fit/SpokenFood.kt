@@ -5,7 +5,7 @@ import java.util.Locale
 
 // Grams are editable starting suggestions only. All nutrients come from the same
 // reference ingredients and calculation used by the local photo review.
-private fun PantryItem.startGrams() = when (this) {
+internal fun PantryItem.startGrams() = when (this) {
     PantryItem.OATS, PantryItem.EGG -> 50
     PantryItem.RYE -> 60
     PantryItem.BANANA, PantryItem.TOMATO, PantryItem.CUCUMBER -> 100

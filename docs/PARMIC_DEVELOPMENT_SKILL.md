@@ -100,3 +100,6 @@ Tyto položky byly v předchozí rekapitulaci neúplné a NESMÍ se vynechat:
 Uživatel může zvolit udržování, hubnutí, přibírání, kondici nebo pravidelný pohyb. Volitelný ruční cíl příjmu platí od dne změny. Úprava ve stejném dni nahradí dnešní nastavení, dřívější dny zůstanou zachované. Denní rozpočet vychází pouze ze zapsaných jídel. Chybějící hodnoty se nepovažují za nulové. Starší verze ukládaly i nevyplněné bílkoviny jako nulu, zpětně je nelze rozlišit.
 
 Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastavení, doplnění jídla po půlnoci a uchování dat po aktualizaci. Odhad výdeje, práce s cílovou hmotností, výpočet maker a adaptivní trénink zůstávají samostatnými úkoly.
+
+### Agent B • k ověření
+Osobní návrh na 30 dní používá DailyGoal.on, potvrzený výběr surovin a kalendářní účtování nočních směn. [Výstup testu](MENU_SAMPLE.md). Plán nevytváří záznamy v deníku.

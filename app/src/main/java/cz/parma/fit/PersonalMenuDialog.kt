@@ -1,0 +1,163 @@
+package cz.parma.fit
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.widget.*
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalTime
+
+internal const val PROFILE = "menuProfileV1"
+
+internal fun readProfile(j: JSONObject): KitchenProfile {
+    val times = j.getString("times").split(",").map { LocalTime.parse(it.trim()) }
+    require(times.size in 3..4 && times.zipWithNext().all { it.first < it.second })
+    val items = PantryItem.entries
+    val allowed = items.filter { j.getBoolean(it.name) }.toMutableSet()
+    if (j.getBoolean("milk")) allowed.remove(PantryItem.YOGURT)
+    if (j.getBoolean("egg")) allowed.remove(PantryItem.EGG)
+    if (j.getBoolean("gluten")) allowed.removeAll(setOf(PantryItem.RYE,PantryItem.OATS))
+    if (j.getBoolean("legumes")) allowed.removeAll(setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS))
+    require(allowed.isNotEmpty() && j.getBoolean("confirmed"))
+    return KitchenProfile(allowed,items.filter { j.getBoolean("fav$it") }.toSet(),times,
+        j.getBoolean("quick"),j.getBoolean("econ"),items.mapNotNull {
+            val value = j.getString("until$it")
+            if (value.isBlank()) null else it to LocalDate.parse(value)
+        }.toMap())
+}
+
+internal fun Activity.personalPlanner(activity: CoachActivity?, legacy: () -> Unit,
+    prefill: (MealSlot,DinnerBatch) -> Unit) {
+    val kitchen = diaryPrefs("dinnerPlanV1",Activity.MODE_PRIVATE)
+    val today = LocalDate.now()
+    val data = diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all
+    val raw = kitchen.getString(PROFILE,null)
+    val json = runCatching { JSONObject(raw ?: "{}") }.getOrElse {
+        AlertDialog.Builder(this).setMessage("Profil výživy nelze ověřit. Plán pozastaven.").show()
+        return
+    }
+    fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,16,32,16) }
+    fun LinearLayout.note(s: String) = addView(TextView(context).also { it.text = s })
+    fun LinearLayout.button(s: String, click: () -> Unit) =
+        addView(Button(context).also { it.text = s; it.setOnClickListener { click() } })
+    fun edit() {
+        val form = column()
+        val fields = mutableMapOf<String,EditText>()
+        val checks = mutableMapOf<String,CheckBox>()
+        fun field(key: String, label: String, default: String = "") {
+            form.note(label)
+            fields[key] = EditText(this).apply { setText(json.optString(key,default)); form.addView(this) }
+        }
+        fun check(key: String, label: String) {
+            checks[key] = CheckBox(this).apply {
+                text = label
+                isChecked = key != "confirmed" && json.optBoolean(key)
+                form.addView(this)
+            }
+        }
+        form.note("Alergie, intolerance i dietu promítni do výběru surovin níže. Volný text aplikace nevyhodnocuje.")
+        field("allergy","Alergie a intolerance (nebo žádné)")
+        field("diet","Zdravotní a jiné požadavky (nebo žádné)")
+        check("milk","Vyloučit mléko včetně laktózy")
+        check("egg","Vyloučit vejce")
+        check("gluten","Vyloučit lepek včetně ovsa")
+        check("legumes","Vyloučit luštěniny")
+        field("times","3 či 4 jídla • časy mimo směny","07:30,12:00,15:30,18:30")
+        check("quick","Pouze rychlá příprava z již uvařených surovin")
+        check("econ","Šetřit • preferovat menší nákup v gramech")
+        form.note("Povol jen vhodné suroviny. Neoblíbené nech vypnuté. Ověř celé složení, stopy alergenů i kontaminaci při přípravě. Nejasný výrobek nepoužívej. Datum spotřeby zásoby je volitelné.")
+        for (item in PantryItem.entries) {
+            check(item.name,"Povolit • ${item.label}")
+            check("fav$item","Oblíbené")
+            field("g$item","Zásoba v g",kitchen.getInt(item.name,0).toString())
+            field("until$item","Spotřebovat do RRRR-MM-DD")
+        }
+        check("confirmed","Ověřil/a jsem výběr podle všech omezení včetně rizika kontaminace.")
+        val dialog = AlertDialog.Builder(this).setTitle("Můj jídelníček")
+            .setView(ScrollView(this).apply { addView(form) }).setNegativeButton("Zrušit",null)
+            .setPositiveButton("Potvrdit",null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val result = JSONObject()
+            val changes = kitchen.edit()
+            runCatching {
+                fields.forEach { (k,v) -> result.put(k,v.text.toString().trim()) }
+                checks.forEach { (k,v) -> result.put(k,v.isChecked) }
+                require(result.getString("allergy").isNotBlank() && result.getString("diet").isNotBlank())
+                readProfile(result)
+                for (item in PantryItem.entries) {
+                    val g = result.getString("g$item").toInt()
+                    require(g in 0..100000)
+                    changes.putInt(item.name,g)
+                    result.remove("g$item")
+                }
+            }.onFailure {
+                Toast.makeText(this,"Vyplň omezení, časy, gramy a data. Potvrď vhodné suroviny.",Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            changes.putString(PROFILE,result.toString()).apply()
+            dialog.dismiss()
+            personalPlanner(activity,legacy,prefill)
+        }
+    }
+    val profile = runCatching { readProfile(json) }.getOrNull() ?: return edit()
+    val shifts = checkedShifts(data["shifts"])
+    val roster = (-1L..29L).map { today.plusDays(it) }.associateWith { shifts?.optString(it.toString()).orEmpty() }
+    val stock = PantryItem.entries.associateWith { kitchen.getInt(it.name,0) }
+    val workout = workoutMeal(today,java.time.Instant.now(),java.time.ZoneId.systemDefault(),roster[today],
+        diaryPrefs("guided_session_v1",Activity.MODE_PRIVATE).all,activity,MealIntake.read(today,data["foods"],true),data["foods"])
+    val overrides = mutableMapOf<Pair<LocalDate,MealSlot>,Dinner>()
+    for (i in 0L..29L) for (slot in MealSlot.entries) {
+        val d = today.plusDays(i)
+        val name = kitchen.getString("choice."+slot.key(d),null)
+        Dinner.entries.find { it.name == name }?.let { overrides[d to slot] = it }
+    }
+    val body = column()
+    val scroll = ScrollView(this).apply { addView(body) }
+    val window = AlertDialog.Builder(this).setTitle("30 dní • podle mého cíle").setView(scroll)
+        .setNegativeButton("Zavřít",null).show()
+    fun render(day: LocalDate) {
+        val menu = personalMenu(today,data,profile,stock,roster,overrides,
+            workout?.let { mapOf(today to it.end) }.orEmpty())
+        body.removeAllViews()
+        scroll.scrollTo(0,0)
+        body.button("Omezení, časy a zásoby") { window.dismiss(); edit() }
+        body.note("Odhady z referenčních surovin. Ověř složení a možné stopy. Plán nezapisuje spotřebu. Součty podle kalendářního dne.")
+        body.button("$day • vybrat den") {
+            val dates = menu.notes.keys.toList()
+            AlertDialog.Builder(this).setItems(dates.map { "$it ${roster[it]}" }.toTypedArray()) { _,i -> render(dates[i]) }.show()
+        }
+        body.note("${roster[day]} • ${menu.notes[day]}")
+        val list = menu.plates.filter { it.at.toLocalDate() == day }
+        if (list.isEmpty()) body.note("Bez další vhodné porce. Zkontroluj omezení a zůstatek.")
+        for (plate in list) {
+            val slot = plate.slot
+            if (plate.shiftDay != day) body.note("Noční z ${plate.shiftDay}")
+            body.note(plate.detail())
+            fun choose(d: LocalDate, dish: Dinner) {
+                overrides[d to slot] = dish
+                kitchen.edit().putString("choice."+slot.key(d),dish.name).apply()
+                render(d)
+            }
+            body.button("Vyměnit") {
+                val choices = profile.choices().filter { it != plate.batch.dish }
+                AlertDialog.Builder(this).setTitle("Dle dostupného rozpočtu")
+                    .setItems(choices.map { it.label }.toTypedArray()) { _,i -> choose(day,choices[i]) }.show()
+            }
+            if (day < today.plusDays(29)) body.button("Zopakovat zítra podle rozpočtu") {
+                choose(day.plusDays(1),plate.batch.dish)
+            }
+            if (day == today) body.button("Předvyplnit do deníku") { window.dismiss(); prefill(slot,plate.batch) }
+        }
+        menu.plates.filter { it.shiftDay == day && it.at.toLocalDate() != day }.forEach {
+            body.note("Pokračování noční • započteno zítra\n${it.detail()}")
+        }
+        body.button("Dokoupit na 30 dní") {
+            AlertDialog.Builder(this).setMessage(menu.missing.entries.joinToString("\n") {
+                "${it.key.label} • ${it.value} g"
+            }.ifEmpty { "Nic nechybí pro navržené porce." }).show()
+        }
+        if (profile.verified.size == PantryItem.entries.size)
+            body.button("Ruční plán 1–7 dní") { window.dismiss(); legacy() }
+    }
+    render(today)
+}

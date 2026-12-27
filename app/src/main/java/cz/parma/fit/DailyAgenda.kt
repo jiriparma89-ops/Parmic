@@ -13,7 +13,7 @@ internal data class DailyAgenda(val headline: String, val detail: String, val ev
 internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous: String,
     result: CoachResult, activity: CoachActivity?, prefs: Map<String,*>, guided: Map<String,*>,
     busy: Boolean, steps: Long?, available: Int?, kitchen: Map<String,*> = emptyMap<String,String>(),
-    zone: ZoneId = ZoneId.systemDefault()): DailyAgenda {
+    zone: ZoneId = ZoneId.systemDefault(), legacyMeals: Boolean = true): DailyAgenda {
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     val moment = day.atTime(now)
     val night = shift in setOf("N","N2")
@@ -55,7 +55,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
     val goal = DailyGoal.on(day,prefs)
     val food = MealIntake.read(day,prefs["foods"],withSnack = true)
     val logged = food?.recorded.orEmpty()
-    val suggestions = if (goal?.kcal != null && food != null && MealSlot.entries.none { it.key(day) in kitchen }) runCatching {
+    val suggestions = if (legacyMeals && goal?.kcal != null && food != null && MealSlot.entries.none { it.key(day) in kitchen }) runCatching {
         val recent = workoutMeal(day,moment.atZone(zone).toInstant(),zone,shift,guided,activity,food,prefs["foods"])
         WeekPlan(day,kitchen,food,mapOf(day to shift),true,recent).suggest(day,goal)
     }.getOrNull() else null
@@ -104,7 +104,8 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         }
         appendLine()
         appendLine("JÍDLA • orientační časy, nic nedoháněj")
-        if (atWork && MealSlot.SNACK !in logged)
+        if (!legacyMeals) appendLine("Osobní návrhy a přesné časy najdeš v jídelníčku po potvrzení omezení.")
+        if (legacyMeals && atWork && MealSlot.SNACK !in logged)
             appendLine("Noční stále běží do 06:00. Návrh svačiny najdeš u přidání jídla. Záznam patří ke skutečnému datu.")
         val times = when {
             atWork -> listOf("Po probuzení","Do 06:00 v práci","Podle probuzení",if (night) "17:00" else "18:30")
@@ -117,7 +118,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         }
         val ordered = if (night) listOf(MealSlot.BREAKFAST,MealSlot.LUNCH,MealSlot.DINNER,MealSlot.SNACK)
             else MealSlot.entries
-        for (slot in ordered) {
+        if (legacyMeals) for (slot in ordered) {
             val dish = (kitchen[slot.key(day)] as? String)?.let { DinnerBatch.decode(it) }
             val proposal = suggestions?.get(slot)
             val text = when {

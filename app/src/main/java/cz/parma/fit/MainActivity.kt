@@ -476,7 +476,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openMeals() {
-        showDinnerPlanner(onSave = ::renderHistory, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        val activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second
+        val fill: (MealSlot,DinnerBatch) -> Unit = { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {
@@ -489,6 +490,7 @@ class MainActivity : ComponentActivity() {
                 toast("Zkontroluj porci a potvrď uložení jídla.")
             }
         }
+        personalPlanner(activity, { showDinnerPlanner(::renderHistory,activity,fill) },fill)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -774,7 +776,7 @@ class MainActivity : ComponentActivity() {
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
-            prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
+            prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,legacyMeals = false)
         design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)
         dayAdvice.visibility = if (running) View.GONE else View.VISIBLE
         heavy.visibility = dayAdvice.visibility
@@ -1289,8 +1291,7 @@ class MainActivity : ComponentActivity() {
                 (if(x.optString("photo").isNotEmpty()) " 📷" else ""))
         }
         design.energy(diaryTotal(todayIntake).takeIf { todayIntake.isNotEmpty() })
-        nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
-            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
+        nextFood = if (null in todayIntake) "Jídlo • neúplný deník" else "Jídelníček • zapsáno druhů jídel ${loggedMeals.size}"
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()

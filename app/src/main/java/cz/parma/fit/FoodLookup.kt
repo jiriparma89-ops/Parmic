@@ -141,7 +141,7 @@ private fun ComponentActivity.showPortion(product: FoodProduct, prefill: (FoodPo
     val protein = product.protein?.let { "$it g bílkovin" } ?: "bílkoviny neuvedeny"
     val dialog = AlertDialog.Builder(this)
         .setTitle(product.name)
-        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nOvěř hodnoty i jejich jednotku podle obalu. Pokud jednotku nebo shodu hodnot neznáš, zruš dialog a zadej ověřené údaje ručně. Výpočet je odhad. Nahrazení rozepsaných údajů ještě potvrdíš.")
+        .setMessage("Open Food Facts (ODbL) • ${product.kcal} kcal, $protein na 100 g nebo 100 ml.\n\nSložení a stopy alergenů nejsou ověřené. Ověř hodnoty i jejich jednotku podle obalu. Pokud jednotku nebo shodu hodnot neznáš, zruš dialog a zadej ověřené údaje ručně. Výpočet je odhad. Nahrazení rozepsaných údajů ještě potvrdíš.")
         .setView(android.widget.ScrollView(this).apply { addView(content) })
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Předvyplnit", null)

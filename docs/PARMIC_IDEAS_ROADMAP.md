@@ -170,3 +170,5 @@ Kritéria přijetí:
 **Návrh k posouzení, P2, odhad 1–2 dny včetně testů.** Uživatel si může zvolit neutrální náhled Parmic v seznamu posledních aplikací. Při ukazování telefonu tak neodhalí například hmotnost nebo náhled rozpisu. Návrh nezahrnuje změnu widgetu.
 
 Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit přepnutí z obrazovky vážení, fotografie a trenéra, návrat bez ztráty rozepsaného záznamu a zachování možnosti pořídit běžný snímek obrazovky. Na zařízeních bez podpory neslibovat skrytí. Zatím bez implementace.
+
+- [ ] #2–5 Agent B • návrh 30 dní v PR. Ověřit na telefonu, propojit budoucí cíle maker a tréninky Agenta A, doplnit ověřené vlastní recepty a produktové složení.
