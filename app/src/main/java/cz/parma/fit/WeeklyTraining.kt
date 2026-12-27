@@ -16,7 +16,7 @@ internal data class LoadChoice(val kind:TrainingLoad, val reason:String, val lim
 // separately, without treating any future entry as evidence of fitness.
 internal class WeeklyTraining(private val today:LocalDate, private val completed:List<Completion>,
     observed:Map<LocalDate,Long> = emptyMap()) {
-    private val minutes = observed.filterKeys { it < today }.mapValues {
+    private val minutes = observed.filterKeys { it <= today }.mapValues {
         it.value.coerceIn(0,1440).toInt()
     }.toMutableMap()
     private val tempo = mutableSetOf<LocalDate>()
@@ -29,7 +29,8 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
     }
 
     fun reserve(day:LocalDate, plan:GuidedPlan) {
-        minutes[day] = plan.totalSeconds / 60
+        // A watch import and the guided timer may describe the same workout.
+        minutes[day] = maxOf(minutes[day] ?: 0,plan.totalSeconds / 60)
         if (!plan.easy && plan.totalSeconds >= 3000) tempo.add(day)
     }
 
@@ -96,4 +97,40 @@ internal fun weeklySummary(plans:List<GuidedPlan>):String {
     val recovery = plans.filter { it.activeRecovery }
     return "Tréninky • ${training.size} (${training.sumOf { it.totalSeconds } / 60} min)" +
         "\nAktivní regenerace • ${recovery.size} (${recovery.sumOf { it.totalSeconds } / 60} min)"
+}
+
+// A timer alone does not establish fitness. For workload only, add Garmin minutes
+// demonstrably outside a confirmed window. Unknown overlap keeps the larger total.
+internal fun observedTrainingMinutes(activity:CoachActivity?, today:LocalDate,
+    zone:java.time.ZoneId, now:java.time.Instant):Map<LocalDate,Long> {
+    if (activity == null) return emptyMap()
+    val first = today.minusDays(6)
+    val result = activity.history?.minutes.orEmpty().filterKeys { it >= first && it < today }.toMutableMap()
+    val records = (activity.completedRecords + activity.records).filter {
+        it.completed && it.session.source == GARMIN_ORIGIN && it.session.end <= now
+    }.map { it.session }.distinct()
+    val start = first.atStartOfDay(zone).toInstant()
+    val end = today.plusDays(1).atStartOfDay(zone).toInstant()
+    val totals = activityMinutes(records,start,end,zone,now)
+    for ((date,total) in totals) {
+        val timers = activity.confirmedWindows.filter {
+            it.session.day == date && it.start.atZone(zone).toLocalDate() == date &&
+                it.end.atZone(zone).toLocalDate() == date && it.end <= now &&
+                it.session.skippedIndices.isEmpty() && it.start.plusSeconds(it.plan.totalSeconds.toLong()) <= it.end
+        }
+        val timer = timers.singleOrNull()
+        val separate = if (timer == null) 0L else {
+            // Keep both tails of a record that straddles the session. A pause
+            // inside the timer is never automatically credited as exercise.
+            val outside = records.flatMap { row ->
+                listOfNotNull(
+                    if (row.start < timer.start) row.copy(end=minOf(row.end,timer.start)) else null,
+                    if (row.end > timer.end) row.copy(start=maxOf(row.start,timer.end)) else null
+                )
+            }
+            timer.plan.totalSeconds / 60L + (activityMinutes(outside,start,end,zone,now)[date] ?: 0L)
+        }
+        result[date] = maxOf(result[date] ?: 0L,total,separate)
+    }
+    return result
 }

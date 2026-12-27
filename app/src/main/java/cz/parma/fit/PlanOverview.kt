@@ -59,12 +59,12 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
 }
 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
-    kitchen:Map<String,*>,recent:WorkoutMeal?):List<PlanDate> {
+    kitchen:Map<String,*>,recent:WorkoutMeal?,observed:Map<LocalDate,Long> = emptyMap()):List<PlanDate> {
     require(profileOn(day,settings)!=null)
     val shifts=checkedShifts(settings["shifts"])
     val intake=MealIntake.period((0L..29L).map(day::plusDays),settings["foods"])
     val meals=monthMeals(day,settings,kitchen,recent,intake)
-    return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30).map { training ->
+    return trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30,observed=observed).map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.blocked
         val choices=meals[date].orEmpty().filterValues { it.allowedFor(allowed) }

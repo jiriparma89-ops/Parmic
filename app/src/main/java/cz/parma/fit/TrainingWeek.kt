@@ -13,7 +13,8 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 // A rolling, read-only outlook. Never store projections as completed activities or
 // feed them back to the coach as measured minutes. Today belongs to TodayCard.
 internal fun trainingWeek(
-    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7
+    today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7,
+    observed: Map<LocalDate,Long> = emptyMap()
 ): List<TrainingDay> {
     require(days in 1..31)
     val shifts = checkedShifts(settings["shifts"])
@@ -24,9 +25,10 @@ internal fun trainingWeek(
     fun read(key:String) = settings[key] as? String
     fun range(key:String) = coachRange(read(key+"Low").orEmpty(),read(key+"High").orEmpty())
     val state = CoachRecovery(target=range("coach"),bikeTarget=range("coachBike"))
-    val actual = recentCompletions(today,::read)
+    // The completed card has no steps. Read the confirmed duration separately.
+    val actual = recentCompletions(if (finished) today.plusDays(1) else today,::read)
     val completed = actual.filterNot { it.recovery }
-    val weekly = WeeklyTraining(today,actual)
+    val weekly = WeeklyTraining(today,actual,observed)
     var circuits = 0
     var yesterdayMinutes = 0
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
@@ -140,7 +142,8 @@ internal fun trainingWeek(
         streak = if (busy) streak + 1 else 0
         weekly.reserve(day,plan)
         if (plan.totalSeconds >= 3000) circuits++
-        yesterdayMinutes = plan.totalSeconds / 60
+        yesterdayMinutes = if (offset == 0L && finished)
+            actual.firstOrNull { it.day == today }?.minutes ?: 0 else plan.totalSeconds / 60
         if (plan.mode in setOf(CoachMode.WALK,CoachMode.BIKE) || profile == null) lastMode = plan.mode
         TrainingDay(day,shift,plan)
     }

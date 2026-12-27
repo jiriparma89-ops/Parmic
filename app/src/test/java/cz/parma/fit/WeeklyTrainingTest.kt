@@ -86,4 +86,59 @@ class WeeklyTrainingTest {
         assertTrue(lifePlan(active,Movement(19000),null,false,false,null).plan.steps.isEmpty())
         assertTrue(lifePlan(active,Movement(),null,false,false,10).plan.steps.isEmpty())
     }
+
+    @Test fun completedCardAndDelayedWatchImportReserveOneHour() {
+        val yesterday=start.minusDays(1)
+        val shifts=JSONObject().apply { repeat(7) { put(start.plusDays(it.toLong()).toString(),"V") } }
+        val settings=mapOf("shifts" to shifts.toString(), "profile.$start" to profile.encode(),
+            "completed.$start" to "WALK:60","mix.$start" to "40:20:0","effort.$start" to "RIGHT",
+            "completed.$yesterday" to "BIKE:60","mix.$yesterday" to "40:20:1","effort.$yesterday" to "RIGHT")
+        val done=GuidedPlan("Dokončeno",emptyList(),"")
+        fun outlook(observed:Map<LocalDate,Long>) = trainingWeek(start,done,settings,true,observed=observed)
+        val timer=outlook(emptyMap())
+        assertSame(done,timer.first().plan)
+        assertTrue(timer[1].plan.activeRecovery)
+        assertEquals(CoachMode.BIKE,timer[1].plan.mode)
+        assertEquals(timer,outlook(mapOf(yesterday to 60L,start to 60L)))
+        val extra=outlook(mapOf(start.minusDays(2) to 90L))
+        assertTrue(extra[1].plan.steps.isEmpty())
+        assertTrue(extra[1].plan.note.contains("210 min"))
+        assertEquals(timer,outlook(emptyMap()))
+    }
+
+    @Test fun importedActivityAloneCannotIncreaseFitnessOrReplaceRunningSession() {
+        val today=month().first().plan
+        val shifts=JSONObject().apply { repeat(7) { put(start.plusDays(it.toLong()).toString(),"V") } }
+        val settings=mapOf("shifts" to shifts.toString(),"profile.$start" to profile.encode())
+        val watch=mapOf(start.minusDays(1) to 160L,start to 40L)
+        val rows=trainingWeek(start,today,settings,observed=watch)
+        assertSame(today,rows.first().plan)
+        assertTrue(rows[1].plan.steps.isEmpty())
+        assertTrue(rows[1].plan.note.contains("220 min"))
+        assertEquals(220,WeeklyTraining(start,emptyList(),watch).choose(start,"V",profile).limit)
+    }
+
+    @Test fun delayedRideAndSeparateGardenWorkHaveOneTimeline() {
+        val zone=ZoneId.of("Europe/Prague")
+        val begin=start.atTime(9,0).atZone(zone).toInstant()
+        val end=begin.plusSeconds(3600)
+        val session=GuidedSession.start(month().first().plan,start,0,startedAt=begin.toEpochMilli())
+        val window=TrainingWindow(session,begin,end)
+        fun record(offset:Long,minutes:Long)=CoachRecord(
+            WorkoutSession(begin.plusSeconds(offset*60),begin.plusSeconds((offset+minutes)*60),0,GARMIN_ORIGIN),
+            emptyList(),true)
+        val cardio=record(0,40)
+        val work=record(120,30)
+        fun minutes(vararg rows:CoachRecord):Long? {
+            val data=CoachActivity(LocalTime.NOON,true,records=rows.toList(),completedRecords=rows.toList(),
+                confirmedWindows=listOf(window))
+            return observedTrainingMinutes(data,start,zone,end.plusSeconds(7200))[start]
+        }
+        assertEquals(60L,minutes(cardio,cardio))
+        assertEquals(90L,minutes(cardio,work,work))
+        assertEquals(90L,minutes(work))
+        assertEquals(100L,minutes(cardio,work,record(140,20)))
+        assertEquals(65L,minutes(cardio,record(50,15)))
+        assertEquals(80L,minutes(record(-10,80),cardio))
+    }
 }

@@ -68,3 +68,16 @@ Denní cíl a trend hmotnosti pocházejí ze společného datovaného profilu. P
 | 29. | volno | Lehké kardio · spinning · 60 min | střed těla vsedě 20 min |
 | 30. | volno | Odpočinek | Do týdenního stropu se nevejde ani lehkých 20 minut. |
 | 31. | volno | Intervaly · pás · 60 min | kondice vsedě 20 min |
+
+## Kontrola po dokončení a synchronizaci
+
+Výhled čte délku dokončené sestavy z potvrzené historie, i když dnešní karta už ukazuje jen „Dokončeno“. Když Garmin doplní záznamy, přepočítá se výhled nad stejnými minutami jako denní doporučení. Započtou se jen dokončené úseky a překrývající se záznamy zabírají čas jednou.
+
+| Modelový příklad | Započtená zátěž |
+|---|---:|
+| Hodina v Parmicu a dvě kopie prvních 40 minut z Garminu | 60 min |
+| Totéž a dalších 30 minut práce o hodinu později | 90 min |
+| Další záznam částečně překrývá konec hodiny a končí o 5 minut později | 65 min |
+| Garmin začal o 10 minut dřív a skončil o 10 minut později | 80 min |
+
+U neznámého překryvu se použije vyšší doložený denní součet. Výhled se při pozdním importu přepočte bez přepisování běžící sestavy. Dvě dokončené hodiny ve dvou dnech proto mohou změnit zítřejší návrh na aktivní regeneraci i bez hodinek.
