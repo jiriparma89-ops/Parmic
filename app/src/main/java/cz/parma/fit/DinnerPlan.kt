@@ -3,7 +3,7 @@ package cz.parma.fit
 import kotlin.math.roundToInt
 
 // Rounded reference estimates per 100 g, USDA FoodData Central, SR Legacy.
-// Weights refer to the prepared ingredients named here. No added oil.
+// Weights refer to the prepared ingredients named here. Oil is included only when listed.
 internal enum class PantryItem(val label: String, val energy: Int, val protein: Double, val carbs: Double, val fat: Double) {
     RICE("Vařená bílá rýže", 130, 2.7, 28.2, 0.3),
     CHICKPEAS("Vařená cizrna", 164, 8.9, 27.4, 2.6),
@@ -16,7 +16,11 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     APPLE("Jablko se slupkou bez jádřince", 52, 0.3, 13.8, 0.2),
     EGG("Vejce natvrdo bez skořápky", 155, 12.6, 1.1, 10.6),
     RYE("Žitný chléb (lepek)", 259, 8.5, 48.3, 3.3),
-    LENTILS("Vařená čočka", 116, 9.0, 20.1, 0.4)
+    LENTILS("Vařená čočka", 116, 9.0, 20.1, 0.4),
+    CHICKEN("Pečené kuřecí prso bez kůže", 165, 31.0, 0.0, 3.6),
+    OIL("Olivový olej", 884, 0.0, 0.0, 100.0),
+    COTTAGE("Cottage 4 % tuku (mléko)", 98, 11.1, 3.4, 4.3),
+    SEEDS("Slunečnicová semínka loupaná", 584, 20.8, 20.0, 51.5)
 }
 
 internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
@@ -82,7 +86,43 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
         mapOf(PantryItem.POTATO to 180, PantryItem.CUCUMBER to 80, PantryItem.LENTILS to 120, PantryItem.CHICKPEAS to 90)),
     CHICKPEA_DIP("Cizrnový dip s okurkou",
         "Cizrnu rozmixuj s trochou vody na jemný dip. Okurku nakrájej na hranolky. Uchovej v chladu.",
-        mapOf(PantryItem.CHICKPEAS to 115, PantryItem.CUCUMBER to 120))
+        mapOf(PantryItem.CHICKPEAS to 115, PantryItem.CUCUMBER to 120)),
+    OAT_APPLE_SEEDS("Ovesný pohár s jablkem a semínky",
+        "Vločky nech v jogurtu v chladu změknout. Vmíchej nakrájené jablko a posyp semínky.",
+        mapOf(PantryItem.OATS to 60, PantryItem.YOGURT to 140, PantryItem.APPLE to 100, PantryItem.SEEDS to 20)),
+    SAVORY_TOAST("Topinky s cizrnovou pomazánkou",
+        "Cizrnu rozmačkej s olejem a trochou vody. Natři na nasucho opečený chléb a přidej rajčata.",
+        mapOf(PantryItem.RYE to 90, PantryItem.CHICKPEAS to 125, PantryItem.OIL to 10, PantryItem.TOMATO to 80)),
+    COTTAGE_OATS("Vločky s cottage a jablkem",
+        "Vločky zalij trochou horké vody. Po zchladnutí vmíchej cottage a nastrouhané jablko.",
+        mapOf(PantryItem.OATS to 50, PantryItem.COTTAGE to 140, PantryItem.APPLE to 100)),
+    CHICKEN_RICE("Kuře s rýží a rajčaty",
+        "Prohřej propečené kuře a rýži. Přidej rajčata s olejem. Do krabičky rychle zchlaď a udržuj v chladu.",
+        mapOf(PantryItem.CHICKEN to 115, PantryItem.RICE to 210, PantryItem.TOMATO to 100, PantryItem.OIL to 15)),
+    CHICKEN_POTATO("Kuřecí salát s bramborami",
+        "Vychladlé vařené brambory a propečené maso nakrájej. Přidej okurku a olej. Uchovej v chladu.",
+        mapOf(PantryItem.CHICKEN to 110, PantryItem.POTATO to 250, PantryItem.CUCUMBER to 90, PantryItem.OIL to 18)),
+    LENTIL_RICE("Čočka s rýží a semínky",
+        "Prohřej čočku a rýži. Vmíchej olej a nakrájená rajčata. Posyp semínky.",
+        mapOf(PantryItem.LENTILS to 180, PantryItem.RICE to 150, PantryItem.TOMATO to 80, PantryItem.SEEDS to 20, PantryItem.OIL to 10)),
+    CHICKEN_BREAD("Žitné sendviče s kuřetem",
+        "Na plátky chleba rozděl propečené maso a okurku. Zakápni olejem, přiklop a uchovej v chladu.",
+        mapOf(PantryItem.RYE to 130, PantryItem.CHICKEN to 100, PantryItem.CUCUMBER to 100, PantryItem.OIL to 10)),
+    COTTAGE_BREAD("Chléb s cottage a rajčaty",
+        "Cottage rozetři na chléb, přidej rajčata a posyp semínky.",
+        mapOf(PantryItem.RYE to 95, PantryItem.COTTAGE to 150, PantryItem.TOMATO to 80, PantryItem.SEEDS to 15)),
+    COTTAGE_APPLE("Jablko s cottage",
+        "Jablko nakrájej na kostičky, vmíchej cottage a posyp semínky. Přenes v chladu.",
+        mapOf(PantryItem.APPLE to 120, PantryItem.COTTAGE to 150, PantryItem.SEEDS to 15)),
+    OAT_SEEDS("Banánová kaše se semínky",
+        "Vločky povař ve vodě. Přidej rozmačkaný banán, jogurt a semínka.",
+        mapOf(PantryItem.OATS to 65, PantryItem.YOGURT to 140, PantryItem.BANANA to 100, PantryItem.SEEDS to 15)),
+    APPLE_SEEDS("Jablko se semínky",
+        "Jablko nakrájej. Semínka zabal zvlášť a přisyp až při jídle.",
+        mapOf(PantryItem.APPLE to 155, PantryItem.SEEDS to 30)),
+    RICE_CHICKPEA("Cizrnová miska s okurkou",
+        "Do rýže vmíchej cizrnu, olej a nakrájenou okurku. Po přípravě rychle zchlaď a ulož do lednice.",
+        mapOf(PantryItem.RICE to 150, PantryItem.CHICKPEAS to 160, PantryItem.CUCUMBER to 90, PantryItem.OIL to 15))
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {

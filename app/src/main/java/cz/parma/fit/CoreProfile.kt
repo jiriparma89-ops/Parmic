@@ -10,11 +10,20 @@ internal data class CoreProfile(
     val height: Int, val male: Boolean, val activity: Int, val capacity: Int,
     val excluded: Set<PantryItem>, val manual: Int? = null,
     val kind: GoalKind = GoalKind.LOSE, val paused: Boolean = false, val rapidChange:Boolean = false,
-    val customRestrictions:String = "", val phase:TrainingPhase? = null
+    val customRestrictions:String = "", val phase:TrainingPhase? = null,
+    val favorites:Set<PantryItem> = emptySet(),
+    val dislikes:Set<PantryItem> = emptySet(),
+    val enabledExtras:Set<PantryItem> = emptySet()
 ) {
     fun encode(): String {
         val fields=listOf(if(customRestrictions.isEmpty()) "1" else "2", currentKg, targetKg, deadline, age, height, male, activity,
         capacity, excluded.joinToString(","){it.name}, manual ?: "", kind.name, paused).joinToString("|")
+        if (favorites.isNotEmpty() || dislikes.isNotEmpty() || enabledExtras.isNotEmpty()) {
+            val preferences = listOf(favorites,dislikes,enabledExtras).joinToString("|") { set ->
+                set.joinToString(",") { it.name }
+            }
+            return "3" + fields.drop(1) + "|" + preferences + "|" + customRestrictions
+        }
         return if(customRestrictions.isEmpty()) fields else fields+"|"+customRestrictions
     }
 
@@ -37,13 +46,18 @@ internal fun effective(prefix:String, day:LocalDate, settings:Map<String,*>) =
     }.filter { it<=day }.maxOrNull()
 
 private fun readProfile(date:LocalDate, settings:Map<String,*>) = runCatching {
-    val p = (settings["profile.$date"] as String).split("|", limit=14)
-    require((p.size==13 && p[0]=="1") || (p.size==14 && p[0]=="2" && p[13].isNotBlank()))
+    val p = (settings["profile.$date"] as String).let { raw ->
+        raw.split("|", limit=if (raw.startsWith("3|")) 17 else 14)
+    }
+    fun items(index:Int) = if (p[0] != "3" || p[index].isEmpty()) emptySet()
+        else p[index].split(",").map { PantryItem.valueOf(it) }.toSet()
+    require((p.size==13 && p[0]=="1") || (p.size==14 && p[0]=="2" && p[13].isNotBlank()) || (p.size==17 && p[0]=="3"))
     CoreProfile(p[1].toDouble(),p[2].toDouble(),LocalDate.parse(p[3]),p[4].toInt(),p[5].toInt(),
         p[6].toBooleanStrict(),p[7].toInt(),p[8].toInt(),
         if(p[9].isEmpty()) emptySet() else p[9].split(",").map { PantryItem.valueOf(it) }.toSet(),
         p[10].takeIf { it.isNotBlank() }?.toInt(),GoalKind.valueOf(p[11]),p[12].toBooleanStrict(),
-        customRestrictions=p.getOrNull(13).orEmpty()
+        customRestrictions=if (p.size==17) p[16] else p.getOrNull(13).orEmpty(),
+        favorites=items(13), dislikes=items(14), enabledExtras=items(15)
     ).also { require(it.error(date)==null) }
 }.getOrNull()
 
@@ -102,6 +116,7 @@ internal fun energyPlan(day:LocalDate,settings:Map<String,*>): EnergyPlan? {
         reached -> "Hmotnost je u cíle nebo za ním. Plán udržování."
         day>=p.deadline -> "Termín uplynul. Ověř váhu a nastav další cíl."
         program?.maintain==true -> "Týdenní kontrola pozastavila deficit. Ověř váhu a cíl."
+        p.kind==GoalKind.LOSE && delta>=0 -> "Při minimálním příjmu nevychází deficit. Termín nelze odhadnout. Zvaž udržování a konzultaci s odborníkem."
         projected!=null && projected>p.deadline.plusDays(1) -> "Příliš krátký termín. Tempo je omezené."
         trend!=null -> "Přepočet podle týdenních průměrů vážení od ${reference.format(weightCalendarDate)}."
         else -> "Odhad podle profilu a obvyklé aktivity."
@@ -130,4 +145,19 @@ internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
         append("Výdej ≈ ${plan.expenditure} kcal/den")
         plan.projected?.let { append(" • orientační výhled ${it.format(weightCalendarDate)}") }
     }
+}
+
+// Use the same dated, smoothed weight as the energy budget. Do not edit saved goals.
+internal fun trainingProfile(day:LocalDate, settings:Map<String,*>) : CoreProfile? {
+    val profile = profileOn(day,settings) ?: return null
+    val start = effective("profile.",day,settings) ?: return profile
+    val average = trendOn(day,start,settings)?.second?.last() ?: return profile
+    return profile.copy(currentKg=average)
+}
+
+// Reuse the same capped calculation as the diary, including the resting-energy floor.
+internal fun CoreProfile.alternativeDeadline(day:LocalDate):LocalDate? {
+    if(manual!=null || paused || kind!=GoalKind.LOSE || error(day)!=null) return null
+    val plan=energyPlan(day,mapOf("profile.$day" to encode())) ?: return null
+    return plan.projected?.takeIf { it>deadline.plusDays(1) && it<=day.plusYears(5) }
 }

@@ -85,7 +85,7 @@ internal fun reconcileToday(
         return CoachResult(GuidedPlan("Vyčkat na dokončený záznam", emptyList(), note), importText = note)
     }
     val eligible = if (mix == null) complete else complete.filter {
-        it.session.isStrength() || it.session.isCardio()
+        (!original.activeRecovery && it.session.isStrength()) || it.session.isCardio()
     }
     if (eligible.isEmpty()) {
         val note = "$before\n$observed\nTyp aktivity nelze přiřadit ke kardiu ani kalistenice. Dnes další zátěž nepřidávám."
@@ -117,7 +117,7 @@ internal fun reconcileToday(
         val minutes = minOf(elapsed.toMinutes(),plan.minutes.toLong())
         val details = complete.joinToString("\n") { it.describe(zone) }
         val text = "$before\n$details\nGarmin • shodný typ kardia. Započteno $minutes z ${plan.minutes} min." +
-            (if (mix != null) " Kalisteniku tím nepotvrzuji." else "") +
+            (if (mix != null && !original.activeRecovery) " Kalisteniku tím nepotvrzuji." else "") +
             "\nSkutečný pohyb je v denní zátěži. Další trénink dnes nepřidávám."
         return CoachResult(GuidedPlan("Kardio započteno • odpočinek",emptyList(),text),options,key,minutes,text)
     }
@@ -148,6 +148,7 @@ internal fun reconcileToday(
     val remaining = blockMinutes - credited
     val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
     val blockNote = when {
+        original.activeRecovery -> " Pouze lehký pohyb bez zklidnění."
         mix == null -> ""
         strength -> " Jen kalistenika. Kardio tím není potvrzené."
         else -> " Jen kardio. Kalistenika tím není potvrzená."

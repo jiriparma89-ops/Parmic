@@ -1,0 +1,147 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// Prepared weights. Keep produce and the protein portion stable while changing the
+// side independently. Whole eggs are counted as about 50 g of edible weight.
+private val portions by lazy {
+    Dinner.entries.associateWith { dish ->
+        val variants = mutableSetOf<DinnerBatch>()
+        for (size in listOf(0.75,1.0,1.2)) for (side in listOf(0.65,0.85,1.0,1.2,1.4)) {
+            val grams = dish.grams.mapValues { (item,g) ->
+                fun steps(factor:Double, step:Int, cap:Int) =
+                    ((g*factor/step).roundToInt()*step).coerceIn(step,cap)
+                when (item) {
+                    PantryItem.EGG -> steps(size,50,100)
+                    PantryItem.CHICKEN -> steps(size,10,160)
+                    PantryItem.COTTAGE -> steps(size,25,200)
+                    PantryItem.RICE,PantryItem.POTATO -> steps(side,10,260)
+                    PantryItem.RYE -> steps(side,10,150)
+                    PantryItem.OATS -> steps(side,5,90)
+                    PantryItem.OIL -> steps(size,5,20)
+                    PantryItem.SEEDS -> steps(size,5,30)
+                    PantryItem.TOMATO,PantryItem.CUCUMBER -> steps(1.0,10,140)
+                    else -> steps(size,10,220)
+                }
+            }
+            variants.add(DinnerBatch(dish,1,grams))
+        }
+        variants.toList()
+    }
+}
+
+internal fun extraDishes(slot:MealSlot, packed:Boolean) = when {
+    packed -> listOf(Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,Dinner.RICE_CHICKPEA)
+    slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_SEEDS,Dinner.COTTAGE_BREAD,Dinner.OAT_APPLE_SEEDS,Dinner.SAVORY_TOAST,Dinner.COTTAGE_OATS)
+    slot == MealSlot.SNACK -> listOf(Dinner.APPLE_SEEDS,Dinner.COTTAGE_APPLE,Dinner.COTTAGE_OATS)
+    else -> listOf(Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,
+        Dinner.RICE_CHICKPEA,Dinner.LENTIL_RICE,Dinner.COTTAGE_BREAD)
+}
+
+private data class Combination(val plates:List<DinnerBatch> = emptyList(), val kcal:Int=0,
+    val protein:Int=0,val fat:Int=0,val carbs:Int=0,val penalty:Double=0.0,val score:Double=0.0)
+
+private fun MealSlot.massLimit() = when(this) {
+    MealSlot.BREAKFAST -> 460
+    MealSlot.SNACK -> 350
+    else -> 580
+}
+
+internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>):Map<MealSlot,DinnerBatch> {
+    val profile = profileOn(date,settings) ?: return emptyMap()
+    val goal = energyPlan(date,settings) ?: return emptyMap()
+    val eaten = intake(date) ?: return emptyMap()
+    val remaining = goal.kcal - eaten.kcal
+    if (remaining <= 0) return emptyMap()
+    val active = minutes >= 20
+    val slots = pending(date)
+    val available = stockOn(date).toMutableMap()
+    earlier.forEach { batch -> batch.perPlate.forEach { (item,g) ->
+        available[item] = (available.getValue(item)-g*batch.portions).coerceAtLeast(0)
+    } }
+    // Move part of the existing allowance to the snack on training days.
+    fun weight(slot:MealSlot) = when(slot) {
+        MealSlot.BREAKFAST -> 25
+        MealSlot.SNACK -> if (active) 18 else 14
+        MealSlot.LUNCH -> if (active) 30 else 32
+        MealSlot.DINNER -> if (active) 27 else 29
+    }
+    val total = slots.keys.sumOf(::weight)
+    var cumulative = 0
+    var beam = listOf(Combination())
+    val planned = mutableListOf<MealSlot>()
+    for ((slot,original) in slots) {
+        val ideal = remaining.toDouble()*weight(slot)/total
+        cumulative += weight(slot)
+        val target = remaining.toDouble()*cumulative/total
+        val share = target/goal.kcal
+        val saved = existing(date,slot)
+        val recovery = afterWorkout(date)?.slot == slot
+        val paired = if (packed(date,slot) && packed(date.minusDays(1),slot)) previous[slot]?.dish else null
+        val options = options(slot,date).map { it.dish }.toMutableSet()
+        saved?.let { options.add(it.dish) }
+        val blocked = profile.blocked
+        val candidates = options.filter { dish -> dish.grams.keys.none { it in blocked } }.flatMap { dish ->
+            val custom = saved?.takeIf { it.dish == dish }
+            val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
+            val repeat = earlier.takeLast(12).count { it.dish==dish }
+            val bonus = when {
+                custom != null -> 300.0
+                paired == dish && repeat == 1 -> 85.0
+                else -> -repeat*52.0
+            } + (if (dish.grams.keys.any { it in profile.favorites }) 16 else 0)
+            variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
+                .map { batch ->
+                    val b = if (batch.portions==original.portions) batch else batch.copy(portions=original.portions)
+                    val supply = b.perPlate.entries.sumOf { (item,g) ->
+                        val usable = minOf(g,available.getValue(item))
+                        usable * (if ((expires[item] ?: LocalDate.MAX) <= date.plusDays(2)) 0.25 else 0.08)
+                    }
+                    val fuel = if (active && slot==MealSlot.SNACK) abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
+                        else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
+                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply)
+                }.sortedBy { it.second }.take(4)
+        }
+        if (candidates.isEmpty()) continue
+        val next = mutableListOf<Combination>()
+        for (state in beam) for ((b,cost) in candidates) {
+            val energy = state.kcal+b.kcal
+            if (energy > remaining) continue
+            val protein = state.protein+b.protein
+            val fat = state.fat+b.fat
+            val carbs = state.carbs+b.carbs
+            val penalty = state.penalty + cost + if (state.plates.any { it.dish==b.dish }) 180 else 0
+            // Logged meals may lack macros. Only assess the share proposed here.
+            val score = penalty + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
+                abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
+                abs(goal.carbs*share-carbs)*0.8
+            next.add(Combination(state.plates+b,energy,protein,fat,carbs,penalty,score))
+        }
+        if (next.isEmpty()) continue
+        beam = next.sortedBy { it.score }.take(16)
+        planned.add(slot)
+    }
+    val best = beam.first()
+    val result = planned.zip(best.plates).toMap().toMutableMap()
+    // Close a small residual with one practical increment of a side, never by
+    // scaling every ingredient or enlarging an already full plate.
+    val gap = remaining - best.kcal
+    if (gap in 5..60) for (slot in planned.asReversed()) {
+        val batch = result.getValue(slot)
+        if (existing(date,slot) != null) continue
+        val item = batch.perPlate.keys.firstOrNull {
+            it == PantryItem.RICE || it == PantryItem.POTATO || it == PantryItem.RYE || it == PantryItem.OATS
+        } ?: continue
+        val extra = minOf(30,slot.massLimit()-batch.perPlate.values.sum(),gap*100/item.energy)/5*5
+        if (extra <= 0) continue
+        val updated = batch.copy(perPlate=batch.perPlate + (item to batch.perPlate.getValue(item)+extra))
+        if (updated.kcal-batch.kcal in 1..gap) {
+            result[slot] = updated
+            break
+        }
+    }
+    return result
+}

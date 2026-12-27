@@ -10,6 +10,10 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     fun names(item:PantryItem,vararg terms:String){
         (terms.toList()+item.label).forEach { put(term(it),setOf(item)) }
     }
+    names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
+    names(PantryItem.OIL,"olej")
+    names(PantryItem.COTTAGE,"cottage")
+    names(PantryItem.SEEDS,"semínka","slunečnice","slunečnicová semínka")
     names(PantryItem.RICE,"rýže","rýži")
     names(PantryItem.CHICKPEAS,"cizrna","cizrnu")
     names(PantryItem.TOMATO,"rajče","rajčata","rajčatům")
@@ -46,4 +50,13 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-internal val CoreProfile.blocked get()=excluded+restrictions(customRestrictions).blocked
+internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS)
+
+internal val CoreProfile.blocked: Set<PantryItem> get() {
+    val medical = excluded + restrictions(customRestrictions).blocked
+    val dairy = if (PantryItem.YOGURT in medical) setOf(PantryItem.COTTAGE) else emptySet()
+    return medical + dairy + dislikes + (extraFoods - enabledExtras)
+}
+
+internal val CoreProfile.canReuseDiary get() =
+    excluded.isEmpty() && dislikes.isEmpty() && restrictions(customRestrictions).blocked.isEmpty()

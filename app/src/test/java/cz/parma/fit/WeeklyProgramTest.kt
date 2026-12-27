@@ -116,4 +116,12 @@ class WeeklyProgramTest {
         val protected=review(s=prefs(p=person.copy(manual=2200)),w=weights.mapValues { if(it.key>=today.minusDays(7)) 93.0 else 95.0 })
         assertEquals(2200,energyPlan(today,prefs(p=person.copy(manual=2200))+("program.$today" to protected.encode()))?.kcal)
     }
+
+    @Test fun activeRecoveryIsNotProofOfReadinessForIntervals() {
+        val date=today.minusDays(2)
+        val restored=guided + mapOf("activeRecovery.$date" to "true","completed.$date" to "BIKE:20","mix.$date" to "16:4:0")
+        val week=review(g=restored)
+        assertEquals(TrainingPhase.BASE,week.phase)
+        assertTrue(week.report.contains("Aktivní regenerace • 1×, 20 min"))
+    }
 }

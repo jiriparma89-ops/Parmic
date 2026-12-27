@@ -81,7 +81,8 @@ internal fun postTraining(activity: CoachActivity?, settings: Map<String,*>, day
         val row = matches[timer]
         buildString {
             appendLine("${clock.format(timer.start)} • plán ${plan.totalSeconds / 60} min")
-            plan.mix?.let { appendLine("Kardio ${it.cardio} min + kalistenika ${it.strength} min") }
+            if (plan.activeRecovery) appendLine("Aktivní regenerace • 16 min lehce a 4 min uvolnění")
+            else plan.mix?.let { appendLine("Kardio ${it.cardio} min + kalistenika ${it.strength} min") }
             if (work.isNotEmpty()) {
                 appendLine("Potvrzené intervaly v Parmicu ${performed.size}/${work.size}")
                 if (exercises.isNotEmpty()) appendLine(exercises.joinToString())

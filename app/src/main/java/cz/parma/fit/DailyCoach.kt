@@ -156,8 +156,9 @@ internal fun coachForToday(
 ): CoachResult {
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
-    val completed = recentCompletions(day, decision)
-    val history = weeklyRecovery(day, withConfirmedMinutes(activity?.history, completed), pastShifts)
+    val actual = recentCompletions(day, decision)
+    val completed = actual.filterNot { it.recovery }
+    val history = weeklyRecovery(day, withConfirmedMinutes(activity?.history, actual), pastShifts)
     // A single spike, duplicate samples or separate walks cannot establish
     // repeated elevated readings. This can only lighten an existing plan.
     val limit = recovery.target?.last
@@ -177,7 +178,9 @@ internal fun coachForToday(
         !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
         garminBaseline(day,zone,activity,shift,recovery,decision) else null
     val full = automatic && capacity == 60
-    val previousDevice = completed.firstOrNull { it.mode in setOf(CoachMode.WALK,CoachMode.BIKE) }?.mode
+    val choice = if (full && goal == GoalKind.LOSE && profile != null && !profile.rapidChange)
+        WeeklyTraining(day,actual,activity?.history?.minutes.orEmpty()).choose(day,shift,profile) else null
+    val previousDevice = actual.firstOrNull { it.mode in setOf(CoachMode.WALK,CoachMode.BIKE) }?.mode
     val defaultSport = seed?.mode ?: if (automatic && capacity != null && previousDevice != null)
         alternateDevice(previousDevice) else if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
     val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
@@ -252,35 +255,53 @@ internal fun coachForToday(
         !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (!legacy && last.mix == null && last.minutes < 10)))
     val limited = capacity != null && capacity < 12 && single.totalSeconds > capacity * 60
-    val proposed = if (limited) {
+    val afterFull = actual.firstOrNull()?.let { it.day == day.minusDays(1) && it.minutes == 60 &&
+        it.rating in setOf(Effort.RIGHT,Effort.EASY) } == true
+    val safeAfterFull = choice != null && afterFull && warning == null && !repeatedHigh &&
+        week?.adjustment != WeekAdjustment.REST && single.steps.isNotEmpty() &&
+        sport != CoachMode.STRENGTH && shift in setOf("R","R2","SD","V","D") && previous.isNotBlank() &&
+        baseline?.activityKnown == true && !baseline.hasActivity && (baseline.sleep?.upperMinutes ?: 0) >= 420 &&
+        !nearBed && !evening && !recovery.shorter && !recovery.lowEnergy &&
+        (activity?.history?.minutes?.get(day.minusDays(1)) ?: 0) <= 60
+    val proposed = if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
+        GuidedPlan("Úplný odpočinek",emptyList(),choice.note)
+    } else if (choice?.kind == TrainingLoad.RECOVERY && (combine || safeAfterFull)) {
+        recoveryPlan(sport,0,choice.note)
+    } else if (limited) {
         if (capacity!! < 8) GuidedPlan("Regenerace • krátká výdrž",emptyList(),
             "V profilu máš méně než osm minut. Bezpečné prodloužení prober s fyzioterapeutem.")
         else dailyAdvice(now,shift,previous,goal,baseline,skipped,manual != null,recovery,manual,day,
             mainOverride = if (capacity < 10) 2 else 4, selectedMode=sport, range=range)
-    } else if (combine && (capacity == null || capacity >= 12)) {
-        val mix = if (legacy && week == null || lighterHour) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
+    } else if ((combine || safeAfterFull) && (capacity == null || capacity >= 12)) {
+        val mix = if (legacy && week == null || lighterHour || safeAfterFull) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
-        val easy = profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
+        val easy = profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || choice?.kind == TrainingLoad.LIGHT || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
         val note = if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
-        mixedPlan(single.title.substringBefore(" • "),sport,mix,easy,note)
+        val label = if (choice != null && mix.total == 60)
+            " • " + (if (easy) TrainingLoad.LIGHT.label else if (profile?.phase == TrainingPhase.STRENGTH) "Síla" else TrainingLoad.TEMPO.label) else ""
+        mixedPlan(single.title.substringBefore(" • ") + label,sport,mix,easy,
+            if (choice != null) "$note\n${choice.note}" else note)
     } else single
-    val routine = if (proposed.mix == null) proposed else adaptRoutine(proposed, day, decision, profile?.phase)
-    val strained = combine && activity != null &&
+    val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed,day,decision,profile?.phase)
+    val strained = (combine || safeAfterFull) && !routine.activeRecovery && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
     val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,
         false, recovery, today = day, lighten = true, selectedMode = sport, range = range) else routine
     val estimate = if (personalized.mix?.strength == 20)
         "\n" + personalized.energyEstimate(profile?.currentKg) else ""
-    val measured = personalized.copy(note=personalized.note+estimate,target = range?.takeIf { personalized.steps.isNotEmpty() })
+    val measured = personalized.copy(note=personalized.note+estimate,target = range?.takeIf { !personalized.activeRecovery && personalized.steps.isNotEmpty() })
     val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
-        if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
+        if (proposed.activeRecovery) choice?.reason
+        else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +
                 " Nechávám zvládnutou hodinu s velmi lehkým tempem a delšími pauzami."
+            proposed.mix.total == 60 && !personalized.easy && profile?.phase == TrainingPhase.STRENGTH ->
+                "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."

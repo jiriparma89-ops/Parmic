@@ -6,7 +6,7 @@ internal enum class Effort(val label: String) {
     EASY("Příliš lehké"), RIGHT("Akorát"), HARD("Příliš těžké")
 }
 
-internal data class Completion(val day: LocalDate, val mode: CoachMode, val minutes: Int, val rating: Effort?, val mix: Mix? = null)
+internal data class Completion(val day: LocalDate, val mode: CoachMode, val minutes: Int, val rating: Effort?, val mix: Mix? = null, val recovery:Boolean = false)
 internal data class Progression(val minutes: Int, val reason: String)
 
 // Only a confirmed, complete guided session is eligible. A stopped timer, imported
@@ -23,7 +23,7 @@ internal fun recentCompletions(day: LocalDate, read: (String) -> String?): List<
         }
             ?: return@mapNotNull null
         val rating = read("effort.$date")
-        Completion(date, mode, minutes, Effort.entries.find { it.name == rating }, mix)
+        Completion(date, mode, minutes, Effort.entries.find { it.name == rating }, mix, read("activeRecovery.$date") == "true")
     }
 
 // A guided session may be the watch session. Never add those totals together.

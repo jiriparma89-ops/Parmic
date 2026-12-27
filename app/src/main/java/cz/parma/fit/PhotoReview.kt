@@ -91,7 +91,7 @@ internal fun ComponentActivity.reviewFoodPhoto(uri: Uri, prefill: (PhotoPortion)
             val summary = buildString {
                 appendLine(portion.description)
                 appendLine("≈ ${portion.kcal} kcal • bílkoviny ${portion.protein} g • sacharidy ${portion.carbs} g • tuky ${portion.fat} g")
-                appendLine("USDA FoodData Central. Pouze zadané suroviny, bez přidaného oleje. Do deníku lze přenést název, kcal a bílkoviny.")
+                appendLine("USDA FoodData Central. Pouze zadané suroviny včetně oleje, pokud byl zadán. Do deníku lze přenést název, kcal a bílkoviny.")
                 val excluded=profileOn(java.time.LocalDate.now(),diaryPrefs("parma_fit",0).all)?.blocked
                 if(excluded!=null) appendLine("\nDalší nápady z místních receptů na jednu porci. Zkontroluj alergeny.")
                 for (batch in portion.recipes().filter { it.allowedFor(excluded) }) {

@@ -182,3 +182,6 @@ Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, 
 ## Schválený dlouhodobý program po 0.8.3
 
 Před dalšími inovacemi ověřit vazbu týdenního hodnocení na recepty, porce a střídání základu, vytrvalosti, síly a odlehčení. Sledovat praktickou reakci na trénink v delším období. Vydání samo nepotvrzuje účinnost.
+
+## Po 0.8.4
+Prioritou je [společná akceptace](AUDIT_085.md). Návrh k posouzení po ověření jádra (P2, malý rozsah) • kontrola veřejných testovacích dat před odesláním. Varovat u ručně zapsaných vícedenních rozpisů a přiložených reportů. Kontrola musí fungovat lokálně bez výpisu hodnot a umožnit ověřené syntetické scénáře. Rizikem jsou falešné poplachy.

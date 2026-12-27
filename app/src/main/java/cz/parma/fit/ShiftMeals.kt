@@ -19,6 +19,8 @@ private fun DinnerBatch.quick(slot: MealSlot) = QuickPortion(slot, FoodPortion(
 // Never move the original meal, copy its photo, change stock, or create a synthetic shift date.
 internal fun shiftOffers(now: LocalDateTime, prefs: Map<String,*>, kitchen: Map<String,*>): ShiftOffers {
     val day = now.toLocalDate()
+    val profile=profileOn(day,prefs)
+    if(profile!=null && !profile.canReuseDiary) return ShiftOffers(null,null)
     val yesterday = day.minusDays(1)
     val previous = checkedShifts(prefs["shifts"])?.optString(yesterday.toString())
     val afterMidnight = previous in setOf("N","N2") && now.hour < 6
@@ -26,7 +28,7 @@ internal fun shiftOffers(now: LocalDateTime, prefs: Map<String,*>, kitchen: Map<
     val rows = runCatching { JSONArray(prefs["foods"] as? String ?: "[]") }.getOrNull()
         ?: return ShiftOffers(null,null)
     fun old(slot: MealSlot): DinnerBatch? =
-        (kitchen[slot.key(yesterday)] as? String)?.let { DinnerBatch.decode(it) }
+        (kitchen[slot.key(yesterday)] as? String)?.let { DinnerBatch.decode(it) }?.takeIf { profile==null || it.allowedFor(profile.blocked) }
     val priority = if (previous in setOf("N","N2")) listOf(MealSlot.DINNER, MealSlot.SNACK, MealSlot.LUNCH)
         else listOf(MealSlot.LUNCH, MealSlot.SNACK, MealSlot.DINNER)
     val repeat = priority.filterNot { it in current.recorded }.firstNotNullOfOrNull { slot ->
@@ -105,9 +107,9 @@ internal class ShiftMeals(
     private fun offers(): ShiftOffers {
         val prefs=diary.all
         val now=LocalDateTime.now()
-        val excluded=profileOn(now.toLocalDate(),prefs)?.blocked ?: return ShiftOffers(null,null)
+        val profile=profileOn(now.toLocalDate(),prefs) ?: return ShiftOffers(null,null)
         // Older diary entries lack complete ingredient provenance.
-        if(excluded.isNotEmpty()) return ShiftOffers(null,null)
+        if(!profile.canReuseDiary) return ShiftOffers(null,null)
         return shiftOffers(now,prefs,plan.all)
     }
     private fun bind(button: Button, title: String, choice: QuickPortion?, instant: Boolean,
@@ -141,7 +143,7 @@ internal class ShiftMeals(
         bind(this.repeat,if (immediate) "včerejší krabička" else "Předvyplnit včerejší krabičku",
             repeat,immediate,day) { offers().repeat }
         if (!direct) return
-        fun choices() = if(profileOn(day,diary.all)?.blocked?.isEmpty()!=true) emptyList() else familiarPortions(day,diary.all["foods"]).filterNot {
+        fun choices() = if(profileOn(day,diary.all)?.canReuseDiary!=true) emptyList() else familiarPortions(day,diary.all["foods"]).filterNot {
             repeat != null && it.slot == repeat.slot && it.food.name == repeat.food.name
         }
         val frequent = choices()
