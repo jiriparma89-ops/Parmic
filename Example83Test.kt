@@ -8,9 +8,9 @@ import androidx.health.connect.client.records.ExerciseSessionRecord as Session
 
 class Example83Test {
  @Test fun compare() {
-    val day=LocalDate.of(2026,12,27)
+    val day=LocalDate.of(2028,5,1)
     val profile=CoreProfile(95.0,85.0,day.plusDays(200),40,180,true,1,60,emptySet(),customRestrictions="laktóza")
-    val shifts=JSONObject().apply { repeat(30){put(day.plusDays(it.toLong()).toString(),"NVVRRVVV".getOrNull(it)?.toString() ?: "V")} }
+    val shifts=JSONObject().apply { repeat(30){put(day.plusDays(it.toLong()).toString(),"RRVNVVVR".getOrNull(it)?.toString() ?: "V")} }
     val prefs=mapOf("shifts" to shifts.toString(),"profile.$day" to profile.encode())
     val empty=emptyMap<String,String>()
     val rest=GuidedPlan("Odpočinek",emptyList(),"Noční směna")
