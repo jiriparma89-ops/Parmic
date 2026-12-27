@@ -1,0 +1,50 @@
+name: Signed Preview 29 to 31
+on:
+  push:
+    branches: [cloud/upgrade82]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, upgrade, gym]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52059743079 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          gh run download 52059743079 -n Parmic-Preview-0.8.2-31-4daf3395037a7238bac4346ffc0462ecb9761300 -D dist
+          gh release download preview-v0.8.1 -p Parmic-Preview.apk -O old.apk
+          echo '12234214c924f7619a33bb039fa4b576775f29aee3105d5eb65b7352a24e282c  old.apk' | sha256sum -c -
+          (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
+          cat dist/Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
+          diff old.apk.perm dist/Parmic-Preview.apk.perm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          script: bash ${{ matrix.mode }}.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Check-${{ matrix.mode }}
+          path: |
+            *.png
+            day.xml
+            current.xml
+            paused.xml
+            before
+            asleep
+            awake
