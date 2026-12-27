@@ -7,15 +7,30 @@ import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-internal fun MainActivity.refreshProfileTrend() {
+internal fun MainActivity.refreshProfileTrend(personal:PersonalHistory = PersonalHistory()) {
     val today=LocalDate.now()
     val prefs=diaryPrefs("parma_fit",Context.MODE_PRIVATE)
     val profile=profileOn(today,prefs.all) ?: return
     val history=weightHistory(diaryPrefs("parmic_manual_weight_kg",Context.MODE_PRIVATE).all,today)
-    val trend=weightTrend(history,today) ?: return
-    if(history.keys.none { it==today } || (prefs.contains("profile.$today") &&
-            kotlin.math.abs(profile.currentKg-trend.recentKg)>3)) return
-    prefs.edit().putString("profileTrend.${today.plusDays(1)}","${trend.previousKg}|${trend.recentKg}").apply()
+    val trend=weightTrend(history,today)?.takeIf {
+        today in history && it.recentKg in 40.0..300.0 && it.previousKg in 40.0..300.0 &&
+            (!prefs.contains("profile.$today") || kotlin.math.abs(profile.currentKg-it.recentKg)<=3)
+    }
+    val tomorrow=today.plusDays(1)
+    val closed=(1L..7L).map { today.minusDays(it) }
+    val steps=if(personal.day==today && personal.zone==java.time.ZoneId.systemDefault())
+        closed.mapNotNull { personal.steps[it] } else emptyList()
+    val foods=prefs.all["foods"]
+    val intake=if(trend==null || foods==null) emptyList() else closed.mapNotNull {
+        MealIntake.read(it,foods,true)?.takeIf { meal -> meal.recorded.size>=3 }?.kcal
+    }
+    val edit=prefs.edit()
+    if(trend!=null) edit.putString("profileTrend.$tomorrow","${trend.previousKg}|${trend.recentKg}")
+    else edit.remove("profileTrend.$tomorrow")
+    val adjustment=profile.adjustment(steps,intake,trend)
+    if(adjustment!=null) edit.putString("budgetAdjustment.$tomorrow",adjustment.encode())
+    else edit.remove("budgetAdjustment.$tomorrow")
+    edit.apply()
 }
 
 internal fun MainActivity.editProfile(saved:()->Unit) {
@@ -66,7 +81,21 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     val activity=select(listOf("Pohyb • málo","Pohyb • lehký","Pohyb • střední","Pohyb • vysoký"),original?.activity ?: 0)
     val kind=select(listOf("Automaticky podle hmotností")+GoalKind.entries.map { it.label },
         original?.kind?.takeIf { it==GoalKind.FITNESS || it==GoalKind.REGULARITY }?.let{it.ordinal+1} ?: 0)
-    val manual=field(row(),"Ruční kcal • prázdné = automaticky","manual",oldBudget)
+    val mode=RadioGroup(this).also { body.addView(it) }
+    fun modeButton(label:String)=RadioButton(this).apply {
+        text=label
+        id=android.view.View.generateViewId()
+        mode.addView(this)
+    }
+    val automatic=modeButton("Automaticky podle cíle")
+    val custom=modeButton("Ručně")
+    val manualRow=row()
+    val previous=oldBudget ?: (settings.all["lastManualKcal"] as? String)?.let(::parseBudget)
+    val manual=field(manualRow,"Denní příjem (kcal)","manual",previous)
+    mode.setOnCheckedChangeListener { _,id ->
+        manualRow.visibility=if(id==custom.id) android.view.View.VISIBLE else android.view.View.GONE
+    }
+    mode.check(if(oldBudget==null) automatic.id else custom.id)
     val confirmation=CheckBox(this).apply { text="Omezení jsem zkontroloval(a)" }
     val excluded=original?.excluded.orEmpty().toMutableSet()
     val items=PantryItem.entries
@@ -109,7 +138,9 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
         .setView(ScrollView(this).apply { addView(body) })
         .setNegativeButton("Zrušit",null).setPositiveButton("Uložit profil",null)
     fun store(p:CoreProfile){
-        settings.edit().putString("profile.$today",p.encode()).remove("profileTrend.${today.plusDays(1)}").apply()
+        val edit=settings.edit().putString("profile.$today",p.encode())
+        (p.manual ?: oldBudget)?.let { edit.putString("lastManualKcal",it.toString()) }
+        edit.remove("profileTrend.${today.plusDays(1)}").remove("budgetAdjustment.${today.plusDays(1)}").apply()
         saved()
     }
     if(original!=null && !original.paused) dialog.setNeutralButton("Pozastavit"){_,_->
@@ -124,8 +155,8 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
         val date=runCatching { LocalDate.parse(deadline.text,DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
             ?: return@setOnClickListener deadline.setError("Datum ve tvaru RRRRMMDD")
         if(sex.checkedRadioButtonId==-1) return@setOnClickListener warn("Vyber pohlaví pro výpočet výdeje.")
-        val budget=parseBudget(manual.text.toString())
-        if(manual.text.isNotBlank() && budget==null) return@setOnClickListener manual.setError("Oprav kcal nebo nech prázdné")
+        val budget=if(automatic.isChecked) null else parseBudget(manual.text.toString())
+        if(!automatic.isChecked && budget==null) return@setOnClickListener manual.setError("Zadej ruční příjem v kcal")
         if(!confirmation.isChecked) return@setOnClickListener warn("Potvrď kontrolu alergií a dalších omezení.")
         val selected=GoalKind.entries.getOrNull(kind.selectedItemPosition-1)
             ?: when { from>to -> GoalKind.LOSE; from<to -> GoalKind.GAIN; else -> GoalKind.MAINTAIN }
