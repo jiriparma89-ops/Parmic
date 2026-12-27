@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
-    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean) {
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -38,6 +38,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
     fun menu()=buildString {
         appendLine(goal?.kcal?.let { "Denní cíl $it kcal" } ?: "Bez rozpočtu")
         appendLine(budgetReason)
+        if(restrictionNote.isNotEmpty()) appendLine(restrictionNote)
         appendLine("Navržené časy • odhady na porci")
         for((slot,batch) in meals) {
             appendLine("\n${times[slot] ?: ""} ${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
@@ -65,7 +66,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
         val times=mealTimes(training.shift,previous)
         val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
         PlanDate(training,DailyGoal.on(date,settings),ordered,times,
-            energyPlan(date,settings)?.reason.orEmpty(),previous in setOf("N","N2"))
+            energyPlan(date,settings)?.reason.orEmpty(),previous in setOf("N","N2"),
+            profileOn(date,settings)?.customRestrictions?.takeIf { it.isNotBlank() }?.let { restrictions(it).notice() }.orEmpty())
     }
 }
 
@@ -73,7 +75,7 @@ internal fun MainActivity.openMonth(plan:List<PlanDate>,current:()->Boolean) {
     val items=plan.map { it.summary() }.toTypedArray()
     val list=AlertDialog.Builder(this).setTitle("30 dní • plán podle směn")
         .setItems(items,null)
-        .setNeutralButton("Jídla a nákup"){_,_-> if(current()) openMeals() }.setNegativeButton("Zavřít",null).show()
+        .setNeutralButton("Jídla a nákup"){_,_-> if(current()) openMeals(month=true) }.setNegativeButton("Zavřít",null).show()
     list.listView.setOnItemClickListener { _,_,index,_ ->
         if(!current()) {
             list.dismiss()

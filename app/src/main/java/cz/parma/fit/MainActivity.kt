@@ -557,9 +557,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun openMeals() {
+    internal fun openMeals(month:Boolean=false) {
         if(profileOn(LocalDate.now(),shiftPreferences().all)==null){configure();return}
-        showDinnerPlanner(onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        showDinnerPlanner(month=month,onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {

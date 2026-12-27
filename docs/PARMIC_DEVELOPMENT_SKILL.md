@@ -104,3 +104,9 @@ Zbývá ověřit v Preview změnu cíle při prohlížení historie, pozastaven�
 ## Revize po zkušenosti s Preview 0.8.1
 
 Přednost má jediný praktický scénář z [inventáře](CORE_ACCEPTANCE.md). Profil účinný od dne změny sdílí DailyGoal.on, trenér, domácí kuchyně a výhled na třicet dní. Vydání a ověření uživatelem sleduj odděleně. Dřívější požadavky výše i původní issues zůstávají v platnosti. Nezaváděj další samostatný cíl ani paralelní tréninkovou logiku. Při změnách kontroluj ruční výjimky, běžící časovač, historii a nedostupná měření. O vydání rozhoduje koordinátor.
+
+## Kontrola po 0.8.2 (31)
+
+Zachovat společný CoreProfile a DailyGoal.on při převzetí #106–108 a #110. V původním profilu musí být možné přepnout z ručních kcal na Automaticky podle cíle bez ručního smazání hodnoty. Potvrzená výdrž platí pro celou kombinaci. Hodinový cíl v kalendáři při neověřené výdrži není potvrzení schopnosti cvičit hodinu. Základní kontrola je 40 minut kardia a 20 minut vedené sestavy, výměna pásu a spinningu, skutečná regenerace a ochrana rozjeté sestavy. Frekvence se řídí rozpisem a zátěží, žádná kvóta 13 tréninků.
+
+Ověřit vlastní text omezení i pro uložené porce, záměny, krabičky a nákup. Neznámé složení nebo omezení nesmí být vydáváno za bezpečné. Zkontrolovat změnu termínu, trend vážení a příchod aktivity při běžícím časovači. Doklady verzovat v inventáři.

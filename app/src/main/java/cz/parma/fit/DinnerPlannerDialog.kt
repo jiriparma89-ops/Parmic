@@ -21,13 +21,18 @@ internal fun pantryBalance(needed: Int, input: String): String {
     }
 }
 
-internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(month:Boolean=false,onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
     val profile=profileOn(today,goals)
     if (profile == null) {
         Toast.makeText(this, "Nejdřív v osobním profilu potvrď alergie a potravinová omezení.", Toast.LENGTH_LONG).show()
+        return
+    }
+    val restrictions=restrictions(profile.customRestrictions)
+    if (restrictions.unknown.isNotEmpty() || profile.blocked.size==PantryItem.entries.size) {
+        AlertDialog.Builder(this).setTitle("Návrhy pozastaveny").setMessage(restrictions.notice()+" Uprav omezení v osobním profilu.").setPositiveButton("Zavřít",null).show()
         return
     }
     val intake = MealIntake.read(today, goals["foods"], withSnack = true)
@@ -44,7 +49,7 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
     }
     // Auto-fill the editable preview only. Until explicit save, even a conflicting
     // old plan remains intact in storage and can be reopened after a profile change.
-    val length = plan.length
+    val length = if(month) 30 else plan.length
     plan.length = 30
     plan.automaticMeals(goals).forEach { (date,proposals) ->
         val budget=DailyGoal.on(date,goals)?.kcal
@@ -232,7 +237,8 @@ internal fun Activity.showDinnerPlanner(onSave: () -> Unit = {}, activity: Coach
         if (plan.expires.isNotEmpty()) body.note("Nákup počítá se zásobou jen do zadaného data spotřeby.")
         val missing = plan.missing()
         val picked = checks.reconcile(missing)
-        if (missing.isEmpty()) body.note("Nákup • vše je doma")
+        if (plan.days.all { plan.pending(it).isEmpty() }) body.note("Bez návrhů jídel • nákup nelze určit.")
+        else if (missing.isEmpty()) body.note("Nákup • vše je doma")
         else body.action("Nákup na celé období • v košíku ${picked.size}/${missing.size}") {
             val rows = missing.entries.toList()
             val labels = rows.map { (item, grams) -> "${item.label} • $grams g" }.toTypedArray()

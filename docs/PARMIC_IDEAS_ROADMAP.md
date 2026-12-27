@@ -174,3 +174,7 @@ Rizikem je rozdílné chování verzí Androidu a výrobců telefonů. Ověřit 
 ## Priorita po 0.8.1
 
 Pozastavit nové samostatné inovace. Nejdříve ověřit [profil, jídlo a trénink v jednom scénáři](CORE_ACCEPTANCE.md). N18 je schválená kontrola zachování historie jen pro čtení. N19 je odloženo. Dosavadní návrhy tím nejsou uzavřeny.
+
+## Po vydání 0.8.2
+
+Prioritou zůstává reprodukce hlášení z telefonu, jeden automatický cíl, třicet konkrétních dní a vyloučení potravin i podle volného textu. Samostatné inovace stojí. Stav a odchylky jsou v [inventáři](CORE_ACCEPTANCE.md).

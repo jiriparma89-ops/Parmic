@@ -51,3 +51,12 @@ Původní zadání platí v plném rozsahu v odkazovaných issues včetně komen
 [#21](https://github.com/jiriparma89-ops/Parmic/issues/21) 
 [#22](https://github.com/jiriparma89-ops/Parmic/issues/22) 
 [#23](https://github.com/jiriparma89-ops/Parmic/issues/23) 
+
+## Následná revize 27. prosince
+
+0.8.2 (31) vyšlo. Snímek uživatele ukazuje 2 482 kcal, směny N V V R R V V V od 27. 12., dvě krátké kombinace 10 + 4 a 8 + 4 a jen počet jídel v seznamu. Neobsahuje skutečnou uloženou výdrž, způsob výpočtu příjmu ani dalších 22 směn.
+
+- #106 a issues #5, #19 přebírá editor režimu nad CoreProfile, omezenou úpravu výdeje a denní účinnost bez druhé databáze cíle.
+- #107 a #110 pro #7 a #23 sjednocuje hodinové sestavy, zátěž a změny režimu. Při chybějící výdrži se zobrazuje budoucí cílová hodina s upozorněním, dnešní start stále vyžaduje bezpečné dávkování.
+- #108 pro #2–4 rozšiřuje stávající plánovač na 30 dní včetně nákupů a expirací. Ruční omezení jsou součástí profilu. Slovník neověřuje etikety ani stopy. Při neznámém výrazu automatický výběr zastavit.
+- PhoneMonthTest a ReductionMonthTest používají zkušební profil. Porovnat skutečnou aktualizaci emulátoru s původním APK a samostatně vyžádat ověření uživatelem. Dřívější mezery uvedené výše zůstávají otevřené, pokud pro ně chybí důkaz.
