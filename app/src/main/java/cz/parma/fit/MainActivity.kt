@@ -333,7 +333,16 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(16),dp(12),dp(16),dp(12))
         }
         fun editGoal() {
-            editDailyGoal(diaryPrefs("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
+            editDailyGoal(shiftPreferences()) {
+                renderHistory()
+                renderCoach()
+                energyPlan?.let { plan ->
+                    AlertDialog.Builder(this@MainActivity).setTitle("Můj cíl • výpočet")
+                        .setMessage(plan.explanation)
+                        .setPositiveButton("Plán na 30 dní") { _,_ -> showMonthPlan(todayCard.weekToday(),plan) }
+                        .setNegativeButton("Zavřít",null).show()
+                }
+            }
         }
         button("Můj cíl • termín a příjem") { editGoal() }
         button("Plán na 30 dní") {
