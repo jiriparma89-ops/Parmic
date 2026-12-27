@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.8.2 (31)
+on:
+  push:
+    branches: [cloud/promote-preview-31]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: 4daf3395037a7238bac4346ffc0462ecb9761300
+      RUN: '52059743079'
+      TAG: preview-v0.8.2
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.8.2-31-$SOURCE" -D dist
+          cd dist
+          echo '4677f297ea0ab92f29387ea284014cdccff7d28ca410400d8099e08a80ee5750  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='31' versionName='0.8.2-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.8.2" --notes "Osobní profil na kartě Dnes propojuje termín, denní rozpočet, omezení potravin a trénink v jednom 30denním výhledu. Dřívější ruční kcal ponechte nebo vymažte pro automatiku. Při jiném omezení zastavte návrhy. Složení a stopy ověřujte na obalu. Hlášenou výdrž nepřeceňujte. Při bolesti zastavte. Nový režim PÁS / KOLO a společný výběr dne. Testováno na emulátoru, fyzické hodinky a telefon zbývají. Aktualizujte bez odinstalace."
