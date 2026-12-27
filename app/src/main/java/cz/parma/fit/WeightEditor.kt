@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter
 private val weightDate = DateTimeFormatter.ofPattern("d. M. yyyy")
 private fun Double.kgText() = toString().removeSuffix(".0").replace('.', ',')
 
-internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
+internal fun Context.showWeightHistory(editGoal: () -> Unit, refresh: () -> Unit, openDay: (LocalDate) -> Unit) {
     val today = LocalDate.now()
     val settings = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE)
     val measurements = weightHistory(settings.all, today)
@@ -26,32 +26,6 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
     val targets = diaryPrefs("parmic_weight_target", Context.MODE_PRIVATE)
     val target = targets.getString("kg", null)?.let(::parseWeightKg)
     lateinit var historyDialog: AlertDialog
-    fun editTarget() {
-        val field = EditText(this).apply {
-            hint = "Cílová hmotnost v kg"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(target?.kgText().orEmpty())
-        }
-        fun save(kg: Double?) {
-            targets.edit().putString("kg", kg?.toString()).apply()
-            historyDialog.dismiss()
-            showWeightHistory(openDay)
-        }
-        val builder = AlertDialog.Builder(this).setTitle("Cílová hmotnost")
-            .setMessage("Volitelná hodnota pro odhad vývoje. Nemění kalorický cíl ani záznamy vážení.")
-            .setView(field).setPositiveButton("Uložit", null).setNegativeButton("Zrušit", null)
-        if (target != null) builder.setNeutralButton("Zrušit cíl") { _, _ -> save(null) }
-        val dialog = builder.show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val kg = parseWeightKg(field.text.toString())
-            if (kg == null) {
-                field.error = "Zadej kladnou hmotnost pod 1 000 kg, nejvýše dvě desetinná místa."
-                return@setOnClickListener
-            }
-            dialog.dismiss()
-            save(kg)
-        }
-    }
     val header = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         val pad = (20 * resources.displayMetrics.density).toInt()
@@ -84,7 +58,7 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
         showWindow(28)
         addView(Button(context).apply {
             text = target?.let { "Upravit cíl • ${it.kgText()} kg" } ?: "Nastavit cílovou hmotnost"
-            setOnClickListener { editTarget() }
+            setOnClickListener { historyDialog.dismiss(); editGoal() }
         })
         if (target != null) addView(TextView(context).apply {
             text = weightForecast(measurements, today, target).explanation()
@@ -115,7 +89,8 @@ internal fun Context.showWeightHistory(openDay: (LocalDate) -> Unit) {
             }
             settings.edit().putString(day.toString(), kg.toString()).apply()
             dialog.dismiss()
-            showWeightHistory(openDay)
+            refresh()
+            showWeightHistory(editGoal,refresh,openDay)
         }
     }
     val historyList = ListView(this).apply {
