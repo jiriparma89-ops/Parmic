@@ -27,12 +27,12 @@ internal fun WeekPlan.shiftPrep(shifts: Map<LocalDate,String>, goal: (LocalDate)
                 val budget = limits[date] ?: return@mapNotNull null
                 val count = pending(date).getValue(key).portions
                 val base = recipe.copy(portions = count)
-                if (base.kcal <= budget) base else base.forBudget(budget) ?: return@mapNotNull null
+                base.forBudget(budget) ?: return@mapNotNull null
             }
-            val all = days.flatMap { date ->
+            val all = days.associateWith { date ->
                 pending(date).map { (index, current) -> if (index == key) boxes[date] ?: current else current }
             }
-            ShiftPrep(key,boxes,shoppingList(all,stock))
+            ShiftPrep(key,boxes,datedShopping(all,stock,expires))
         }
         candidates.minByOrNull { it.missing.values.sum() }?.let { return it }
     }
