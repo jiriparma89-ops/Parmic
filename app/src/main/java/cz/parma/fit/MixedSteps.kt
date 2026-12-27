@@ -5,7 +5,7 @@ internal fun mixedSteps(
     mode: CoachMode, cardio: Int, strength: Int, variant: Int, easy: Boolean
 ): List<GuidedStep> = buildList {
     require(mode == CoachMode.WALK || mode == CoachMode.BIKE)
-    require(cardio in 8..40 && strength in 4..12 && strength % 2 == 0 && variant in 0..1)
+    require(cardio in 8..40 && (strength in 4..12 || cardio == 40 && strength in 14..20) && strength % 2 == 0 && variant in 0..1)
     val bike = mode == CoachMode.BIKE
     val warm = if (cardio >= 15) 5 else 3
     val slow = if (cardio >= 12) 3 else 2
@@ -14,7 +14,9 @@ internal fun mixedSteps(
         (if (bike) "Šlapej zvolna vsedě s minimálním odporem." else "Jdi pomalu po rovině bez sklonu.") +
             " Při bolesti kolene skonči."))
     add(GuidedStep("2 · Kardio", (cardio - warm - slow) * 60,
-        "$pace ${mode.movement}. Mluv v celých větách."))
+        "$pace ${mode.movement}. Mluv v celých větách." +
+            if (strength != 20) "" else if (bike) " Zkus 60–70 otáček za minutu, podle pocitu zpomal."
+            else " Zkus 3–4 km/h, sklon 0 %. Podle pocitu zpomal."))
     add(GuidedStep("3 · Zpomalení", slow * 60,
         if (bike) "Sniž odpor na minimum a postupně zastav šlapání."
         else "Zpomal chůzi a zastav pás před sestoupením."))

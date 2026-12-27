@@ -248,7 +248,6 @@ class MainActivity : ComponentActivity() {
                     "\n\n" + map).setPositiveButton("Zavřít",null)
                 .setNeutralButton("Obnovit") { _,_ -> refreshToday() }.show()
         }
-        button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday()) }
         screen=design.pages[2]
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
@@ -333,13 +332,27 @@ class MainActivity : ComponentActivity() {
             background=panel()
             setPadding(dp(16),dp(12),dp(16),dp(12))
         }
-        button("Upravit dnešní cíl") {
-            editDailyGoal(diaryPrefs("parma_fit",MODE_PRIVATE)) { renderHistory(); renderCoach() }
+        fun editGoal() {
+            editDailyGoal(shiftPreferences()) {
+                renderHistory()
+                renderCoach()
+                energyPlan?.let { plan ->
+                    AlertDialog.Builder(this@MainActivity).setTitle("Můj cíl • výpočet")
+                        .setMessage(plan.explanation)
+                        .setPositiveButton("Plán na 30 dní") { _,_ -> showMonthPlan(todayCard.weekToday(),plan) }
+                        .setNegativeButton("Zavřít",null).show()
+                }
+            }
+        }
+        button("Můj cíl • termín a příjem") { editGoal() }
+        button("Plán na 30 dní") {
+            renderHistory()
+            showMonthPlan(todayCard.weekToday(),energyPlan)
         }
         button("Zálohy a obnova") { backup.show() }
         button("Kontrola historie před a po aktualizaci") { historyDialog() }
         button("Hmotnost a trend") {
-            showWeightHistory { day ->
+            showWeightHistory(::editGoal, { renderHistory(); renderCoach() }) { day ->
                 openDashboardDay(day)
                 scroll.post { scroll.smoothScrollTo(0, dateRow.top) }
             }
@@ -725,6 +738,7 @@ class MainActivity : ComponentActivity() {
             }
             movementToday = day to load
             personal = history
+            if (shiftPreferences().getString("energyMode",null) == "auto") renderHistory()
             healthCheck = check
             dashboardLoading = false
             coachActivity = result?.let { day to it }
@@ -735,7 +749,12 @@ class MainActivity : ComponentActivity() {
     private fun renderCoach() {
         val today = LocalDate.now()
         val prefs = shiftPreferences()
-        val shifts = getStoredShifts()
+        val shifts = readShifts()?.apply {
+            for (day in listOf(today,today.minusDays(1))) {
+                if (!has(day.toString())) put(day.toString(),"V")
+            }
+        } ?: JSONObject()
+        val profile = runCatching { JSONObject(prefs.getString("profileV1","{}")!!) }.getOrNull()
         val skipped = prefs.getString("coachSkipDay", null) == today.toString()
         val saved = runCatching {
             val plans = JSONArray(prefs.getString("workouts", "[]"))
@@ -765,11 +784,22 @@ class MainActivity : ComponentActivity() {
         val prev = today.minusDays(1)
         val shift = shifts.optString(today.toString())
         val deadline = (prefs.all["freeUntil.$today"] as? Int)?.takeIf { it in 0..1439 }
-        val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
+        val window = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
+        val restricted = !profile?.optString("limits").isNullOrBlank()
+        val available = listOfNotNull(window,profile?.optInt("minutes",60)).minOrNull()
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
         val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
-        val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val adjusted = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
+        val result = if (restricted && adjusted.plan.steps.isNotEmpty()) {
+            adjusted.copy(plan=GuidedPlan("Ověř zdravotní omezení",emptyList(),""),
+                explanation="V osobním cíli máš zdravotní omezení. Ověř vhodný pohyb s odborníkem.",readiness="")
+        } else if (adjusted.plan.mix?.total == 60) {
+            val kg = weightHistory(diaryPrefs("parmic_manual_weight_kg",MODE_PRIVATE).all,today)
+                .entries.firstOrNull { it.key >= today.minusDays(30) }?.value
+            val estimate = adjusted.plan.energyEstimate(kg)
+            adjusted.copy(plan=adjusted.plan.copy(note=adjusted.plan.note + "\n" + estimate))
+        } else adjusted
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
@@ -1249,7 +1279,9 @@ class MainActivity : ComponentActivity() {
     }
     private var nextFood = "Jídlo • načítám…"
 
+    private var energyPlan: EnergyPlan? = null
     private fun renderHistory() {
+        energyPlan = refreshEnergy(shiftPreferences(),personal)
         val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("foods","[]")) } catch (_:Exception) {
             design.energy(null)
@@ -1294,6 +1326,8 @@ class MainActivity : ComponentActivity() {
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()
+        if (settings["energyMode"] == "auto") goalSummary.append(
+            energyPlan?.let { "\nAutomaticky • podrobnosti v plánu na 30 dní" } ?: "\nOvěř údaje v profilu.")
         val pastGoal=if(period==0 && start<today) DailyGoal.on(start,settings) else null
         val energyTotal=diaryTotal(intake)?.let { "$it kcal" } ?: "Neúplný příjem"
         val proteinTotal=diaryTotal(proteins)?.let { "$it g bílkovin" } ?: "bílkoviny neúplné"

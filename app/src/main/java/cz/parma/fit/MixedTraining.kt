@@ -2,6 +2,9 @@ package cz.parma.fit
 
 import java.time.LocalDate
 
+internal fun alternateDevice(last: CoachMode?) =
+    if (last == CoachMode.WALK) CoachMode.BIKE else CoachMode.WALK
+
 internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
     val total get() = cardio + strength
     fun encode() = "$cardio:$strength:$variant"
@@ -10,7 +13,7 @@ internal data class Mix(val cardio: Int, val strength: Int, val variant: Int) {
             val parts = raw?.split(':') ?: return null
             if (parts.size != 3) return null
             val (c,s,v) = parts.map { it.toIntOrNull() ?: return null }
-            return if (c in 8..40 && s in 4..12 step 2 && v in 0..1) Mix(c,s,v) else null
+            return if (c in 8..40 && (s in 4..12 step 2 || s in 14..20 step 2 && c == 40) && v in 0..1) Mix(c,s,v) else null
         }
     }
 }
@@ -67,4 +70,13 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
     val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12
     val work = minOf(strength,strengthLimit)
     return Mix(total-work,work,variant)
+}
+
+// Gross MET estimate for the whole hour including rests. Never credited as measured energy.
+internal fun GuidedPlan.energyEstimate(kg: Double?): String {
+    val low = if (easy) 2.5 else 3.0
+    val high = if (easy) 3.5 else 4.5
+    val energy = if (kg == null) "$low–$high kcal/kg" else
+        "${(kg*low).toInt()}–${(kg*high).toInt()} kcal při $kg kg"
+    return "Hrubý odhad za hodinu včetně pauz • $energy. Skutečný výdej se může lišit."
 }
