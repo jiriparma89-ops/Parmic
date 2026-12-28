@@ -5,11 +5,8 @@ import android.provider.Settings
 import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
-import java.security.MessageDigest
 import android.content.Intent
 import android.app.AlertDialog
-import java.net.HttpURLConnection
-import java.net.URL
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -1497,15 +1494,12 @@ class MainActivity : ComponentActivity() {
 
     private fun isPreviewChannel()=packageName.endsWith(".preview")
 
-    private fun fetchReleaseText(url:String,maxBytes:Int=1_000_000):String {
-        val conn=URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout=10000
-        conn.readTimeout=10000
-        conn.setRequestProperty("Accept","application/vnd.github+json")
-        conn.setRequestProperty("User-Agent","Parmic-Updater")
+    private fun fetchReleaseText(url:String,maxBytes:Int=1_000_000):String = updateAttempts { attempt ->
+        val conn=updateConnection(url,attempt)
         try {
-            if(conn.responseCode !in 200..299) throw IllegalStateException("HTTP "+conn.responseCode)
-            return conn.inputStream.use { input ->
+            checkUpdateStatus(conn.responseCode)
+            check(conn.responseCode==200) { "Neúplná odpověď serveru." }
+            conn.inputStream.use { input ->
                 val data=java.io.ByteArrayOutputStream()
                 val buffer=ByteArray(8192)
                 while(true) {
@@ -1514,6 +1508,7 @@ class MainActivity : ComponentActivity() {
                     check(data.size()+count<=maxBytes) { "Odpověď serveru je příliš velká." }
                     data.write(buffer,0,count)
                 }
+                if(conn.contentLengthLong > data.size()) throw java.io.EOFException()
                 data.toString("UTF-8")
             }
         } finally { conn.disconnect() }
@@ -1554,7 +1549,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var updateJob:Job?=null
     private fun downloadAndInstall(release:RemoteApk) {
+        if(updateJob?.isActive==true) return
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(this)
@@ -1567,8 +1564,11 @@ class MainActivity : ComponentActivity() {
                 }.show()
             return
         }
-        toast("Stahuji aktualizaci…")
-        lifecycleScope.launch {
+        val progress=AlertDialog.Builder(this).setTitle("Stahuji "+release.tag)
+            .setMessage("Ověřuji kontrolní součet vydání…")
+            .setNegativeButton("Zrušit") { _,_ -> updateJob?.cancel() }
+            .setCancelable(false).show()
+        updateJob=lifecycleScope.launch {
             try {
                 val archive=withContext(Dispatchers.IO) {
                     val expected=releaseChecksum(fetchReleaseText(
@@ -1578,32 +1578,23 @@ class MainActivity : ComponentActivity() {
                     val staleBefore=System.currentTimeMillis()-86_400_000L
                     folder.listFiles()?.filter { it.name.endsWith(".apk") && it.lastModified()<staleBefore }
                         ?.forEach { it.delete() }
-                    val conn=URL(release.assetUrl).openConnection() as HttpURLConnection
-                    conn.connectTimeout=15000
-                    conn.readTimeout=30000
-                    conn.instanceFollowRedirects=true
                     val output=File.createTempFile("parmic-", ".apk", folder)
                     try {
-                        if(conn.responseCode !in 200..299) throw IllegalStateException("Stažení: HTTP "+conn.responseCode)
-                        val max=180L*1024*1024
-                        var bytes=0L
-                        val digest=MessageDigest.getInstance("SHA-256")
-                        conn.inputStream.use { input ->
-                            output.outputStream().use { out ->
-                                val buf=ByteArray(32768)
-                                while(true) {
-                                    val count=input.read(buf)
-                                    if(count<0) break
-                                    bytes+=count
-                                    if(bytes>max) throw IllegalStateException("APK je příliš velké")
-                                    digest.update(buf,0,count)
-                                    out.write(buf,0,count)
+                        var last=-1L
+                        var previousAttempt=0
+                        downloadUpdate(output,expected,{ updateConnection(release.assetUrl,it) },{ attempt,bytes,total ->
+                            ensureActive()
+                            val mb=bytes/1_048_576
+                            if(last!=mb || previousAttempt!=attempt) {
+                                previousAttempt=attempt
+                                last=mb
+                                val size=total?.let { " z "+((it+1_048_575)/1_048_576)+" MB" }.orEmpty()
+                                runOnUiThread {
+                                    if(progress.isShowing) progress.setMessage("Staženo $mb MB$size • pokus $attempt/3")
                                 }
                             }
-                        }
-                        if(bytes<10_000) throw IllegalStateException("Stažený APK soubor je neúplný")
-                        val sha=digest.digest().joinToString("") { "%02x".format(it) }
-                        check(expected==sha) { "Kontrolní součet APK nesouhlasí." }
+                        })
+                        ensureActive()
                         val flags=PackageManager.GET_SIGNING_CERTIFICATES
                         val info=packageManager.getPackageArchiveInfo(output.absolutePath,flags)
                             ?: error("Stažený soubor není platné podepsané APK.")
@@ -1613,7 +1604,7 @@ class MainActivity : ComponentActivity() {
                     } catch(e:Exception) {
                         output.delete()
                         throw e
-                    } finally { conn.disconnect() }
+                    }
                 }
                 val uri=FileProvider.getUriForFile(
                     this@MainActivity,packageName+".updates",archive)
@@ -1629,12 +1620,21 @@ class MainActivity : ComponentActivity() {
                         toast("Instalaci nelze otevřít. Původní aplikaci neodinstalovávej.")
                     }
                 }
+            } catch(e:CancellationException) {
+                throw e
             } catch(e:Exception) {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Aktualizaci se nepodařilo nainstalovat")
                     .setMessage((e.message ?: "Neznámá chyba")+
                         "\nPůvodní aplikace zůstala zachována. Nic neodinstalovávej.")
-                    .setPositiveButton("OK",null).show()
+                    .setNeutralButton("Stránka vydání") { _,_ ->
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(release.page))) }
+                            .onFailure { toast("Stránku vydání nelze otevřít.") }
+                    }
+                    .setNegativeButton("Zavřít",null)
+                    .setPositiveButton("Zkusit znovu") { _,_ -> checkForUpdate(true) }.show()
+            } finally {
+                progress.dismiss()
             }
         }
     }
