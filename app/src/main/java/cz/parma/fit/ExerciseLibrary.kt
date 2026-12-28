@@ -46,8 +46,8 @@ internal val moves = listOf(
     Move("seated-dumbbell-press", "Střídavé vzpažení", "ramena a tricepsy", "lehká", "nízké", "vsedě",
         "Bez činek střídavě vytahuj jednu ruku od ramene nahoru a zpět. Neprohýbej záda.",
         "Zvedej ruce jen do výše očí.", DEMO + "the-seated-dumbbell-press-exercise", 2, true),
-    Move("seated-rows", "Veslování naprázdno", "záda, paže a střed těla", "lehká", "nízké", "vsedě",
-        "Vsedě zpevni trup. Bez závaží přitáhni lokty podél žeber dozadu, stáhni lopatky a předpaž.",
+    Move("seated-rows", "Veslování vsedě", "záda, paže a střed těla", "lehká", "nízké", "vsedě",
+        "Vsedě bez závaží táhni lokty podél žeber vzad. Stáhni lopatky a pomalu předpaž.",
         "Jen lehce přibliž lopatky.", DEMO + "the-seated-rows-exercise", 3, true),
     Move("cross-punch", "Dosah křížem", "paže, ramena a trup", "lehká", "nízké", "vsedě",
         "Vsedě bez gumy střídavě natáhni ruku šikmo před tělo a vrať zpět. Chodidla i pánev drž v klidu.",
@@ -119,3 +119,11 @@ internal val moves = listOf(
         "Na zádech s nohou v povoleném úhlu přitáhni špičku a lehce zatlač patou do podložky. Povol.",
         "Jen přitahuj špičku.", DEMO + "the-heel-dig-exercise", 3, false)
 )
+
+// Technique references show unloaded movement. Resistance never requires a change
+// of position and is only an option when the user has already mastered the motion.
+internal val Move.optionalBand: String? get() = when (id) {
+    "elbow-arom" -> "Volitelně po zvládnutí bez odporu zajisti lehkou gumu pod středy obou bot. Chodidla nech na zemi, kolena v klidu. Při bolesti skonči."
+    "seated-rows" -> "Volitelně po zvládnutí bez odporu upevni lehkou gumu do pevné kotvy ve výši hrudi. Bez bezpečné kotvy cvič naprázdno. Při bolesti skonči."
+    else -> null
+}

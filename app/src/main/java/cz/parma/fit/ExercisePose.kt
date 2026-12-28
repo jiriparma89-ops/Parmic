@@ -3,7 +3,7 @@ package cz.parma.fit
 // Original vector diagrams in a 120 × 116 coordinate space. Each line is a
 // connected sequence of x,y points. Arrows trace the motion, not its extent.
 internal enum class Ink { SUPPORT, BODY, HEAD, ACTIVE, ARROW }
-internal data class Stroke(val ink: Ink, val points: List<Int>)
+internal data class Stroke(val ink: Ink, val points: List<Int>, val optionalBand: Boolean = false)
 
 internal fun exercisePose(id: String): List<Stroke> {
     val lines = mutableListOf<Stroke>()
@@ -13,6 +13,7 @@ internal fun exercisePose(id: String): List<Stroke> {
     fun support(vararg p: Int) = line(Ink.SUPPORT,*p)
     fun arrow(vararg p: Int) = line(Ink.ARROW,*p)
     fun head(x: Int,y: Int) = line(Ink.HEAD,x,y)
+    fun band(vararg points: Int) { lines.add(Stroke(Ink.SUPPORT,points.toList(),optionalBand=true)) }
     fun seated() {
         support(34,104,34,73,86,73,86,104)
         body(45,34,75,34)
@@ -59,6 +60,7 @@ internal fun exercisePose(id: String): List<Stroke> {
         }
         "elbow-arom" -> {
             seatedProfile()
+            band(59,35,86,105,79,105)
             active(44,34,49,53,59,35)
             arrow(74,54,74,44,68,34)
         }
@@ -113,6 +115,8 @@ internal fun exercisePose(id: String): List<Stroke> {
         }
         "seated-rows" -> {
             seatedProfile()
+            support(108,30,108,62)
+            band(59,49,108,43)
             active(44,34,35,51,59,49)
             arrow(81,43,60,43)
         }

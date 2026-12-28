@@ -73,7 +73,7 @@ internal data class GuidedSession private constructor(
         val rows = JSONArray()
         plan.steps.forEach { step ->
             rows.put(JSONObject().put("title", step.title)
-                .put("seconds", step.seconds).put("description", step.description).put("move",step.moveId))
+                .put("seconds", step.seconds).put("description", step.description).put("move",step.moveId).put("cardioPhase",step.cardio?.name))
         }
         put("steps", rows)
     }.toString()
@@ -88,7 +88,8 @@ internal data class GuidedSession private constructor(
             val rows = obj.getJSONArray("steps")
             val steps = List(rows.length()) { i ->
                 val row = rows.getJSONObject(i)
-                GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"), row.optString("move").ifBlank { null })
+                GuidedStep(row.getString("title"), row.getInt("seconds"), row.getString("description"), row.optString("move").ifBlank { null },
+                    CardioPhase.entries.find { it.name==row.optString("cardioPhase") })
             }
             val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"),
                 CoachMode.entries.find { it.name == obj.optString("mode") }, Mix.parse(obj.optString("mix")),

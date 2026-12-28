@@ -20,7 +20,8 @@ internal fun trainingCue(session: GuidedSession, now: Long): TrainingCue? {
                 pause -> "Konec. Pauza $seconds"
                 else -> "${step.spoken()}. $seconds"
             }
-            return TrainingCue(index, left, speech)
+            val tip = if(left>=14 && step.description.isNotBlank()) session.plan.spokenAdvice(step) else ""
+            return TrainingCue(index, left, if(tip.isBlank()) speech else "$speech $tip")
         }
         elapsed -= step.seconds
     }

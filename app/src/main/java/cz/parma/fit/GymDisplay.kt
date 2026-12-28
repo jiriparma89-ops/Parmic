@@ -33,7 +33,7 @@ internal fun GuidedSession.gymReading(now: Long, sample: LiveSample?, status: St
     val target = cardioTarget(now)
     fun format(n: Int) = String.format(Locale.ROOT, "%02d:%02d", n / 60, n % 60)
     return GymReading(step, format(remaining), format(plan.totalSeconds - seconds),
-        target, displayPulse(sample, now, paused, target, status),
+        target, displayPulse(sample, now, paused, target, status,plan.ceilingOnly(step)),
         plan.steps.getOrNull(plan.intervalIndex(seconds) + 1)?.title)
 }
 
@@ -84,6 +84,7 @@ internal class GymDisplay(
     }
 
     private val title = label(34,mint).apply { maxLines = 2 }
+    private val advice = label(20).apply { maxLines = 3 }
     private val time = label(180)
     private val remaining = label(42, muted)
     private val guide = MoveGuide(context)
@@ -112,6 +113,7 @@ internal class GymDisplay(
             addView(title,row(1.2f))
             addView(time,row(3.2f))
             addView(remaining,row())
+            addView(advice,row(1.3f))
         }
         val measurements = stack().apply {
             background = tile(surface)
@@ -155,6 +157,8 @@ internal class GymDisplay(
         time.keepScreenOn = !session.paused
         fun TextView.update(value: String) { if (text.toString() != value) text = value }
         title.update(reading.step.title)
+        advice.update(reading.step.description.substringBefore(" Pokud"))
+        val limit=session.plan.ceilingOnly(reading.step)
         time.update(reading.left)
         time.setTextColor(if (reading.step.title.startsWith("Pauza")) warm else ink)
         remaining.update("Do konce  " + reading.totalLeft)
@@ -163,9 +167,9 @@ internal class GymDisplay(
         heart.setTextColor(color)
         heart.visibility = if (guide.visibility == View.VISIBLE && pulse.value == null) View.GONE else View.VISIBLE
         zone.visibility = if (reading.target == null) View.GONE else View.VISIBLE
-        reading.target?.let { zone.update("Cíl  ${it.first}–${it.last} / min") }
+        reading.target?.let { zone.update(if(limit) "Max. ${it.last} / min" else "Cíl  ${it.first}–${it.last} / min") }
         signal.update(if (pulse.value == null) pulse.description.substringBefore("\n")
-            else "Živý tep / min  •  " + pulseBand(pulse.value,reading.target))
+            else if(limit && pulse.zone==null) "Živý tep • zvolna" else "Živý tep / min  •  " + pulseBand(pulse.value,reading.target))
         signal.setTextColor(if (pulse.value == null) muted else color)
         next.update(reading.next?.let { "Následuje  •  $it" } ?: "Poslední krok")
         pause.update(if (session.paused) "Pokračovat" else "Pozastavit")

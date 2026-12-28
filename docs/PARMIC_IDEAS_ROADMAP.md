@@ -185,3 +185,6 @@ Před dalšími inovacemi ověřit vazbu týdenního hodnocení na recepty, porc
 
 ## Po 0.8.4
 Prioritou je [společná akceptace](AUDIT_085.md). Návrh k posouzení po ověření jádra (P2, malý rozsah) • kontrola veřejných testovacích dat před odesláním. Varovat u ručně zapsaných vícedenních rozpisů a přiložených reportů. Kontrola musí fungovat lokálně bez výpisu hodnot a umožnit ověřené syntetické scénáře. Rizikem jsou falešné poplachy.
+
+## Po 0.8.5
+Schválené vedení hodinové sestavy má přednost. Porovnávat živý tep s osobním rozmezím nastaveným v Parmicu pro daný sport. Přenášet mezi obrazovkami vždy stejný stav časovače. Nové návrhy zatím neaktivovat.

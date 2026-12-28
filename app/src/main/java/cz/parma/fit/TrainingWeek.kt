@@ -29,6 +29,7 @@ internal fun trainingWeek(
     val actual = recentCompletions(if (finished) today.plusDays(1) else today,::read)
     val completed = actual.filterNot { it.recovery }
     val weekly = WeeklyTraining(today,actual,observed)
+    val styles=mutableMapOf<CoachMode,String>()
     var circuits = 0
     var yesterdayMinutes = 0
     // Only confirmed capacity or today's smaller recommendation may set the ceiling.
@@ -134,13 +135,14 @@ internal fun trainingWeek(
                 val condition=if(future==null) "" else "Pouze pokud zvládneš předchozí týden a zotavíš se. "
                 val draft = mixedPlan(heading,mode,budget,!tempo,
                     "$condition$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits)
+                if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits,styles[mode] ?: previousStyle(today,mode,::read))
             }
         }
         // A saved plan reserves time even though it has not been performed.
         val busy = plan.steps.isNotEmpty() || (offset == 0L && finished) || reserved?.contains(day) == true
         streak = if (busy) streak + 1 else 0
         weekly.reserve(day,plan)
+        plan.mode?.let { mode -> plan.lastStyle()?.let { styles[mode]=it } }
         if (plan.totalSeconds >= 3000) circuits++
         yesterdayMinutes = if (offset == 0L && finished)
             actual.firstOrNull { it.day == today }?.minutes ?: 0 else plan.totalSeconds / 60
