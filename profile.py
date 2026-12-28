@@ -80,6 +80,10 @@ def restore(seconds):
  sp.run(['adb','shell','-T','run-as',pkg,'tee',path],input=ET.tostring(prefs,encoding='utf-8'),stdout=sp.DEVNULL,check=True)
  launch()
  tap('PÁS / KOLO',True)
+ time.sleep(2)
+ overlay=nodes()
+ if find("Viewing full screen",overlay) and find("GOT IT",overlay):
+  tap("GOT IT",items=overlay)
  time.sleep(1)
  assert running()['steps']==steps
 restore(steps[0]['seconds']-7)
