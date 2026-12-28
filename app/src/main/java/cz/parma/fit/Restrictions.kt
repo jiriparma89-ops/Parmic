@@ -10,6 +10,13 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     fun names(item:PantryItem,vararg terms:String){
         (terms.toList()+item.label).forEach { put(term(it),setOf(item)) }
     }
+    names(PantryItem.CARROT,"mrkev","mrkve")
+    names(PantryItem.BROCCOLI,"brokolice","brokolici")
+    names(PantryItem.BUCKWHEAT,"pohanka","pohanku")
+    names(PantryItem.BLUEBERRY,"borůvka","borůvky","borůvek")
+    names(PantryItem.SALMON,"losos","lososa","losos atlantský","ryba","ryby","rybí maso","mořské ryby")
+    names(PantryItem.MUSHROOM,"žampion","žampiony","houba","houby")
+    names(PantryItem.SWEET_POTATO,"batáty","batát","sladké brambory","sladký brambor")
     names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
     names(PantryItem.OIL,"olej")
     names(PantryItem.COTTAGE,"cottage")
@@ -27,7 +34,7 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.RYE,"žito","žitný chléb","chléb","chleba")
     for(word in listOf("lepek","celiakie","gluten","pšenice")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS))
     put("lusteniny",setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS))
-    put("ovoce",setOf(PantryItem.APPLE,PantryItem.BANANA))
+    put("ovoce",setOf(PantryItem.APPLE,PantryItem.BANANA,PantryItem.BLUEBERRY))
     // No direct source in this catalog. Exclude bread with unspecified add-ins.
     for(name in listOf("mák","mák setý","ořechy","skořápkové plody","vlašský ořech","vlašské ořechy",
         "lískový ořech","lískové ořechy","mandle","kešu","arašídy","arašíd","pistácie","pekanové ořechy",
@@ -56,7 +63,9 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS)
+internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
+    PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.BUCKWHEAT, PantryItem.BLUEBERRY,
+    PantryItem.SALMON, PantryItem.MUSHROOM, PantryItem.SWEET_POTATO)
 
 internal data class FoodRules(
     val allergies:String="", val intolerances:String="", val avoid:String="", val prefer:String=""

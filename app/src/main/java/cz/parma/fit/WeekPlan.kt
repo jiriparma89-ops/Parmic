@@ -19,7 +19,10 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
     private val dates = (0 until horizon.also { require(it in 1..30) }).map { start.plusDays(it.toLong()) }
     private val restrictions = dates.associateWith { excluded(it)?.toSet() }
-    fun permits(day: LocalDate, batch: DinnerBatch) = batch.allowedFor(restrictions[day])
+    fun permits(day: LocalDate, batch: DinnerBatch) = batch.allowedFor(restrictions[day]) &&
+        (batch.dish != Dinner.TRAINING_RICE || afterWorkout(day)?.choices?.contains(batch.dish)==true)
+    private fun fitsSlot(day: LocalDate, slot: MealSlot, batch: DinnerBatch) =
+        permits(day,batch) && (batch.dish != Dinner.TRAINING_RICE || afterWorkout(day)?.slot == slot)
     val blocked = mutableSetOf<String>()
     private val saved = mutableSetOf<String>()
     fun existing(day:LocalDate,slot:MealSlot) = this[day][slot]?.takeIf {
@@ -63,7 +66,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             val raw = settings[key]
             if (raw != null) {
                 val batch = requireNotNull(DinnerBatch.decode(raw as String))
-                if (permits(date,batch)) {
+                if (fitsSlot(date,slot,batch)) {
                     meals[slot] = batch
                     saved.add(key)
                     continue
@@ -107,7 +110,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL,Dinner.SAVORY_OATS,Dinner.LENTIL_RICE_BOX,Dinner.CHICKPEA_POTATO_BOX)
         }
         val extras = if (restricted.isEmpty() && !hasProfile) emptyList() else extraDishes(slot,packed)
-        val allowed = (choices + alternate + extras).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }
+        val allowed = (choices + alternate + extras).distinct().map { DinnerBatch(it) }.filter { fitsSlot(day,slot,it) }
         val portable = if (packed) allowed.filterNot { it.dish == Dinner.BOWL } else allowed
         return portable.ifEmpty { allowed }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }

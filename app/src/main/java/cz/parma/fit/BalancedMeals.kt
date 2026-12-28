@@ -18,9 +18,9 @@ private val portions by lazy {
                     ((g*factor/step).roundToInt()*step).coerceIn(step,cap)
                 when (item) {
                     PantryItem.EGG -> steps(size,50,100)
-                    PantryItem.CHICKEN -> steps(size,10,160)
+                    PantryItem.CHICKEN,PantryItem.SALMON -> steps(size,10,160)
                     PantryItem.COTTAGE -> steps(size,25,200)
-                    PantryItem.RICE,PantryItem.POTATO -> steps(side,10,260)
+                    PantryItem.RICE,PantryItem.POTATO,PantryItem.SWEET_POTATO,PantryItem.BUCKWHEAT -> steps(side,10,260)
                     PantryItem.RYE -> steps(side,10,150)
                     PantryItem.OATS -> steps(side,5,90)
                     PantryItem.OIL -> steps(size,5,20)
@@ -36,10 +36,17 @@ private val portions by lazy {
 }
 
 internal fun extraDishes(slot:MealSlot, packed:Boolean) = when {
-    packed -> listOf(Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,Dinner.RICE_CHICKPEA)
-    slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_SEEDS,Dinner.COTTAGE_BREAD,Dinner.OAT_APPLE_SEEDS,Dinner.SAVORY_TOAST,Dinner.COTTAGE_OATS)
-    slot == MealSlot.SNACK -> listOf(Dinner.APPLE_SEEDS,Dinner.COTTAGE_APPLE,Dinner.COTTAGE_OATS)
-    else -> listOf(Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,
+    packed -> listOf(Dinner.BUCKWHEAT_BOX,Dinner.CHICKEN_BEAN,Dinner.CHICKEN_PATTY,Dinner.SEED_RICE,
+        Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,Dinner.RICE_CHICKPEA)
+    slot == MealSlot.BREAKFAST -> listOf(Dinner.BANANA_BAKE,Dinner.POTATO_PAN,Dinner.CHICKEN_OATS,
+        Dinner.BERRY_MUESLI,Dinner.BUCKWHEAT_PUDDING,Dinner.CARROT_BOWL,Dinner.MUSHROOM_PAN,
+        Dinner.OAT_SEEDS,Dinner.COTTAGE_BREAD,Dinner.OAT_APPLE_SEEDS,Dinner.SAVORY_TOAST,Dinner.COTTAGE_OATS)
+    slot == MealSlot.SNACK -> listOf(Dinner.RICE_BALLS,Dinner.EGG_TOMATO,Dinner.LENTIL_SNACK,
+        Dinner.CARROT_DIP,Dinner.BERRY_DRINK,Dinner.SWEET_SPREAD,Dinner.APPLE_SEEDS,Dinner.COTTAGE_APPLE,Dinner.COTTAGE_OATS)
+    else -> listOf(Dinner.SALMON_POTATO,Dinner.SALMON_RICE,Dinner.MUSHROOM_RISOTTO,
+        Dinner.BUCKWHEAT_BOX,Dinner.SWEET_CHICKEN,Dinner.BROCCOLI_SOUP,Dinner.MUSHROOM_LENTILS,
+        Dinner.SALMON_CAKES,Dinner.CHICKEN_BEAN,Dinner.EGG_BAKE,Dinner.CHICKEN_PATTY,Dinner.SEED_RICE,
+        Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,
         Dinner.RICE_CHICKPEA,Dinner.LENTIL_RICE,Dinner.COTTAGE_BREAD)
 }
 
@@ -92,10 +99,12 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
             val custom = saved?.takeIf { it.dish == dish }
             val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
             val repeat = earlier.takeLast(12).count { it.dish==dish }
+            // Retain a short cool-down and balance recipe frequency over the whole horizon.
+            val frequency = earlier.count { it.dish==dish }
             val bonus = when {
                 custom != null -> 300.0
                 paired == dish && repeat == 1 -> 85.0
-                else -> -repeat*112.0
+                else -> -repeat*112.0 - frequency*46.0
             } + (if (dish.grams.keys.any { it in liked }) 16 else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
