@@ -125,3 +125,8 @@ Ověřit na modelovém plánu jednotlivé hranice, pokyny, pauzu, obnovení, tec
 
 ## Výživový profil od 0.8.7
 Ověř přechod profilů 1–3 na 4 bez ztráty starých zákazů. Rozliš alergii, intoleranci a chuť. Neznámé zdravotní omezení zastaví návrhy i nákup. Neznámá preference nesmí zastavit sestavení plánu. Přednost má vždy zákaz. Kontroluj konkrétní porci i její náhradu, krabičku na druhý den a nákup podle profilu platného pro datum konzumace. Neoznačuj výrobek za bezpečný podle názvu. Při změně katalogu zkontroluj také mapování dosud nepřítomných surovin v Restrictions.kt. Testuj jen na syntetických datech.
+
+## Osobní kouč po 0.8.7
+Při aktualizaci ověř profil s potvrzenou hodinovou výdrží a starším dokončením 8 + 4 minut bez hodnocení. Krátká sestava není měření maxima. Posuzuj dnešní kartu i budoucí volný den, zkontroluj bolest, nízkou energii, krátký spánek a skutečně nastavený nízký limit. Kondiční rozvoj nesmí vycházet z naplánovaných minut. V týdenním rozboru porovnávej doložený objem pohybu, příjem, vážení a regeneraci. Zpozornět při výrazném nárůstu objemu nebo nedostatečném příjmu. Termín podle několika průměrů je orientační, datum cíle neměň bez vědomí uživatele.
+
+V měsíčním scénáři počítej odlišné recepty, nikoli odlišné porce. Ověř celý průběh tréninků, rozpočet, omezení, přenos do krabiček a nákup. Výslovné potréninkové doporučení smí vycházet jen ze skutečného dokončení. Při výpadku stahování otestuj pokračování od správného bajtu, plnou odpověď serveru a kontrolu celého souboru před instalací. Rozlišuj test sítě, emulátor a telefon.
