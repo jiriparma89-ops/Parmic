@@ -122,3 +122,6 @@ Zachovat týdenní vyhodnocení #113 a jeden profil při propojení #114 a #115.
 Propojit přípravu dne, plán do cílového termínu a službu časovače. U potvrzené výdrže rozdělit 40 minut kardia a 20 minut posilování včetně přechodu, pauz a zklidnění. Evidovat styl až po dokončení. Vhodné sestavy na stejném stroji střídat podle předchozího průběhu, omezení kolene a regenerace mají přednost. Osobní tep musí odpovídat konkrétnímu sportu. Při zvolnění ho nedohánět a nepřenášet zónu z kardia na cviky. Nezahajovat druhý časovač a zachovat starší uložené kroky.
 
 Ověřit na modelovém plánu jednotlivé hranice, pokyny, pauzu, obnovení, techniku s volitelnou gumou i bez ní. Skutečně slyšitelnou češtinu, vibrace, stabilitu po uzamčení a tep z hodinek potvrdit na zařízení samostatně.
+
+## Výživový profil od 0.8.7
+Ověř přechod profilů 1–3 na 4 bez ztráty starých zákazů. Rozliš alergii, intoleranci a chuť. Neznámé zdravotní omezení zastaví návrhy i nákup. Neznámá preference nesmí zastavit sestavení plánu. Přednost má vždy zákaz. Kontroluj konkrétní porci i její náhradu, krabičku na druhý den a nákup podle profilu platného pro datum konzumace. Neoznačuj výrobek za bezpečný podle názvu. Při změně katalogu zkontroluj také mapování dosud nepřítomných surovin v Restrictions.kt. Testuj jen na syntetických datech.

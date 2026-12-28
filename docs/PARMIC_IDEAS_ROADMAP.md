@@ -188,3 +188,6 @@ Prioritou je [společná akceptace](AUDIT_085.md). Návrh k posouzení po ověř
 
 ## Po 0.8.5
 Schválené vedení hodinové sestavy má přednost. Porovnávat živý tep s osobním rozmezím nastaveným v Parmicu pro daný sport. Přenášet mezi obrazovkami vždy stejný stav časovače. Nové návrhy zatím neaktivovat.
+
+## Výživa 0.8.7
+Implementované pro ověření v kandidátovi jsou čtyři samostatné vstupy, bezpečnostní filtr, rozšířená nabídka jídel a odhad doby přípravy. FoodRulesTest ověřuje i měsíční rozpis při změně trendu. Výpočet pracuje se složením katalogu, neumí ověřit konkrétní etiketu ani křížovou kontaminaci. Zbývá kontrola na fyzickém telefonu a další rozšíření surovin s ověřeným složením.

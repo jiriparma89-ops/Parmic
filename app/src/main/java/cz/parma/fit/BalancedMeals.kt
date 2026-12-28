@@ -9,6 +9,9 @@ import kotlin.math.roundToInt
 private val portions by lazy {
     Dinner.entries.associateWith { dish ->
         val variants = mutableSetOf<DinnerBatch>()
+        if (dish == Dinner.BOWL) variants.add(DinnerBatch(dish,1,mapOf(PantryItem.RICE to 260,PantryItem.CHICKPEAS to 220,PantryItem.TOMATO to 100)))
+        if (dish == Dinner.POTATO_BOX) variants.add(DinnerBatch(dish,1,mapOf(PantryItem.POTATO to 140,
+            PantryItem.CUCUMBER to 60, PantryItem.LENTILS to 170, PantryItem.CHICKPEAS to 210)))
         for (size in listOf(0.75,1.0,1.2)) for (side in listOf(0.65,0.85,1.0,1.2,1.4)) {
             val grams = dish.grams.mapValues { (item,g) ->
                 fun steps(factor:Double, step:Int, cap:Int) =
@@ -84,6 +87,7 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
         val options = options(slot,date).map { it.dish }.toMutableSet()
         saved?.let { options.add(it.dish) }
         val blocked = profile.blocked
+        val liked = profile.preferred
         val candidates = options.filter { dish -> dish.grams.keys.none { it in blocked } }.flatMap { dish ->
             val custom = saved?.takeIf { it.dish == dish }
             val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
@@ -91,8 +95,8 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
             val bonus = when {
                 custom != null -> 300.0
                 paired == dish && repeat == 1 -> 85.0
-                else -> -repeat*52.0
-            } + (if (dish.grams.keys.any { it in profile.favorites }) 16 else 0)
+                else -> -repeat*112.0
+            } + (if (dish.grams.keys.any { it in liked }) 16 else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
                     val b = if (batch.portions==original.portions) batch else batch.copy(portions=original.portions)
@@ -100,7 +104,11 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
                         val usable = minOf(g,available.getValue(item))
                         usable * (if ((expires[item] ?: LocalDate.MAX) <= date.plusDays(2)) 0.25 else 0.08)
                     }
-                    val fuel = if (active && slot==MealSlot.SNACK) abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
+                    val fuel = if (active && slot==MealSlot.SNACK) {
+                        // Keep the training snack close to its share even when a larger dinner fits.
+                        val snackTarget = minOf(ideal, goal.kcal * 0.18)
+                        abs(b.kcal-snackTarget)*2.0 + abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
+                    }
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
                     b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply)
                 }.sortedBy { it.second }.take(4)

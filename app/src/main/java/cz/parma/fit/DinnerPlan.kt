@@ -23,7 +23,7 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     SEEDS("Slunečnicová semínka loupaná", 584, 20.8, 20.0, 51.5)
 }
 
-internal enum class Dinner(val label: String, val method: String, val grams: Map<PantryItem,Int>) {
+internal enum class Dinner(val label: String, private val instructions: String, val grams: Map<PantryItem,Int>) {
     BOWL("Rýžová miska", "Rajčata nakrájej. Smíchej s teplou rýží a cizrnou.",
         mapOf(PantryItem.RICE to 160, PantryItem.CHICKPEAS to 120, PantryItem.TOMATO to 100)),
     SALAD("Cizrnový salát", "Nakrájej zeleninu, vmíchej cizrnu a spoj jogurtem.",
@@ -37,13 +37,13 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
     FRUIT_YOGURT("Banánová rýže", "Uvařenou rýži nech krátce zchladnout a hned promíchej s rozmačkaným banánem a jogurtem.",
         mapOf(PantryItem.RICE to 180, PantryItem.BANANA to 120, PantryItem.YOGURT to 150)),
     SHIFT_BOX("Bramborový salát na směnu",
-        "Asi 5 minut z vařených brambor. Vychladlé brambory a okurku nakrájej, promíchej s jogurtem. Krabičku uchovej v chladu.",
+        "Vychladlé brambory a okurku nakrájej, promíchej s jogurtem. Krabičku uchovej v chladu.",
         mapOf(PantryItem.POTATO to 230, PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 110)),
     OAT_PATTIES("Bramborové placičky s jogurtem",
-        "Asi 20 minut z vařených brambor. Brambory rozmačkej, vmíchej vločky a lžíci jogurtu. Nech 5 minut odležet. Vytvaruj tenké placičky, opeč je z obou stran na suché nepřilnavé pánvi a podávej se zbylým jogurtem.",
+        "Brambory rozmačkej, vmíchej vločky a lžíci jogurtu. Nech 5 minut odležet. Vytvaruj tenké placičky, opeč je z obou stran na suché nepřilnavé pánvi a podávej se zbylým jogurtem.",
         mapOf(PantryItem.POTATO to 200, PantryItem.OATS to 35, PantryItem.YOGURT to 100)),
     TOMATO_POTATO_BOWL("Brambory s rajčaty a jogurtem",
-        "Uvařené brambory ohřej, rajčata a okurku nakrájej. Podávej se studeným jogurtem jako dip; přidej bylinky podle chuti.",
+        "Uvařené brambory ohřej, rajčata a okurku nakrájej. Podávej se studeným jogurtem jako dip.",
         mapOf(PantryItem.POTATO to 250, PantryItem.TOMATO to 150,
             PantryItem.CUCUMBER to 100, PantryItem.YOGURT to 150)),
     APPLE_OATS("Jablečná ovesná kaše", "Vločky povař ve vodě, vmíchej nastrouhané jablko a přidej jogurt.",
@@ -122,7 +122,50 @@ internal enum class Dinner(val label: String, val method: String, val grams: Map
         mapOf(PantryItem.APPLE to 155, PantryItem.SEEDS to 30)),
     RICE_CHICKPEA("Cizrnová miska s okurkou",
         "Do rýže vmíchej cizrnu, olej a nakrájenou okurku. Po přípravě rychle zchlaď a ulož do lednice.",
-        mapOf(PantryItem.RICE to 150, PantryItem.CHICKPEAS to 160, PantryItem.CUCUMBER to 90, PantryItem.OIL to 15))
+        mapOf(PantryItem.RICE to 150, PantryItem.CHICKPEAS to 160, PantryItem.CUCUMBER to 90, PantryItem.OIL to 15)),
+    CHICKPEA_CAKES("Cizrnové placičky s vločkami",
+        "Rozmačkej vařenou cizrnu, vmíchej jemně mleté vločky a trochu vody. Nech nabobtnat, vytvaruj tenké placičky a důkladně propeč na nepřilnavé pánvi. Podávej s okurkou.",
+        mapOf(PantryItem.CHICKPEAS to 150, PantryItem.OATS to 70, PantryItem.CUCUMBER to 65)),
+    BANANA_PANCAKES("Banánové lívance z vloček",
+        "Banán rozmačkej, vmíchej jemně mleté vločky a trochu vody. Nech 5 minut nabobtnat. Malé lívance na suché nepřilnavé pánvi důkladně propeč z obou stran.",
+        mapOf(PantryItem.OATS to 75, PantryItem.BANANA to 140)),
+    SAVORY_OATS("Slaná kaše s čočkou a rajčaty",
+        "Vločky povař ve vodě do změknutí. Vmíchej uvařenou čočku a nakrájená rajčata a společně prohřej.",
+        mapOf(PantryItem.OATS to 65, PantryItem.LENTILS to 150, PantryItem.TOMATO to 100)),
+    BREAKFAST_PAN("Snídaňová pánev s cizrnou",
+        "Na nepřilnavé pánvi podus nakrájená rajčata s trochou vody. Přidej kostky vařených brambor a uvařenou cizrnu, důkladně prohřej.",
+        mapOf(PantryItem.POTATO to 170, PantryItem.CHICKPEAS to 155, PantryItem.TOMATO to 85)),
+    APPLE_PORRIDGE("Ovesná kaše s dušeným jablkem",
+        "Jablko nastrouhej a podus ve vodě. Přisyp vločky, dolij vodu podle potřeby a povař do změknutí.",
+        mapOf(PantryItem.OATS to 70, PantryItem.APPLE to 150)),
+    LENTIL_CUP("Čočkový dip s rajčaty",
+        "Uvařenou čočku rozmixuj s trochou vody a částí rajčat. Přidej zbylá rajčata na kostičky. Na směnu ulož do uzavřené nádobky v chladu.",
+        mapOf(PantryItem.LENTILS to 160, PantryItem.TOMATO to 85)),
+    RICE_BANANA("Banánová rýžová kaše",
+        "Čerstvě vařenou rýži prohřej s trochou vody. Přidej rozmačkaný banán. Podávej ihned nebo rychle zchlaď a udržuj v chladu.",
+        mapOf(PantryItem.RICE to 145, PantryItem.BANANA to 100)),
+    CHICKPEA_APPLE("Křupavý salát s cizrnou a jablkem",
+        "Nakrájej jablko a okurku na kostičky, promíchej s vychlazenou uvařenou cizrnou. Na směnu přenes v chladu.",
+        mapOf(PantryItem.CHICKPEAS to 125, PantryItem.APPLE to 95, PantryItem.CUCUMBER to 65)),
+    LENTIL_RICE_BOX("Rýžová krabička s čočkou",
+        "Čerstvě uvařenou rýži a čočku rychle zchlaď v mělké nádobě. Přidej rajčata a okurku na kostičky. Udržuj v chladu a sněz do 24 hodin.",
+        mapOf(PantryItem.RICE to 190, PantryItem.LENTILS to 175, PantryItem.TOMATO to 90, PantryItem.CUCUMBER to 65)),
+    CHICKPEA_POTATO_BOX("Bramborová krabička s cizrnovým krémem",
+        "Uvařenou cizrnu rozmixuj s trochou vody. Přimíchej k vychlazeným kostkám vařených brambor. Přidej nakrájená rajčata. Přenes v chladu.",
+        mapOf(PantryItem.POTATO to 210, PantryItem.CHICKPEAS to 175, PantryItem.TOMATO to 110));
+
+    // Estimates assume prepared ingredients as weighed above, not dry pulses or raw chicken.
+    val method: String get() {
+        val minutes = when (this) {
+            CHICKPEA_CAKES, BANANA_PANCAKES, OAT_PATTIES -> 20
+            BANANA_CUP, OAT_APPLE_SEEDS, OAT_BOWL, LENTIL_SOUP -> 15
+            BREAKFAST_PAN, SAVORY_OATS, APPLE_PORRIDGE, APPLE_OATS, OAT_SEEDS, SAVORY_TOAST,
+            LENTIL_RICE_BOX, CHICKPEA_POTATO_BOX, CHICKEN_POTATO, POTATO_BOX, CHICKPEA_DIP,
+            CHICKEN_RICE, LENTIL_RICE, RICE_CHICKPEA, TRAINING_RICE, EGG_SALAD -> 10
+            else -> 5
+        }
+        return "Asi $minutes min z připravených surovin, bez započtení doby chlazení. $instructions"
+    }
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {

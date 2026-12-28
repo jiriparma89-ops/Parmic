@@ -130,24 +130,40 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     }
     body.addView(restrictions)
     body.addView(current)
-    body.addView(TextView(this).apply { text="Vlastní alergie, intolerance a zákazy • odděl čárkou" })
-    val notes=EditText(this).apply {
-        contentDescription="Vlastní omezení"
-        hint="Např. laktóza, vejce"
-        setText(original?.customRestrictions.orEmpty())
+    body.addView(TextView(this).apply {
+        text="Výživa • odděl potraviny čárkou. Alergie a intolerance jsou závazné. Při neznámém omezení zastavím návrhy. Oblíbené suroviny nemohou překonat zákaz."
+    })
+    fun foodText(label:String,key:String,initial:String):EditText {
+        body.addView(TextView(this).apply { text=label })
+        return EditText(this).apply {
+            contentDescription=key
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions=imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill=android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            setText(initial)
+            body.addView(this)
+        }
     }
+    val old=original?.foodRules ?: FoodRules()
+    val notes=foodText("Další zákazy a dřívější omezení","Vlastní omezení",original?.customRestrictions.orEmpty())
+    val allergies=foodText("Alergie • například mák, mandle","allergies",old.allergies)
+    val intolerance=foodText("Intolerance • například laktóza","intolerances",old.intolerances)
+    val avoid=foodText("Nechutná mi • vynechat z návrhů","avoidFoods",old.avoid)
+    val prefer=foodText("Mám rád • upřednostnit","preferFoods",old.prefer)
+    fun entered()=FoodRules(allergies.text.toString().trim(),intolerance.text.toString().trim(),
+        avoid.text.toString().trim(),prefer.text.toString().trim())
     val review=TextView(this)
     fun reviewNotes(){
-        review.text=cz.parma.fit.restrictions(notes.text.toString()).notice()
+        review.text=entered().summary(notes.text.toString())
         confirmation.isChecked=false
     }
-    notes.addTextChangedListener(object:android.text.TextWatcher {
+    val watcher=object:android.text.TextWatcher {
         override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
         override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {}
         override fun afterTextChanged(s:android.text.Editable?)=reviewNotes()
-    })
+    }
+    listOf(notes,allergies,intolerance,avoid,prefer).forEach { it.addTextChangedListener(watcher) }
     reviewNotes()
-    body.addView(notes)
     body.addView(review)
     fun selectFoods(title:String, choices:List<PantryItem>, initial:Set<PantryItem>):Set<PantryItem> {
         val selection = initial.toMutableSet()
@@ -208,7 +224,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
         val p=CoreProfile(from,to,date,age.text.toString().toIntOrNull() ?: 0,height.text.toString().toIntOrNull() ?: 0,
             choices.first().isChecked,activity.selectedItemPosition,capacity.text.toString().ifBlank { "0" }.toIntOrNull() ?: -1,
             excluded,budget,selected,customRestrictions=notes.text.toString().trim(),
-            favorites=favorites,dislikes=dislikes,enabledExtras=extras)
+            favorites=favorites,dislikes=dislikes,enabledExtras=extras,foodRules=entered())
         p.error(today)?.let { return@setOnClickListener warn(it) }
         val later=p.alternativeDeadline(today)
         if(later==null) {
