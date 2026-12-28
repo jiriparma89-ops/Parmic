@@ -104,7 +104,11 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
                         val usable = minOf(g,available.getValue(item))
                         usable * (if ((expires[item] ?: LocalDate.MAX) <= date.plusDays(2)) 0.25 else 0.08)
                     }
-                    val fuel = if (active && slot==MealSlot.SNACK) abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
+                    val fuel = if (active && slot==MealSlot.SNACK) {
+                        // Keep the training snack close to its share even when a larger dinner fits.
+                        val snackTarget = minOf(ideal, goal.kcal * 0.18)
+                        abs(b.kcal-snackTarget)*2.0 + abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
+                    }
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
                     b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply)
                 }.sortedBy { it.second }.take(4)

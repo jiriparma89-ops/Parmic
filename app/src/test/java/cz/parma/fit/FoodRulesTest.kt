@@ -61,7 +61,7 @@ class FoodRulesTest {
         assertNotEquals(before[3].goal?.kcal,rows[3].goal?.kcal)
         val changed=(3..9).first { before[it].meals != rows[it].meals }
         val report=java.io.File("build/reports/Vyziva87.md")
-        report.parentFile.mkdirs()
+        report.parentFile?.mkdirs()
         report.writeText("# Modelový profil • 30 dní\n\n"+rows.joinToString("\n\n") {
             "## ${it.training.day} • ${it.training.shift}\n\n"+it.detail().replace("\n","  \n")
         }+"\n\n## Den ${rows[changed].training.day} před změnou trendu\n\n"+before[changed].menu())
