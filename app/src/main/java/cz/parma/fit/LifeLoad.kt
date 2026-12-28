@@ -62,12 +62,16 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
     val why = listOfNotNull(reason.takeIf { it.isNotBlank() },
         if (remaining.toLong() * 60 < plan.totalSeconds) "Do konce volného času zbývá $remaining min." else null
     ).joinToString("\n")
+    if (plan.activeRecovery) {
+        val safe = if (rest || remaining < 20) GuidedPlan("Úplný odpočinek",emptyList(),why) else plan
+        return result.copy(plan=safe,explanation=why,historyReason=null,readiness="")
+    }
     if (!rest && load != null && remaining >= 60) plan.easyHour()?.let {
         return result.copy(plan=it,explanation=why,historyReason=null,readiness="")
     }
     val mode = plan.mode
     val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
-        if (result.importText.isBlank()) "Další trénink dnes není potřeba." else result.importText)
+        listOf(why,result.importText).filter { it.isNotBlank() }.joinToString("\n"))
     else (if (load == null) compactSession(plan,remaining) else null) ?: run {
         val minutes = minOf(if (load != null) 8 else 14, remaining, plan.totalSeconds / 60) / 2 * 2
         if (minutes < 8) return result

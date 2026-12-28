@@ -390,6 +390,7 @@ internal class TodayCard(
                     putString("moves.${session.day}",performed.joinToString(","))
                     if (performed.isNotEmpty()) session.plan.focus?.let { putString("focus.${session.day}",it.toString()) }
                     if (session.skippedIndices.isEmpty()) session.plan.mode?.let { mode ->
+                        putString("activeRecovery.${session.day}",session.plan.activeRecovery.toString())
                         putString("mix.${session.day}", session.plan.mix?.encode())
                         putString("completed.${session.day}", "${mode.name}:${session.plan.totalSeconds / 60}")
                     }

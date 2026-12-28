@@ -64,6 +64,7 @@ internal data class GuidedSession private constructor(
         put("since", since ?: -1L)
         put("title", plan.title)
         put("note", plan.note)
+        if (plan.activeRecovery) put("activeRecovery",true)
         plan.mix?.let { put("mix",it.encode()) }
         plan.focus?.let { put("focus",it) }
         put("easy",plan.easy)
@@ -92,7 +93,7 @@ internal data class GuidedSession private constructor(
             val plan = GuidedPlan(obj.getString("title"), steps, obj.getString("note"),
                 CoachMode.entries.find { it.name == obj.optString("mode") }, Mix.parse(obj.optString("mix")),
                 obj.optInt("focus",-1).takeIf { it in 0..3 }, obj.optBoolean("easy",true),
-                coachRange(obj.optString("low"),obj.optString("high")))
+                coachRange(obj.optString("low"),obj.optString("high")),obj.optBoolean("activeRecovery",false))
             val skipped = obj.optJSONArray("skipped") ?: JSONArray()
             val indices = (0 until skipped.length()).map { skipped.getInt(it) }.toSet()
             require(indices.all { it in steps.indices && steps[it].moveId != null })

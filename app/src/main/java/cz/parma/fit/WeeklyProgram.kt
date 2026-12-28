@@ -71,7 +71,7 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
     val previous=programOn(today.minusDays(1),start,settings)?.phase
     val warning=history.weekWarning(today,settings)
     val tired=warning!=null || debt || hard || symptoms || rapid || p.rapidChange
-    val ready=sessions.count { it.mix!=null && it.rating in setOf(Effort.RIGHT,Effort.EASY) }>=2 &&
+    val ready=sessions.count { !it.recovery && it.mix!=null && it.rating in setOf(Effort.RIGHT,Effort.EASY) }>=2 &&
         nights.size>=4 && !tired
     val phase=when {
         tired || previous==TrainingPhase.STRENGTH -> TrainingPhase.RECOVERY
@@ -108,7 +108,10 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         else appendLine("Příjem • neúplné nebo neověřené zápisy")
         if(movement!=null && oldMovement!=null) appendLine("Kroky/den • ${oldMovement.roundToInt()} → ${movement.roundToInt()}")
         else appendLine("Kroky • málo dní ke srovnání")
-        appendLine("Dokončeno v Parmicu • ${sessions.size}×, ${sessions.sumOf { it.minutes }} min")
+        val workouts=sessions.filterNot { it.recovery }
+        appendLine("Tréninky v Parmicu • ${workouts.size}×, ${workouts.sumOf { it.minutes }} min")
+        val recovery=sessions.filter { it.recovery }
+        if(recovery.isNotEmpty()) appendLine("Aktivní regenerace • ${recovery.size}×, ${recovery.sumOf { it.minutes }} min")
         val recorded=week.mapNotNull { history.minutes[it] }
         if(recorded.isNotEmpty()) appendLine("Health Connect • ${recorded.sum()} min v ${recorded.size} dnech se záznamy. K Parmicu je nepřičítám.")
         appendLine("Spánek • "+if(nights.isEmpty()) "bez měření" else "${nights.size} nocí, průměr ${nights.average().roundToInt()} min")

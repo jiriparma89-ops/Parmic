@@ -15,6 +15,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val withSnack: Boolean = false, private val workout: WorkoutMeal? = null,
     private val horizon: Int = 7,
     private val datedIntake:Map<LocalDate,MealIntake?> = emptyMap(),
+    private val hasProfile:Boolean = false,
     excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
     private val dates = (0 until horizon.also { require(it in 1..30) }).map { start.plusDays(it.toLong()) }
     private val restrictions = dates.associateWith { excluded(it)?.toSet() }
@@ -83,10 +84,12 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     val days get() = slots.keys.take(length)
     operator fun get(day: LocalDate) = slots.getValue(day)
 
+    fun packed(date:LocalDate,slot:MealSlot) =
+        (shifts[date] in setOf("R","R2","SD") && slot == MealSlot.LUNCH) ||
+        (shifts[date] in setOf("N","N2") && slot == MealSlot.DINNER)
+
     fun options(slot: MealSlot, day: LocalDate = start): List<DinnerBatch> {
-        val shift = shifts[day]
-        val packed = (shift in setOf("R","R2") && slot == MealSlot.LUNCH) ||
-            (shift in setOf("N","N2") && slot == MealSlot.DINNER)
+        val packed = packed(day,slot)
         val choices = when {
             packed -> listOf(Dinner.SHIFT_BOX, Dinner.EGG_SALAD, Dinner.SALAD)
             slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_BOWL, Dinner.FRUIT_YOGURT, Dinner.APPLE_OATS, Dinner.EGG_SPREAD, Dinner.APPLE_RICE, Dinner.BANANA_CUP)
@@ -100,7 +103,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             slot == MealSlot.SNACK -> listOf(Dinner.CHICKPEA_DIP,Dinner.FRUIT_RICE)
             else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL)
         }
-        val allowed = (choices + alternate).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }
+        val extras = if (restricted.isEmpty() && !hasProfile) emptyList() else extraDishes(slot,packed)
+        val allowed = (choices + alternate + extras).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }
         val portable = if (packed) allowed.filterNot { it.dish == Dinner.BOWL } else allowed
         return portable.ifEmpty { allowed }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }

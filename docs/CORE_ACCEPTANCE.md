@@ -54,7 +54,7 @@ Původní zadání platí v plném rozsahu v odkazovaných issues včetně komen
 
 ## Následná revize 27. prosince
 
-0.8.2 (31) vyšlo. Snímek uživatele ukazuje 2 482 kcal, směny N V V R R V V V od 27. 12., dvě krátké kombinace 10 + 4 a 8 + 4 a jen počet jídel v seznamu. Neobsahuje skutečnou uloženou výdrž, způsob výpočtu příjmu ani dalších 22 směn.
+0.8.2 (31) vykazovala v měsíčním výhledu opakované krátké sestavy. Regrese používá modelový rozpis s ručním příjmem a následným potvrzením výdrže.
 
 - #106 a issues #5, #19 přebírá editor režimu nad CoreProfile, omezenou úpravu výdeje a denní účinnost bez druhé databáze cíle.
 - #107 a #110 pro #7 a #23 sjednocuje hodinové sestavy, zátěž a změny režimu. Při chybějící výdrži se zobrazuje budoucí cílová hodina s upozorněním, dnešní start stále vyžaduje bezpečné dávkování.
