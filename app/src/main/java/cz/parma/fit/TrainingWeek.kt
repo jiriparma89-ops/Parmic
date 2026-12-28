@@ -89,7 +89,7 @@ internal fun trainingWeek(
                 val budget = if (profile != null) {
                     val reference = when {
                         targetOnly -> 60
-                        declared == 60 && completed.firstOrNull()?.let { it.minutes <= 16 && it.rating in setOf(Effort.RIGHT, Effort.EASY) } == true -> 60
+                        knownHourAfterPreset(today,declared,completed,null,::read) -> 60
                         completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
                         declared != null -> declared
                         else -> capacity?.total ?: 14
@@ -111,8 +111,10 @@ internal fun trainingWeek(
                     choice != null && budget.total == 60 -> "${choice.note} Cíl ${profile?.targetKg} kg do ${profile?.deadline?.format(weightCalendarDate)}."
                     targetOnly -> "Cílová sestava pro redukci. Výdrž zatím neznám. Začni kratší verzí z dnešní karty, na hodinu přejdi až podle zvládnuté zátěže."
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
-                    caution -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
+                    caution && budget.total < 60 -> "Po dnešní zátěži nebo potřebě odpočinku zatím jen lehce."
                     yesterdayMinutes >= 24 -> "Kratší sestava po delším plánovaném tréninku."
+                    declared != null && declared == budget.total && declared < 60 ->
+                        "Potvrzená výdrž v profilu je $declared minut. Po bezpečném zvládnutí delší sestavy můžeš výdrž aktualizovat."
                     profile != null && declared != null && budget.total < declared ->
                         "Podle nedávných tréninků a směny zatím jen ${budget.total} minut z ${declared} minut v profilu."
                     shift in setOf("R","R2","SD") -> "Po směně nech čas na odpočinek."

@@ -84,9 +84,11 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val workMinutes = mix.strength - 2
     val tabata = phase==null && mix.strength != 20 && !light && workMinutes >= 4 && read("tabata") == "true"
     val intervals = !light && phase!=TrainingPhase.STRENGTH && priorStyle!="interval"
+    // A second low-intensity pattern varies both devices without authorising hard intervals.
+    val technique = light && next >= 2 && phase != TrainingPhase.RECOVERY && !kneeConcern && priorStyle!="interval"
     val steps = buildList {
         if (mix.strength == 20 && plan.mode!=null) {
-            addAll(hourCardio(plan.mode,intervals))
+            addAll(hourCardio(plan.mode,intervals,technique))
         } else if (phase!=null && plan.mode!=null) {
             addAll(mixedSteps(plan.mode,mix.cardio,mix.strength,mix.variant,true).take(3))
         } else addAll(plan.steps.take(3))
@@ -121,6 +123,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     val style=when {
         mix.strength!=20 -> ""
+        technique -> "Technika bez zvyšování intenzity • čtyřikrát šest minut lehce a dvě minuty volně. "
         intervals -> "Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. "
         priorStyle=="interval" -> "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost. "
         else -> "Souvislé lehké kardio pro vytrvalost. "
