@@ -27,6 +27,12 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.RYE,"žito","žitný chléb","chléb","chleba")
     for(word in listOf("lepek","celiakie","gluten","pšenice")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS))
     put("lusteniny",setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS))
+    put("ovoce",setOf(PantryItem.APPLE,PantryItem.BANANA))
+    // No direct source in this catalog. Exclude bread with unspecified add-ins.
+    for(name in listOf("mák","mák setý","ořechy","skořápkové plody","vlašský ořech","vlašské ořechy",
+        "lískový ořech","lískové ořechy","mandle","kešu","arašídy","arašíd","pistácie","pekanové ořechy",
+        "para ořechy","makadamové ořechy","jahoda","jahody","kiwi","hruška","hrušky","broskev","broskve",
+        "pomeranč","pomeranče","švestka","švestky","třešně","sezam")) put(term(name),emptySet())
     names(PantryItem.LENTILS,"čočka","čočku")
 }
 
@@ -52,11 +58,55 @@ internal fun restrictions(text:String):Restrictions {
 
 internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS)
 
-internal val CoreProfile.blocked: Set<PantryItem> get() {
-    val medical = excluded + restrictions(customRestrictions).blocked
-    val dairy = if (PantryItem.YOGURT in medical) setOf(PantryItem.COTTAGE) else emptySet()
-    return medical + dairy + dislikes + (extraFoods - enabledExtras)
+internal data class FoodRules(
+    val allergies:String="", val intolerances:String="", val avoid:String="", val prefer:String=""
+) {
+    fun encode(other:String)=org.json.JSONArray(listOf(other,allergies,intolerances,avoid,prefer)).toString()
+    companion object {
+        fun decode(raw:String):Pair<String,FoodRules>{
+            val a=org.json.JSONArray(raw)
+            require(a.length()==5)
+            val fields=(0..4).map { a.getString(it) }
+            return fields[0] to FoodRules(fields[1],fields[2],fields[3],fields[4])
+        }
+    }
 }
 
-internal val CoreProfile.canReuseDiary get() =
-    excluded.isEmpty() && dislikes.isEmpty() && restrictions(customRestrictions).blocked.isEmpty()
+internal const val labelCheck="Ověř složení na etiketě i možné stopy alergenu. Při nejistotě výrobek nepoužij."
+
+internal fun FoodRules.medical(other:String)=restrictions(listOf(other,allergies,intolerances).joinToString(","))
+internal val CoreProfile.medical get()=foodRules.medical(customRestrictions)
+internal val CoreProfile.blocked: Set<PantryItem> get() {
+    val strict=excluded+medical.blocked
+    val dairy=if(PantryItem.YOGURT in strict) setOf(PantryItem.COTTAGE) else emptySet()
+    // The catalog has no complete bill of ingredients for purchased bread.
+    val composite=if(excluded.isNotEmpty() || customRestrictions.isNotBlank() ||
+        foodRules.allergies.isNotBlank() || foodRules.intolerances.isNotBlank()) setOf(PantryItem.RYE) else emptySet()
+    return strict+dairy+composite+dislikes+restrictions(foodRules.avoid).items+(extraFoods-enabledExtras)
+}
+
+internal val CoreProfile.preferred get()=(favorites+restrictions(foodRules.prefer).items)-blocked
+
+internal val CoreProfile.canReuseDiary get() = excluded.isEmpty() && dislikes.isEmpty() &&
+    customRestrictions.isBlank() && foodRules.allergies.isBlank() && foodRules.intolerances.isBlank() &&
+    foodRules.avoid.isBlank()
+
+internal fun FoodRules.summary(other:String):String=buildString {
+    val limits=medical(other)
+    if(allergies.isNotBlank()) appendLine("Alergie • $allergies")
+    if(intolerances.isNotBlank()) appendLine("Intolerance • $intolerances")
+    if(other.isNotBlank()) appendLine("Další zákazy • $other")
+    if(avoid.isNotBlank()) appendLine("Nechutná mi • $avoid")
+    if(prefer.isNotBlank()) appendLine("Preferuji • $prefer")
+    if(limits.unknown.isNotEmpty()) appendLine(limits.notice())
+    val taste=restrictions(listOf(avoid,prefer).joinToString(","))
+    if(taste.unknown.isNotEmpty()) appendLine("Mimo katalog chutí • "+taste.unknown.joinToString())
+    append(labelCheck)
+}
+
+internal fun CoreProfile.foodNotice()=buildString {
+    val skipped=blocked-(extraFoods-enabledExtras)
+    if(skipped.isNotEmpty() && medical.unknown.isEmpty()) appendLine("Vynechám • "+skipped.joinToString { it.label })
+    if(PantryItem.RYE in blocked && !canReuseDiary) appendLine("Chléb může mít další přísady, proto ho vynechávám.")
+    append(foodRules.summary(customRestrictions))
+}

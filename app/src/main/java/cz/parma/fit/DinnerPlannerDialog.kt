@@ -30,9 +30,9 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
         Toast.makeText(this, "Nejdřív v osobním profilu potvrď alergie a potravinová omezení.", Toast.LENGTH_LONG).show()
         return
     }
-    val restrictions=restrictions(profile.customRestrictions)
+    val restrictions=profile.medical
     if (restrictions.unknown.isNotEmpty() || profile.blocked.size==PantryItem.entries.size) {
-        AlertDialog.Builder(this).setTitle("Návrhy pozastaveny").setMessage(restrictions.notice()+" Uprav omezení v osobním profilu.").setPositiveButton("Zavřít",null).show()
+        AlertDialog.Builder(this).setTitle("Návrhy pozastaveny").setMessage(profile.foodNotice()+" Uprav omezení v osobním profilu.").setPositiveButton("Zavřít",null).show()
         return
     }
     val dated = MealIntake.period((0L..29L).map(today::plusDays),goals["foods"])
@@ -183,9 +183,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
         body.removeAllViews()
         if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
             body.note(workout.note).textSize = 17f
-        val banned=profileOn(day,goals)?.blocked
-        val limits=banned?.joinToString { it.label }?.ifEmpty { "žádná zadaná" } ?: "nepotvrzená"
-        body.note("Omezení z profilu • $limits. Kontroluji složení receptu. Stopy alergenů ověř na obalu.")
+        body.note(profileOn(day,goals)?.foodNotice() ?: "Profil není ověřený.")
         if (plan.blocked.isNotEmpty()) body.note("Původní jídla s vyloučenou surovinou v návrhu vynechávám. Uložením potvrdíš možné náhrady.")
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {

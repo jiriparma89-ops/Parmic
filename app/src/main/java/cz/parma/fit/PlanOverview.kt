@@ -80,7 +80,7 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
         val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
         PlanDate(training,DailyGoal.on(date,settings),ordered,times,
             energyPlan(date,settings)?.reason.orEmpty() + (if(offset==0) "" else " V dalším období už nepočítám s dnešními zásobami."),previous in setOf("N","N2"),
-            profileOn(date,settings)?.customRestrictions?.takeIf { it.isNotBlank() }?.let { restrictions(it).notice() }.orEmpty(),intake[date]?.kcal)
+            profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal)
     }
 }
 

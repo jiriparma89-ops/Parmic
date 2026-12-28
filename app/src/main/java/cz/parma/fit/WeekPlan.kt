@@ -98,10 +98,13 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         }
         val restricted = restrictions[day] ?: return emptyList()
         val alternate = when {
-            restricted.isEmpty() -> emptyList()
-            slot == MealSlot.BREAKFAST -> listOf(Dinner.FRUIT_RICE,Dinner.CHICKPEA_DIP)
-            slot == MealSlot.SNACK -> listOf(Dinner.CHICKPEA_DIP,Dinner.FRUIT_RICE)
-            else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL)
+            !hasProfile && restricted.isEmpty() -> emptyList()
+            packed && PantryItem.YOGURT in restricted -> listOf(Dinner.POTATO_BOX,Dinner.LENTIL_RICE_BOX,Dinner.CHICKPEA_POTATO_BOX)
+            slot == MealSlot.BREAKFAST -> listOf(Dinner.FRUIT_RICE,Dinner.CHICKPEA_DIP,
+                Dinner.BANANA_PANCAKES,Dinner.SAVORY_OATS,Dinner.BREAKFAST_PAN,Dinner.APPLE_PORRIDGE)
+            slot == MealSlot.SNACK -> listOf(Dinner.CHICKPEA_DIP,Dinner.FRUIT_RICE,
+                Dinner.CHICKPEA_CAKES,Dinner.LENTIL_CUP,Dinner.RICE_BANANA,Dinner.CHICKPEA_APPLE)
+            else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL,Dinner.SAVORY_OATS,Dinner.LENTIL_RICE_BOX,Dinner.CHICKPEA_POTATO_BOX)
         }
         val extras = if (restricted.isEmpty() && !hasProfile) emptyList() else extraDishes(slot,packed)
         val allowed = (choices + alternate + extras).distinct().map { DinnerBatch(it) }.filter { permits(day,it) }
