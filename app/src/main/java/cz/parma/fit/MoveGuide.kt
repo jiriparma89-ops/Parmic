@@ -15,6 +15,7 @@ internal class MoveGuide(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val path = Path()
+    private val bandDash = android.graphics.DashPathEffect(floatArrayOf(5f,4f),0f)
     private var currentId: String? = null
     private var strokes = emptyList<Stroke>()
 
@@ -28,7 +29,7 @@ internal class MoveGuide(context: Context) : View(context) {
         strokes = id?.let(::exercisePose).orEmpty().sortedBy { it.ink.ordinal }
         visibility = if (strokes.isEmpty()) GONE else VISIBLE
         contentDescription = moves.firstOrNull { it.id == id }?.let {
-            "Ukázka pohybu • ${it.name} • ${it.position}. ${it.how}"
+            "Ukázka pohybu • ${it.name} • ${it.position}. ${it.how}"+it.optionalBand?.let { tip -> " $tip" }.orEmpty()
         }
         invalidate()
     }
@@ -44,9 +45,10 @@ internal class MoveGuide(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.color = Color.rgb(13, 26, 40)
         canvas.drawRoundRect(0f, 0f, 120f, 116f, 14f, 14f, paint)
-        for ((ink, p) in strokes) {
+        for ((ink, p, band) in strokes) {
             paint.style = Paint.Style.STROKE
-            paint.color = when (ink) {
+            paint.pathEffect = if (band) bandDash else null
+            paint.color = if (band) Color.rgb(125,240,153) else when (ink) {
                 Ink.SUPPORT -> Color.rgb(107, 136, 158)
                 Ink.BODY, Ink.HEAD -> Color.rgb(225, 238, 250)
                 Ink.ACTIVE -> Color.rgb(99, 221, 240)
@@ -81,6 +83,7 @@ internal class MoveGuide(context: Context) : View(context) {
                 canvas.drawLine(x, y, x - 5*u - 3*v, y - 5*v + 3*u, paint)
             }
         }
+        paint.pathEffect = null
         canvas.restoreToCount(checkpoint)
     }
 }

@@ -117,3 +117,8 @@ Pro redukci je společným základem CoreProfile a DailyGoal.on. Po sedmi uzavř
 
 ## Integrace po 0.8.4
 Zachovat týdenní vyhodnocení #113 a jeden profil při propojení #114 a #115. Při nevhodném termínu nabídnout mírnější alternativu. Po 30 dnech umožnit listování do termínu bez restartu týdenní zátěže. Zkontrolovat stejné APK při čisté instalaci, po 0.8.2 a 0.8.4. Veřejné scénáře a výstupy smějí používat výhradně smyšlené rozpisy. [Přehled akceptace](AUDIT_085.md).
+
+## Vedení podle aktuální fáze po 0.8.5
+Propojit přípravu dne, plán do cílového termínu a službu časovače. U potvrzené výdrže rozdělit 40 minut kardia a 20 minut posilování včetně přechodu, pauz a zklidnění. Evidovat styl až po dokončení. Vhodné sestavy na stejném stroji střídat podle předchozího průběhu, omezení kolene a regenerace mají přednost. Osobní tep musí odpovídat konkrétnímu sportu. Při zvolnění ho nedohánět a nepřenášet zónu z kardia na cviky. Nezahajovat druhý časovač a zachovat starší uložené kroky.
+
+Ověřit na modelovém plánu jednotlivé hranice, pokyny, pauzu, obnovení, techniku s volitelnou gumou i bez ní. Skutečně slyšitelnou češtinu, vibrace, stabilitu po uzamčení a tep z hodinek potvrdit na zařízení samostatně.

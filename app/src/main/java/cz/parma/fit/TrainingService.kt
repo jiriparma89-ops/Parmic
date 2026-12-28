@@ -151,7 +151,9 @@ class TrainingService : Service() {
         val now = SystemClock.elapsedRealtime()
         AntHeart.tick(this,now)
         val message = snapshot?.let {
-            val main = cue.index == 1 || it.plan.steps.getOrNull(cue.index)?.title?.startsWith("Tempo •") == true
+            val step = it.plan.steps[cue.index]
+            val main = if (step.cardio!=null) !it.plan.ceilingOnly(step)
+                else cue.index == 1 || step.title.startsWith("Tempo •")
             alerts.during(now,AntHeart.pulse,it,main)
         }
         if (message != null && prefs.getString("mutePulse",null) != "true") {

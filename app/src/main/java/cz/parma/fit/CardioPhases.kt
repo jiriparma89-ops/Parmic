@@ -1,0 +1,74 @@
+package cz.parma.fit
+
+import java.time.LocalDate
+
+// Only an explicitly configured range for this sport is used. During recovery
+// the upper bound remains a warning, the lower one is not a target to chase.
+internal enum class CardioPhase(val reason:String, val work:Boolean=false) {
+    WARM("Pozvolný začátek připraví klouby na pohyb."),
+    STEADY("Rovnoměrná zátěž rozvíjí vytrvalost.",true),
+    TEMPO("Krátký svižnější úsek rozvíjí kondici.",true),
+    FLOAT("Zvolni, aby se dech před dalším úsekem uklidnil."),
+    COOL("Postupně sniž zátěž před zastavením.")
+}
+
+internal fun GuidedPlan.heartGuide(step: GuidedStep):String {
+    val part=step.cardio ?: return ""
+    val zone=target ?: return "Bez osobního rozmezí • zvládej celé věty."
+    return if(part.work && !easy) "Osobní rozmezí ${zone.first}–${zone.last} tep/min. Tep nedoháněj."
+        else "Nejvýše ${zone.last} tep/min, klidně pod ${zone.first}."
+}
+
+internal fun GuidedPlan.lastStyle():String? = when {
+    mix?.strength!=20 || activeRecovery -> null
+    steps.any { it.cardio==CardioPhase.TEMPO } -> "interval"
+    steps.any { it.cardio==CardioPhase.STEADY } -> "steady"
+    else -> null
+}
+
+internal fun previousStyle(day:LocalDate,mode:CoachMode?,read:(String)->String?):String? =
+    (1L..28L).firstNotNullOfOrNull { n ->
+        val date=day.minusDays(n)
+        if(read("completed.$date")=="${mode?.name}:60") read("cardioStyle.$date") else null
+    }
+
+internal fun hourCardio(mode:CoachMode,intervals:Boolean):List<GuidedStep> = buildList {
+    val bike=mode==CoachMode.BIKE
+    val gentle=if(bike) "Vsedě s minimálním odporem, zkus 55–65 otáček za minutu."
+        else "Po rovině 3–4 km/h nebo pomaleji."
+    val steady=if(bike) "Vsedě s lehkým odporem, zkus 60–70 otáček za minutu."
+        else "Chůze 3–4 km/h, sklon 0 %."
+    add(GuidedStep("1 · Zahřátí",300,"Velmi lehce. $gentle Při bolesti kolene zastav.",cardio=CardioPhase.WARM))
+    if(intervals) repeat(4) { i ->
+        val pace=if(bike) "Vsedě 70–80 otáček za minutu s lehkým odporem."
+            else "Chůze 4–5 km/h po rovině. Sklon nejvýš 1 % jen při bezpečně zvládnuté chůzi bez bolesti."
+        add(GuidedStep("Tempo • ${i+1}/4",300,"$pace Mluv v celých větách. Při bolesti zastav.",cardio=CardioPhase.TEMPO))
+        add(GuidedStep("Volně • ${i+1}/4",180,"$gentle Uklidni dech.",cardio=CardioPhase.FLOAT))
+    } else {
+        add(GuidedStep("Rozjezd",480,"Velmi lehce. $gentle Zkontroluj koleno.",cardio=CardioPhase.STEADY))
+        add(GuidedStep("Vytrvalost",960,"$steady Jen pokud můžeš mluvit v celých větách.",cardio=CardioPhase.STEADY))
+        add(GuidedStep("Uvolnění",480,"$gentle Uvolni ramena a zvolna zpomaluj.",cardio=CardioPhase.FLOAT))
+    }
+    add(GuidedStep("3 · Zpomalení",180,if(bike) "Sniž odpor na minimum a pomalu zastav šlapání."
+        else "Sniž sklon na nulu a postupně zpomal až do zastavení pásu.",cardio=CardioPhase.COOL))
+}
+
+internal fun GuidedPlan.ceilingOnly(step:GuidedStep) =
+    step.cardio!=null && (!step.cardio.work || easy)
+
+internal fun GuidedPlan.spokenAdvice(step:GuidedStep):String {
+    if(step.moveId!=null) return step.description.substringBefore(".") + "."
+    if(step.cardio==null) return if(step.title.contains("Přechod")) "Bezpečně zastav stroj. Připrav se na cviky." else ""
+    val action=when(step.cardio) {
+        CardioPhase.WARM -> if(mode==CoachMode.BIKE) "Šlapej zvolna vsedě." else "Jdi pomalu po rovině."
+        CardioPhase.TEMPO -> if(mode==CoachMode.BIKE) "Lehký odpor, 70 až 80 otáček za minutu." else "Chůze 4 až 5 kilometrů za hodinu, jen bez bolesti."
+        CardioPhase.STEADY -> if(easy) "Velmi lehce, udrž tempo na rozhovor." else "Drž rovnoměrné tempo na rozhovor."
+        CardioPhase.FLOAT -> if(mode==CoachMode.BIKE) "Zpomal a uber odpor." else "Zpomal a sniž sklon na nulu."
+        CardioPhase.COOL -> "Postupně zpomal až do zastavení."
+    }
+    val limit=target?.let {
+        if(ceilingOnly(step)) " Nejvýše ${it.last} tepů za minutu."
+        else " Rozmezí ${it.first} až ${it.last} tepů. Tep nedoháněj."
+    }.orEmpty()
+    return action+limit
+}

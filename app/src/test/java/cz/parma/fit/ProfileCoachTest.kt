@@ -19,7 +19,7 @@ class ProfileCoachTest {
     @Test fun familiarHourHasTimedCardioAndIntervalsAndSurvivesRestore() {
         val plan=recommendation().plan
         assertEquals(3600,plan.totalSeconds)
-        assertEquals(listOf(300,1920,180),plan.steps.take(3).map { it.seconds })
+        assertEquals(listOf(300,480,960,480,180),plan.steps.take(5).map { it.seconds })
         assertEquals(20,plan.mix?.strength)
         assertEquals(18,plan.steps.count { it.moveId!=null })
         val ids=plan.steps.mapNotNull { it.moveId }

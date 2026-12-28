@@ -12,14 +12,14 @@ internal fun mixedSteps(
     val pace = if (easy) "Velmi lehce" else "Lehce až mírně"
     add(GuidedStep("1 · Zahřátí", warm * 60,
         (if (bike) "Šlapej zvolna vsedě s minimálním odporem." else "Jdi pomalu po rovině bez sklonu.") +
-            " Při bolesti kolene skonči."))
+            " Při bolesti kolene skonči.",cardio=CardioPhase.WARM))
     add(GuidedStep("2 · Kardio", (cardio - warm - slow) * 60,
         "$pace ${mode.movement}. Mluv v celých větách." +
             if (strength != 20) "" else if (bike) " Zkus 60–70 otáček za minutu, podle pocitu zpomal."
-            else " Zkus 3–4 km/h, sklon 0 %. Podle pocitu zpomal."))
+            else " Zkus 3–4 km/h, sklon 0 %. Podle pocitu zpomal.",cardio=CardioPhase.STEADY))
     add(GuidedStep("3 · Zpomalení", slow * 60,
         if (bike) "Sniž odpor na minimum a postupně zastav šlapání."
-        else "Zpomal chůzi a zastav pás před sestoupením."))
+        else "Zpomal chůzi a zastav pás před sestoupením.",cardio=CardioPhase.COOL))
     add(GuidedStep("4 · Přechod ke kalistenice", 60,
         "Sedni si na pevnou židli. Nohy nech volně opřené, bez tlaku do kolen. Podle potřeby čas pozastav."))
 

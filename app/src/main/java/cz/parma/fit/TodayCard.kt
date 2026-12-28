@@ -392,6 +392,7 @@ internal class TodayCard(
                     if (session.skippedIndices.isEmpty()) session.plan.mode?.let { mode ->
                         putString("activeRecovery.${session.day}",session.plan.activeRecovery.toString())
                         putString("mix.${session.day}", session.plan.mix?.encode())
+                        putString("cardioStyle.${session.day}",session.plan.lastStyle())
                         putString("completed.${session.day}", "${mode.name}:${session.plan.totalSeconds / 60}")
                     }
                 }
@@ -428,7 +429,7 @@ internal class TodayCard(
         connect.visibility = if (current != null && !session.paused) VISIBLE else GONE
         connect.text = if (AntHeart.connectedOrRetrying) "Odpojit ANT+" else "Připojit ANT+"
         if (current != null) {
-            val pulse = displayPulse(AntHeart.pulse.sample(now),now,session.paused,session.cardioTarget(now),AntHeart.status)
+            val pulse = displayPulse(AntHeart.pulse.sample(now),now,session.paused,session.cardioTarget(now),AntHeart.status,session.plan.ceilingOnly(current.first))
             bpm.text = pulse.value?.toString() ?: "—"
             val color = pulse.zone?.let { zones[it] } ?: if (pulse.value == null) muted else accent
             bpm.setTextColor(color)
@@ -464,7 +465,7 @@ internal class TodayCard(
         phase.text = step.title
         progress.max = session.plan.totalSeconds
         progress.progress = elapsed
-        clock.text = step.description
+        clock.text = step.description + step.cardio?.let { "\n"+it.reason }.orEmpty()
         val index = session.plan.intervalIndex(elapsed)
         remainingLine.text = "Do konce $remaining • krok ${index+1}/${session.plan.steps.size}"
         val next = session.plan.steps.getOrNull(index + 1)
