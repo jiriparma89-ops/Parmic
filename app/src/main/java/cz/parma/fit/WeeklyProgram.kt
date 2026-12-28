@@ -64,15 +64,37 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
     val less=movement!=null && oldMovement!=null && movement<oldMovement*0.8
     val nights=week.mapNotNull { history.sleep[it]?.takeIf { n->n in 1..1440 } }
     val debt=nights.count { it<360 }>=2 || nights.size>=4 && nights.average()<420
-    val sessions=recentCompletions(today) { guided[it] as? String }.filter { it.day in week }
+    val completions=recentCompletions(today) { guided[it] as? String }
+    val sessions=completions.filter { it.day in week }
+    // A watch and the timer may describe the same workout. A daily maximum
+    // is a lower bound, never a sum or an estimate for missing days.
+    fun observed(dates:List<LocalDate>)=dates.mapNotNull { date ->
+        listOfNotNull(history.minutes[date]?.takeIf { it in 1..1440 },
+            completions.firstOrNull { it.day==date }?.minutes?.toLong()).maxOrNull()
+    }
+    val currentLoad=observed(week)
+    val previousLoad=observed(prior)
+    val surge=currentLoad.size>=3 && previousLoad.size>=3 &&
+        currentLoad.sum()>=previousLoad.sum()+60 && currentLoad.sum()>previousLoad.sum()*1.35
+    val reduced=currentLoad.size>=2 && previousLoad.size>=3 &&
+        currentLoad.sum()+60<=previousLoad.sum() && currentLoad.sum()<previousLoad.sum()*0.7
+    val fuelLow=food!=null && food < -150 && sessions.any { !it.recovery }
+    val outlook=if(older!=null && before!=null && now!=null && start<=days.last() &&
+        !rapid && !p.rapidChange && now>p.targetKg && today<p.deadline &&
+        older-before in 0.05..(before*0.01) && before-now in 0.05..(now*0.01)) {
+        // Two consecutive changes in rolling weekly averages, capped by the
+        // same energy deficit ceiling as the budget. Do not edit the deadline.
+        val rate=minOf((older-now)/2,500.0*7/7700)
+        today.plusDays(ceil((now-p.targetKg)*7/rate).toLong()).takeIf { it<=today.plusYears(5) }
+    } else null
     val hard=sessions.any { it.rating==Effort.HARD }
     val symptoms=week.any { settings["response.$it"] in setOf("TIRED","LOW") ||
         settings["response.$it.energy"]=="LOW" || settings["response.$it.knee"]=="PAIN" }
     val previous=programOn(today.minusDays(1),start,settings)?.phase
     val warning=history.weekWarning(today,settings)
-    val tired=warning!=null || debt || hard || symptoms || rapid || p.rapidChange
+    val tired=surge || fuelLow || warning!=null || debt || hard || symptoms || rapid || p.rapidChange
     val ready=sessions.count { !it.recovery && it.mix!=null && it.rating in setOf(Effort.RIGHT,Effort.EASY) }>=2 &&
-        nights.size>=4 && !tired
+        nights.size>=4 && !tired && !reduced && !less
     val phase=when {
         tired || previous==TrainingPhase.STRENGTH -> TrainingPhase.RECOVERY
         !ready || previous==TrainingPhase.RECOVERY -> TrainingPhase.BASE
@@ -85,6 +107,9 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         rapid || p.rapidChange -> "Rychlá změna váhy. Ověř měření, deficit nezvyšuj."
         lost==null -> "Pro srovnání potřebuju aspoň tři vážení v každém ze dvou týdnů."
         food!=null && food>100 && slow -> "Zapsaný příjem je nad cílem. Zkus nejdřív porce z jídelníčku."
+        surge -> "Zaznamenaný objem pohybu výrazně vzrostl. Zvolni a nepřidávej další intervaly."
+        fuelLow -> "Při tréninku zapisuješ výrazně méně energie než plán. Ověř úplnost zápisů a doplň plánované porce."
+        reduced -> "V záznamech je méně minut pohybu. Ověř synchronizaci, zatím nezvyšuji zátěž ani deficit."
         less -> "Pohybu ubylo. Pokud se cítíš dobře, vrať se k obvyklé chůzi."
         tired -> "Dej přednost regeneraci před snížením příjmu."
         food==null -> "Příjem za celý týden nelze ověřit. Zkontroluj zápisy včetně svačin."
@@ -95,7 +120,7 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
     val delta=when {
         p.manual!=null || atGoal || rapid || p.rapidChange || food==null || abs(food)>75 -> 0
         lost!=null && expected!=null && lost>expected+0.2 && expected>0 -> 100
-        repeated && !tired && !less && phase==TrainingPhase.BASE && movement!=null &&
+        repeated && !tired && !less && !reduced && phase==TrainingPhase.BASE && movement!=null &&
             oldMovement!=null && nights.size>=5 && abs(difference(prior) ?: 999.0)<=75 -> -75
         else -> 0
     }
@@ -104,6 +129,12 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         appendLine("Posledních 7 uzavřených dní do ${week.first().format(weightCalendarDate)}")
         if(lost!=null) appendLine("Týdenní průměry ${kg(before!!)} → ${kg(now!!)} kg • změna ${kg(-lost)} kg")
         if(expected!=null) appendLine("Orientační změna podle rozpočtu ${kg(-expected)} kg")
+        if(outlook!=null) {
+            appendLine("Při tempu posledních tří týdenních průměrů vychází cíl přibližně na ${outlook.format(weightCalendarDate)}.")
+            if(outlook>p.deadline.plusWeeks(1)) appendLine("Zvaž posunutí termínu. Rozdíl nedoháněj dalším omezením jídla.")
+        } else if(!atGoal) appendLine("Pro výhled podle váhy potřebuji tři týdenní průměry se souvislým mírným poklesem.")
+        fun volume(values:List<Long>)=if(values.isEmpty()) "bez údajů" else "alespoň ${values.sum()} min (${values.size} dní)"
+        appendLine("Pohyb z obou zdrojů • ${volume(previousLoad)} → ${volume(currentLoad)}. Za den beru vyšší záznam.")
         if(food!=null) appendLine("Zapsáno proti cíli v průměru ${food.roundToInt()} kcal/den")
         else appendLine("Příjem • neúplné nebo neověřené zápisy")
         if(movement!=null && oldMovement!=null) appendLine("Kroky/den • ${oldMovement.roundToInt()} → ${movement.roundToInt()}")
@@ -124,7 +155,7 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
             delta!=0 -> "Navržená korekce $delta kcal/den v mezích rozpočtu."
             else -> "Bez další týdenní korekce příjmu."
         })
-        if(!ready && !tired) append("Pro zvýšení zátěže potřebuji dvě zvládnuté a ohodnocené kombinace a aspoň čtyři noci.")
+        if(!ready && !tired && !reduced && !less) append("Pro zvýšení zátěže potřebuji dvě zvládnuté a ohodnocené kombinace a aspoň čtyři noci.")
         if(!tired && previous==TrainingPhase.STRENGTH) append("Po silovém týdnu zařazuji plánované odlehčení.")
     }
     return ProgramWeek(today,phase,delta,report.trim(),rapid || p.rapidChange || atGoal)
