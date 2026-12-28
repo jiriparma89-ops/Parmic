@@ -6,6 +6,7 @@ def shell(*args):return adb("shell",*args).decode().strip()
 def shot(name):
  open(name+'.png','wb').write(adb("exec-out","screencap","-p"))
 def nodes():
+ shell("rm","-f","/sdcard/current.xml")
  shell("uiautomator","dump","/sdcard/current.xml")
  data=adb("exec-out","cat","/sdcard/current.xml")
  open("current.xml","wb").write(data)
@@ -51,8 +52,10 @@ if sys.argv[1]=='start':
  s=running()
  assert s['since']>=0 and s['day']==shell('date','+%F')
  print("PASS one tap on actual proposal without watch or sleep",s["title"],s["note"])
- tap('Pozastavit',True)
+ # Pixel 5 portrait. The live timer updates faster than uiautomator's idle wait.
+ shell('input','tap',540,910)
  time.sleep(1)
+ shot("paused")
  paused=running()
  assert paused['since']==-1 and paused['steps']==s['steps']
  tap('Pokračovat',True)
@@ -92,7 +95,9 @@ tap('Pokračovat')
 time.sleep(9)
 shot('cardio')
 assert timer()==1
-assert any(steps[1]["title"] in n.get("text","") for n in nodes())
+# Do not read stale XML during the running, animated timer. Inspect screenshots
+# and match the service interval to the exact frozen step on disk.
+assert running()["steps"][timer()]["title"]==steps[1]["title"]
 assert running()['steps']==steps
 restore(2460)
 shot('move')
@@ -103,7 +108,7 @@ time.sleep(2)
 assert timer()==first
 time.sleep(steps[first]['seconds'])
 assert timer()==first+1
-assert any(n.get("text","").startswith("Pauza") for n in nodes())
+assert running()["steps"][timer()]["title"].startswith("Pauza")
 shot('rest')
 assert running()['steps']==steps
 print('PASS paused snapshots, cardio boundary, offline illustration and automatic pause. No physical watch or audio verification.')
