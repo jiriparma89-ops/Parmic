@@ -51,9 +51,9 @@ private fun List<Long>.usual(): Long? {
     return (sorted[(size-1)/2] + sorted[size/2]) / 2
 }
 
-private fun PersonalHistory.caution(day: LocalDate, types: DayTypes): String? {
+private fun PersonalHistory.caution(day: LocalDate, types: DayTypes, checkSleep:Boolean=true): String? {
     val recent = (1L..7L).map { day.minusDays(it) }
-    if (recent.count { (sleep[it] ?: Long.MAX_VALUE) < 420 } >= 3)
+    if (checkSleep && recent.count { sleep[it] in 1L..419L } >= 3)
         return "Nejméně tři krátké spánky za týden. Ani obvyklý nedostatek spánku není známkou zotavení."
     if (recent.count { types.complaint(it) } >= 2)
         return "V posledním týdnu se opakovala únava, nízká energie nebo bolest kolene."
@@ -79,7 +79,7 @@ private fun PersonalHistory.deviation(day: LocalDate, types: DayTypes, movement:
             training != null && sport != null && sport >= maxOf(training + 15, training * 3 / 2) ->
                 "Garmin dnes $sport min pohybu, obvykle $training min v aktivní den."
             sleepLength != null && night != null && night < 480 && night + 60 <= sleepLength ->
-                "Hlavní spánek nejvýše $night min, obvykle $sleepLength min."
+                "Spánek za den nejvýše $night min, obvykle $sleepLength min."
             else -> null
         }
         if (reason != null) return "$reason Srovnání • ${types.type(day)}, $window dní."
@@ -99,11 +99,20 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
     if (history.day != day || timed.plan.steps.isEmpty() || timed.plan.totalSeconds <= 480 ||
         timed.plan.mode == null || timed.credit > 0) return timed
     val types = DayTypes(settings)
-    val reason = history.caution(day,types) ?: history.deviation(day,types,movement,sport,activity?.sleep?.upperMinutes)
+    val night=activity?.coachSleep(day)?.upperMinutes
+    // An active recovery session already accounts for the sleep trend.
+    val reason = history.caution(day,types,!timed.plan.activeRecovery)
+        ?: history.deviation(day,types,movement,sport,if(timed.plan.activeRecovery) null else night)
         ?: return timed
     if (timed.plan.activeRecovery) return timed.copy(
         plan=GuidedPlan("Úplný odpočinek",emptyList(),reason),explanation=reason,readiness="")
     val mode = timed.plan.mode
+    if (history.caution(day,types,false)==null && history.caution(day,types)!=null &&
+        mode in setOf(CoachMode.WALK,CoachMode.BIKE) && timed.plan.totalSeconds>=720) {
+        val note="$reason $REST_TIP"
+        val gentle=recoveryPlan(mode,0,note,minOf(16,timed.plan.totalSeconds/60))
+        return timed.copy(plan=gentle,explanation=note,historyReason=null,readiness="")
+    }
     val plan = timed.plan.easyHour() ?: GuidedPlan("${timed.plan.title.substringBefore(" • ")} • ${mode.title} 8 min",
         guidedSteps(mode,2,"velmi lehce"),timed.plan.note,mode,target=timed.plan.target)
     return timed.copy(plan=plan,readiness="",historyReason=null,explanation="$reason Dnes jen velmi lehce.")
@@ -139,7 +148,7 @@ internal fun personalReport(day: LocalDate, data: PersonalHistory, diary: Map<St
             else "${old.average().roundToLong()} → ${recent.average().roundToLong()} $unit (${old.size} → ${recent.size} dní)")
     }
     compare(data.minutes,"Průměr aktivity v zaznamenaných dnech","min")
-    compare(data.sleep,"Průměr hlavního spánku nejvýše","min")
+    compare(data.sleep,"Průměr spánku za den nejvýše","min")
     appendLine(weightTrend(weights,day.minusDays(1))?.summary()?.replace("do dneška","do včerejška") ?: "Hmotnost • málo dat pro trend")
     appendLine("Pro srovnání je třeba aspoň 3 měření v každém týdnu. Vyšší objem pohybu sám o sobě nedokazuje lepší kondici.")
     appendLine()

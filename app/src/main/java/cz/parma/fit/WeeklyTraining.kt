@@ -82,12 +82,13 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
     }
 }
 
-internal fun recoveryPlan(mode:CoachMode, variant:Int, note:String):GuidedPlan {
-    val plan = mixedPlan(TrainingLoad.RECOVERY.label,mode,Mix(16,4,variant),true,note)
+internal fun recoveryPlan(mode:CoachMode, variant:Int, note:String, duration:Int=20):GuidedPlan {
+    require(duration in 12..24)
+    val plan = mixedPlan(TrainingLoad.RECOVERY.label,mode,Mix(duration-4,4,variant),true,note)
     return plan.copy(activeRecovery=true,steps=plan.steps.take(3) + listOf(
         GuidedStep("Uvolnění",120,"Po bezpečném zastavení se posaď a uvolni ramena."),
         GuidedStep("Zklidnění",120,"Dýchej volně a zkontroluj, jak se cítíš.")
-    ), title="Aktivní regenerace • 20 min • " +
+    ), title="Aktivní regenerace • $duration min • " +
         if (mode == CoachMode.BIKE) "spinning" else "pás",
         note="$note Pohyb zcela volně, bez odporu nebo sklonu. Při únavě či bolesti odpočívej.")
 }

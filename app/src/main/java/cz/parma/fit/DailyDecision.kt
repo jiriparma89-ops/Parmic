@@ -46,6 +46,7 @@ internal fun decisionDetails(version:String, day:LocalDate, plan:GuidedPlan?, re
     if(available!=null) appendLine("Volný čas • $available min")
     val sleep=activity?.sleep?.takeIf { it.upperMinutes>0 }
     appendLine("Spánek • "+(sleep?.let { "nejvýše ${it.upperMinutes} min • ${it.source}" } ?: "bez měření"))
+    appendLine("Posledních 24 h • "+(activity?.sleep24?.let { "nejvýše ${it.upperMinutes} min • ${it.source}" } ?: "bez aktuálního měření"))
     appendLine("Kroky • "+(steps?.toString() ?: "bez měření"))
     appendLine("Aktivity • "+when {
         activity?.activityKnown!=true -> "nelze ověřit"

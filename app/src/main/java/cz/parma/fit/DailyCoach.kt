@@ -19,7 +19,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val responses: List<AfterTraining> = emptyList(),
     val completedRecords: List<CoachRecord> = emptyList(),
     val excessiveLoad: Boolean = false,
-    val confirmedWindows: List<TrainingWindow> = emptyList()
+    val confirmedWindows: List<TrainingWindow> = emptyList(),
+    val sleep24: CoachSleep? = null
 )
 
 internal fun dailyAdvice(
@@ -39,9 +40,9 @@ internal fun dailyAdvice(
         "Health Connect v ${it.readAt.format(clock)} • " +
             if (it.hasActivity || it.records.isNotEmpty()) "aktivita zaznamenána" else "zatím bez záznamu"
     } ?: "Dnešní aktivity nejsou ověřené."
-    val sleep = activity?.sleep?.takeIf { it.upperMinutes > 0 }
+    val sleep = activity?.coachSleep(today)
     val sleepText = sleep?.let {
-        "Nejdelší dnešní záznam po odečtení známého bdění • nejvýše ${it.upperMinutes / 60} h ${it.upperMinutes % 60} min (${it.source})."
+        "Spánek započtený po odečtení známého bdění • nejvýše ${it.upperMinutes / 60} h ${it.upperMinutes % 60} min (${it.source})."
     } ?: "Spánek pro dnešek není ověřený."
     val feedback = activity?.latestLabel?.let { label ->
         "\n$label • " + pulseFeedback(activity.latestPulse, if (activity.walking) recovery.target else null)
@@ -163,7 +164,8 @@ internal fun coachForToday(
         else activity?.copy(hasActivity = false, latestLabel = null)
     val actual = recentCompletions(day, decision)
     val completed = actual.filterNot { it.recovery }
-    val history = weeklyRecovery(day, withConfirmedMinutes(activity?.history, actual), pastShifts)
+    val observed = withConfirmedMinutes(activity?.history, actual)
+    val history = weeklyRecovery(day, observed, pastShifts)
     // A single spike, duplicate samples or separate walks cannot establish
     // repeated elevated readings. This can only lighten an existing plan.
     val limit = recovery.target?.last
@@ -197,8 +199,9 @@ internal fun coachForToday(
     val sport = if (alternate) CoachMode.STRENGTH else defaultSport
     val adaptation = if (sensitive) WeekAdvice(WeekAdjustment.LIGHT,
         "Po pohybu typu ${defaultSport.title} se opakoval krátký spánek nebo únava. Dnes jen lehce.") else null
-    val warning = listOfNotNull(sleepDebt(day,activity?.history),
-        recoveryWarning(activity, recovery, repeatedHigh), adaptation,
+    val debt = sleepDebt(day,activity?.history)
+    val warning = listOfNotNull(debt,
+        recoveryWarning(activity?.copy(sleep=activity.coachSleep(day)), recovery, repeatedHigh), adaptation,
         if (profile?.rapidChange == true) WeekAdvice(WeekAdjustment.LIGHT,
             "Týdenní průměr váhy se rychle mění. Ověř vážení, dnes jen lehce.") else null,
         if (activity?.excessiveLoad == true) WeekAdvice(WeekAdjustment.LIGHT,
@@ -275,7 +278,15 @@ internal fun coachForToday(
         baseline?.activityKnown == true && !baseline.hasActivity && (baseline.sleep?.upperMinutes ?: 0) >= 420 &&
         !nearBed && !evening && !recovery.shorter && !recovery.lowEnergy &&
         (activity?.history?.minutes?.get(day.minusDays(1)) ?: 0) <= 60
-    val proposed = if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
+    val adapted = if (automatic && single.steps.isNotEmpty() && !skipped && !recovery.shorter &&
+        !nearBed && !evening && previous.isNotBlank() && shift in setOf("D","V","SD","R","R2") &&
+        activity?.activityKnown == true && activity.records.isEmpty() && !activity.hasActivity &&
+        profile?.paused != true && profile?.rapidChange != true && !sensitive && !repeatedHigh &&
+        !activity.excessiveLoad && !(last?.rating==Effort.HARD && last.day>=day.minusDays(7)) && choice?.kind!=TrainingLoad.REST)
+        sleepSession(day,activity,shift,capacity,observed?.minutes?.get(day.minusDays(1)),
+            recovery.lowEnergy,sport,choice,debt,activity.sleepSignals.disrupted==true ||
+                activity.sleepSignals.irregular==true) else null
+    val proposed = adapted ?: if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
         GuidedPlan("Úplný odpočinek",emptyList(),choice.note)
     } else if (choice?.kind == TrainingLoad.RECOVERY && (combine || safeAfterFull)) {
         recoveryPlan(sport,0,choice.note)
@@ -302,11 +313,13 @@ internal fun coachForToday(
         false, recovery, today = day, lighten = true, selectedMode = sport, range = range) else routine
     val estimate = if (personalized.mix?.strength == 20)
         "\n" + personalized.energyEstimate(profile?.currentKg) else ""
-    val measured = personalized.copy(note=personalized.note+estimate,target = range?.takeIf { !personalized.activeRecovery && personalized.steps.isNotEmpty() })
+    val tip = if (debt!=null && REST_TIP !in personalized.note) "\n$REST_TIP" else ""
+    val measured = personalized.copy(note=personalized.note+estimate+tip,target = range?.takeIf { !personalized.activeRecovery && personalized.steps.isNotEmpty() })
     val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
-        if (proposed.activeRecovery) choice?.reason
+        if (adapted!=null) adapted.note.substringBefore(" Pohyb zcela")
+        else if (proposed.activeRecovery) choice?.reason
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {

@@ -35,7 +35,7 @@ class PersonalHistoryTest {
 
     @Test fun chronicDeficitAndOverloadNeverNormalizeOrUndoRest() {
         val short = PersonalHistory(today,sleep=series(360,1,2,3,4,5))
-        assertEquals(480,plan(short).plan.totalSeconds)
+        assertEquals(960,plan(short).plan.totalSeconds)
         assertEquals(480,plan(PersonalHistory(today,steps=series(19000,2,3,4))).plan.totalSeconds)
         val rest = CoachResult(GuidedPlan("Odpočívej",emptyList(),""))
         assertEquals(rest,personalPlan(rest,today,short,Movement(),null,null,diary))

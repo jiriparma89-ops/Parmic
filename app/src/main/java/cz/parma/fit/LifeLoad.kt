@@ -63,7 +63,13 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
         if (remaining.toLong() * 60 < plan.totalSeconds) "Do konce volného času zbývá $remaining min." else null
     ).joinToString("\n")
     if (plan.activeRecovery) {
-        val safe = if (rest || remaining < 20) GuidedPlan("Úplný odpočinek",emptyList(),why) else plan
+        val safe = when {
+            rest -> GuidedPlan("Úplný odpočinek",emptyList(),why)
+            plan.mix!=null && plan.mode!=null && remaining>=12 ->
+                recoveryPlan(plan.mode,plan.mix.variant,plan.note.substringBefore(" Pohyb zcela"),minOf(plan.mix.total,remaining,if(load!=null) 12 else 24))
+            remaining*60L < plan.totalSeconds -> GuidedPlan("Úplný odpočinek",emptyList(),why)
+            else -> plan
+        }
         return result.copy(plan=safe,explanation=why,historyReason=null,readiness="")
     }
     if (!rest && load != null && remaining >= 60) plan.easyHour()?.let {

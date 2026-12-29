@@ -192,5 +192,6 @@ internal fun coachWeekSnapshot(
     return snapshot.copy(completedRecords = completed, history = history, records = records, yesterdayWalks = walks,
         responses = observedResponses(now,zone,sessions.orEmpty(),nights.orEmpty()),
         sleepSignals = sleepSignals(nights, now, zone),
+        sleep24 = nights?.let { sleepLast24(it, now, zone) },
         latestPulse = records.lastOrNull()?.pulse.orEmpty())
 }

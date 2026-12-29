@@ -133,3 +133,6 @@ V měsíčním scénáři počítej odlišné recepty, nikoli odlišné porce. O
 
 ## Diagnostika dnešního tréninku
 Na existujícím profilu porovnej dnešní kartu, seznam v záložce Trénink a výhled. Prázdný ruční deník nevypovídá o automatickém plánu. Při hlášení odpočinku ověř v telefonu „Proč tento plán?“, zejména instalovanou verzi včetně kódu, datum, důvod, směny, výdrž, ruční volbu a dostupnost měření. Důkaz o vydání na GitHubu nepotvrzuje instalaci. Nepřenášej osobní výpis do veřejných reportů. Přepočet nesmí změnit historii, rezervaci ani spuštěnou sestavu. Chybějící měření ani tutéž lehkou výstrahu ze dvou výpočtů nepovažuj za dva důvody k odpočinku.
+
+## Regenerace při směnách
+Rozlišuj hlavní spánek, součet dokončených úseků v posledních 24 hodinách a trend za 7 a 28 dní podle data probuzení. Odečítej známé bdění, slučuj překryvy a uváděj horní mez. Bez dnešního záznamu nezvyšuj zátěž na základě včerejšího spánku. Krátký spánek sám neurčuje univerzální délku. Volná chůze nebo kolo zahrnuje zahřátí, snadné tempo, zpomalení, uvolnění a zklidnění. Při dlouhodobém deficitu navrhni změnu regenerace. Při bolesti, hlášené únavě či vážném deficitu zachovej odpočinek. Ověř celý průchod přes týdenní i osobní pravidla včetně časovače a rozpracované sestavy. Délky jsou návrhy Parmicu, nikoli zdravotní měření.

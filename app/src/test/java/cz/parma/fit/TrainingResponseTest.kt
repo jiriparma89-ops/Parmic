@@ -15,7 +15,7 @@ class TrainingResponseTest {
     @Test fun singleNightIsNotChronicAndMissingDaysAreNotZeros() {
         assertNull(sleepDebt(day,null))
         assertNull(sleepDebt(day,history(0,7,10,28)))
-        assertEquals(WeekAdjustment.REST,sleepDebt(day,history(0,1,2,4))?.adjustment)
+        assertEquals(WeekAdjustment.LIGHT,sleepDebt(day,history(0,1,2,4))?.adjustment)
         assertEquals(WeekAdjustment.LIGHT,sleepDebt(day,history(*(7..20).toList().toIntArray()))?.adjustment)
     }
 

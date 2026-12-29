@@ -39,7 +39,7 @@ class WeekReviewTest {
         val week = report.substringBefore("PŘEDCHOZÍ TÝDEN")
         assertTrue(week.contains("průměr 84,0 kg (2/7 dní)"))
         assertTrue(week.contains("400 kcal (2/7 dní)"))
-        assertTrue(week.contains("Hlavní spánek • –"))
+        assertTrue(week.contains("Spánek za den • –"))
         assertTrue(week.contains("Regenerace • –"))
         assertTrue(week.contains("Kondice • –"))
         assertTrue(report.substringAfter("PŘEDCHOZÍ TÝDEN").contains("850 kcal (1/7 dní)"))
