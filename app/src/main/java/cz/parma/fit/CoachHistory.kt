@@ -24,14 +24,8 @@ internal fun coachHistory(
         .filter { it.start < it.end && it.start < midnight && it.end > first && it.end <= now }
     val minutes = activityMinutes(completed, first, midnight, zone, now)
 
-    val nights = sleep.orEmpty()
-        .filter { it.usable && it.end <= now }
-        .groupBy { it.end.atZone(zone).toLocalDate() }
+    val nights = dailyCoachSleep(sleep.orEmpty(), now, zone)
         .filterKeys { it >= today.minusDays(days - 1) }
-        .mapNotNull { (day, entries) ->
-            // Use the last observed wake time as cutoff for that local day.
-            mainSleep(entries, entries.maxOf { it.end }, zone)?.let { day to it.upperMinutes }
-        }.toMap()
     val yesterday = today.minusDays(1)
     val recent = completed.filter { it.end > yesterday.atStartOfDay(zone).toInstant() }
     val cycling = recent.isNotEmpty() && recent.all {
