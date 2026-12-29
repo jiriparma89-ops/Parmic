@@ -55,9 +55,11 @@ def check():
     tree,_=find("Začít trénink",exact=True,attempts=8)
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
-    if code=="40":
+    if code=="41":
+        find("spinning 8 min")
         return
 
+    find("Aktivní regenerace")
     tree,_=find("Dnešní pohyb",scroll=True)
     collect("today",tree)
     tap("Statistiky")
