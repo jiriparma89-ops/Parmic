@@ -80,6 +80,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var shiftKind: Spinner
     private lateinit var shiftFile: TextView
     private lateinit var workoutHistory: TextView
+    private var diaryWorkouts=""
+    private var decisionText=""
+    private fun renderPlanList() {
+        if(!::workoutHistory.isInitialized || !::todayCard.isInitialized) return
+        val today=LocalDate.now()
+        val preview=plannedTrainingText(today,periodStart(),periodEnd(),todayCard.weekToday(),
+            outlook.map { it.training },dashboardLoading)
+        workoutHistory.text=preview+"\n\n"+diaryWorkouts
+    }
     private lateinit var workoutKind: Spinner
     private lateinit var workoutMinutes: EditText
     private lateinit var workoutMinHr: EditText
@@ -241,7 +250,15 @@ class MainActivity : ComponentActivity() {
         design.details.addView(design.timeline)
         screen.addView(heavy)
         design.trainer=todayCard
-        todayCard.onStarted={ design.go(1) }
+        todayCard.onStarted={ renderCoach(); design.go(1) }
+        todayCard.explain={
+            AlertDialog.Builder(this).setTitle("Proč tento plán?").setMessage(decisionText)
+                .setNegativeButton("Zavřít",null)
+                .setPositiveButton("Přepočítat"){_,_->
+                    monthInput=null
+                    refreshToday()
+                }.show()
+        }
         screen.removeView(dashboardSummary)
         design.details.addView(dashboardSummary)
         screen=design.pages[1]
@@ -385,7 +402,7 @@ class MainActivity : ComponentActivity() {
         renderShifts()
         screen=design.pages[1]
 
-        header("Plán tréninku")
+        header("Volitelný vlastní plán")
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,
@@ -565,6 +582,7 @@ class MainActivity : ComponentActivity() {
             if(day!=LocalDate.now() || key!=monthInput) return@launch
             futurePage={ offset -> combinedMonth(day,current,settings,guided,kitchen,recent,observed,offset) }
             outlook=rows
+            renderPlanList()
             design.month.text=if(rows.size==30) "Plán na 30 dní" else "Plán nedostupný"
             val today=rows.firstOrNull()
             if(today!=null && today.meals.isNotEmpty()){
@@ -952,6 +970,12 @@ class MainActivity : ComponentActivity() {
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         updateMonth(today,activity,running,observed)
+        val info=packageManager.getPackageInfo(packageName,0)
+        decisionText=decisionDetails("${info.versionName} (${info.longVersionCode})",today,
+            todayCard.weekToday(),result.explanation ?: result.historyReason,shiftLabel(shift),
+            shiftLabel(shifts.optString(prev.toString())),trainingProfile(today,prefs.all),prefs.coachRecovery(today),
+            forCoach,movement.steps,available,manual,skipped,busy,running,dashboardLoading)
+        renderPlanList()
         val agenda = dailyAgenda(today,now,shift,shifts.optString(prev.toString()),result,activity,
             prefs.all,guided,busy,movement.steps,available,diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all)
         design.show(now,shiftLabel(shift),agenda,result,movement,sport,busy,activity?.sleep?.upperMinutes)
@@ -1335,6 +1359,7 @@ class MainActivity : ComponentActivity() {
         })
         prefs.edit().putString("workouts",arr.toString()).apply()
         renderWorkouts(emptyList(),null)
+        renderCoach()
         readHealth()
         toast("Trénink uložen")
     }
@@ -1370,9 +1395,10 @@ class MainActivity : ComponentActivity() {
             "${plan.optString("day")} • ${plan.optString("kind")} • plán ${plan.optInt("minutes")} min$target\n$actual"
         }
         val imported = sessions.take(8).map { describe(it) }
-        workoutHistory.text="NAPLÁNOVÁNO\n"+(if(rows.isEmpty()) "Žádné tréninky pro období" else rows.joinToString("\n\n"))+
+        diaryWorkouts="VLASTNÍ PLÁNY\n"+(if(rows.isEmpty()) "Bez ručně uloženého tréninku pro období" else rows.joinToString("\n\n"))+
             "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
             "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
+        renderPlanList()
     }
 
     private fun saveFood(confirmed: PhotoMeal? = null) {

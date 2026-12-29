@@ -32,11 +32,11 @@ internal fun observedResponses(now: Instant, zone: ZoneId, sessions: List<Workou
 
 internal fun sleepDebt(day: LocalDate, history: CoachHistory?): WeekAdvice? {
     val sleep = history?.sleep ?: return null
-    val recent = (0L..6L).mapNotNull { sleep[day.minusDays(it)] }
-    val month = (0L..27L).mapNotNull { sleep[day.minusDays(it)] }
+    val recent = (0L..6L).mapNotNull { sleep[day.minusDays(it)]?.takeIf { n -> n>0 } }
+    val month = (0L..27L).mapNotNull { sleep[day.minusDays(it)]?.takeIf { n -> n>0 } }
     val short = recent.count { it < 420 }
     if (short < 4 && month.count { it < 420 } < 14) return null
-    if (recent.count { it < 360 } >= 3 || (short >= 4 && (sleep[day] ?: Long.MAX_VALUE) < 420))
+    if (recent.count { it < 360 } >= 3 || (short >= 4 && sleep[day] in 1L..419L))
         return WeekAdvice(WeekAdjustment.REST,"Po opakovaně krátkém spánku dnes dej přednost odpočinku.")
     return WeekAdvice(WeekAdjustment.LIGHT,"V posledních týdnech se opakuje spánek pod 7 hodin, takže dnes jen lehce.")
 }

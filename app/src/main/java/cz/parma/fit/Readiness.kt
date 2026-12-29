@@ -8,7 +8,7 @@ internal fun recoveryWarning(activity: CoachActivity?, state: CoachRecovery, hig
     val signals = activity?.sleepSignals
     val disrupted = signals?.disrupted == true
     val shifted = signals?.irregular == true
-    val short = activity?.sleep?.upperMinutes?.let { it < 420 } == true
+    val short = activity?.sleep?.upperMinutes?.let { it in 1L..419L } == true
     val concerns = listOf(disrupted, shifted, state.lowEnergy, highPulse, short).count { it }
     val reason = when {
         state.lowEnergy -> "Hlásíš málo energie"
@@ -51,7 +51,7 @@ internal fun readinessLabel(plan: GuidedPlan, activity: CoachActivity?, shift: S
     history: WeekAdvice?): String {
     val level = when {
         plan.steps.isEmpty() -> "bez další zátěže"
-        activity?.activityKnown != true || activity.sleep == null || shift.isBlank() || previous.isBlank() -> "neúplná data • opatrně"
+        activity?.activityKnown != true || (activity.sleep?.upperMinutes ?: 0L) <= 0L || shift.isBlank() || previous.isBlank() -> "neúplná data • opatrně"
         plan.totalSeconds <= 480 || history != null -> "snížená"
         activity.sleepSignals.disrupted == null || activity.sleepSignals.irregular == null -> "běžná • omezené údaje"
         else -> "dobrá"

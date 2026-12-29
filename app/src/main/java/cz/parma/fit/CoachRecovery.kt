@@ -16,7 +16,7 @@ internal fun mainSleep(records: List<SleepEntry>, now: Instant, zone: ZoneId): C
         .maxWithOrNull(compareBy<SleepEntry> { Duration.between(it.start, it.end) }.thenBy { it.modified })
         ?.let {
             val upper = Duration.between(it.start, it.end) - it.awake
-            CoachSleep(upper.toMinutes().coerceAtLeast(0), it.source)
+            upper.toMinutes().takeIf { minutes -> minutes>0 }?.let { minutes -> CoachSleep(minutes,it.source) }
         }
 }
 
