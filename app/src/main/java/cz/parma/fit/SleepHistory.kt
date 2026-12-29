@@ -59,7 +59,11 @@ internal fun sleepHistory(
     entries: List<SleepEntry>, first: LocalDate, last: LocalDate, zone: ZoneId, now: Instant
 ): String {
     val valid = entries.filter { it.usable && it.end <= now }.distinct()
-    val selected = valid.filter { it.end.atZone(zone).toLocalDate() in first..last }
+    // Attribute every contributing source to the same wake day as the merged interval.
+    val selectedSpans = mergedSpans(valid, now).filter { it.end.atZone(zone).toLocalDate() in first..last }
+    val selected = valid.filter { entry ->
+        selectedSpans.any { span -> entry.start < span.end && entry.end > span.start }
+    }
     val days = wakeDayMinutes(valid, zone, now)
     val clock = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(zone)
     val day = DateTimeFormatter.ofPattern("d.M.")

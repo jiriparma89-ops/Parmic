@@ -129,6 +129,17 @@ class SleepHistoryTest {
         assertTrue(report(*rows.toTypedArray()).contains("dostupné dny: 1/30"))
     }
 
+    @Test fun mergedWakeDayIncludesAllContributingSources() {
+        val garmin = entry(-6, -1).copy(origin = "com.garmin.android.apps.connectmobile")
+        val watch = entry(-5, 1).copy(origin = "watch")
+        val unrelated = entry(-20, -18).copy(origin = "unrelated")
+        val text = report(garmin, watch, unrelated)
+        assertTrue(text.contains("Zdroje: Garmin Connect, watch"))
+        assertFalse(text.contains("unrelated"))
+        assertTrue(text.contains("včetně bdění: 7 h 0 min"))
+        assertTrue(text.contains("Poslední záznam (watch)"))
+    }
+
     @Test fun freshnessUsesWakeDayNotTimeOfImport() {
         assertTrue(report(entry(-10,-2).copy(modified = midnight)).contains("Starší záznam"))
         assertTrue(report(entry(-4, 1)).contains("Dnešní probuzení"))
