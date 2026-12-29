@@ -18,9 +18,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52492013002 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52492013002 --jq '.head_sha + ":" + .conclusion')" = "fc2b62ed790e128b662c824c2d51f07a7fd51db3:success"
-          gh run download 52492013002 -n Parmic-Preview-0.8.9-38-fc2b62ed790e128b662c824c2d51f07a7fd51db3 -D dist
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52492569395 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52492569395 --jq '.head_sha + ":" + .conclusion')" = "fc2b62ed790e128b662c824c2d51f07a7fd51db3:success"
+          gh run download 52492569395 -n Parmic-Preview-0.8.9-38-fc2b62ed790e128b662c824c2d51f07a7fd51db3 -D dist
           gh release download preview-v0.8.8 -p Parmic-Preview.apk -O old.apk
           echo '3c677241ccc9fc1a0adcfce208fee55bf11284124b9bf45b5d43709440167a74  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
