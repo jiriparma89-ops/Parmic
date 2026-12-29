@@ -125,6 +125,8 @@ internal class TodayCard(
         textSize = 17f
         setTypeface(null, Typeface.BOLD)
     }
+    var explain:()->Unit = {}
+    private val whyButton = action("Proč tento plán?") { explain() }
     private val gymButton = action("PÁS / KOLO") { openGym() }.apply {
         visibility = GONE
         setTextColor(accent)
@@ -422,6 +424,7 @@ internal class TodayCard(
         timer.visibility = if (current != null) VISIBLE else GONE
         heart.visibility = timer.visibility
         gymButton.visibility = timer.visibility
+        whyButton.visibility = if(session==null) VISIBLE else GONE
         if (current == null) closeGym() else gym?.render(session, now)
         title.visibility = if (current != null) GONE else VISIBLE
         heading.text = if (current == null) "Dnešní trénink" else

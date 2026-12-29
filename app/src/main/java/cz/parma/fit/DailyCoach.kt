@@ -39,7 +39,7 @@ internal fun dailyAdvice(
         "Health Connect v ${it.readAt.format(clock)} • " +
             if (it.hasActivity || it.records.isNotEmpty()) "aktivita zaznamenána" else "zatím bez záznamu"
     } ?: "Dnešní aktivity nejsou ověřené."
-    val sleep = activity?.sleep
+    val sleep = activity?.sleep?.takeIf { it.upperMinutes > 0 }
     val sleepText = sleep?.let {
         "Nejdelší dnešní záznam po odečtení známého bdění • nejvýše ${it.upperMinutes / 60} h ${it.upperMinutes % 60} min (${it.source})."
     } ?: "Spánek pro dnešek není ověřený."
@@ -68,7 +68,12 @@ internal fun dailyAdvice(
             return rest("Po chůzi už další cvičení nepřidávám.")
     }
     // A short recorded interval is a reason for caution. A longer one never proves readiness.
-    if (sleep != null && sleep.upperMinutes < 360) return rest("Krátký záznam spánku pod 6 h. Údaje mohou být neúplné.")
+    if (sleep != null && sleep.upperMinutes < 360) {
+        val duration="${sleep.upperMinutes / 60} h ${sleep.upperMinutes % 60} min"
+        if (sleep.upperMinutes < 330 || recovery.lowEnergy || activity?.sleepSignals?.disrupted == true ||
+            activity?.sleepSignals?.irregular == true || walked)
+            return rest("Krátký záznam spánku pod 6 h (nejvýše $duration). Ověř celý spánek po synchronizaci.")
+    }
     val chosen = recovery.mode != CoachMode.AUTO
     val todayShift = if (shift == "R2") "R" else shift
     val earliest = when (todayShift) {
@@ -112,7 +117,7 @@ internal fun dailyAdvice(
         walked -> "po krátké chůzi"
         lighten -> "podle historie"
         recovery.shorter -> "na tvé přání"
-        sleep.upperMinutes < 420 -> "záznam spánku pod 7 h"
+        sleep.upperMinutes < 420 -> "podle kratšího spánku (nejvýše ${sleep.upperMinutes} min, pod 7 h)"
         todayShift == "R" -> "po dlouhé směně"
         bedtime == null && now.hour >= 20 -> "na lehkou večerní variantu"
         else -> null
@@ -200,8 +205,15 @@ internal fun coachForToday(
             "Po vyšší zátěži v tréninku spárovaném s Garminem dnes jen velmi lehce.") else null).maxByOrNull { it.adjustment.ordinal }
     val week = when {
         load?.adjustment == WeekAdjustment.REST -> load
-        warning != null && load?.adjustment == WeekAdjustment.LIGHT ->
-            WeekAdvice(WeekAdjustment.REST,"Při slabší regeneraci a nedávné zátěži dnes dej přednost odpočinku.")
+        warning?.adjustment == WeekAdjustment.REST -> warning
+        // Both models can see the same short nights. Two light recommendations
+        // only justify stopping together with a separate substantial load.
+        warning != null && load?.adjustment == WeekAdjustment.LIGHT &&
+            (repeatedHigh || (activity?.history?.minutes?.get(day.minusDays(1)) ?: 0L) >= 60L ||
+                completed.any { it.day==day.minusDays(1) && it.minutes>=60 }) ->
+            WeekAdvice(WeekAdjustment.REST,"Dnes odpočívej. "+warning.reason.substringBefore(",")+
+                if(repeatedHigh) " a včera byl tep opakovaně nad osobní mezí."
+                else " a včera už proběhla alespoň hodina pohybu.")
         warning != null -> warning
         else -> load
     }
@@ -217,7 +229,7 @@ internal fun coachForToday(
     }
     val basePlan = when (adjust?.adjustment) {
         WeekAdjustment.REST -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
-            if (afterNight) initial.note else "Dnes vynech další zátěž a dej přednost regeneraci.")
+            if (afterNight) initial.note else adjust.reason)
         WeekAdjustment.LIGHT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
             manual != null, recovery, manual, day, lighten = true, selectedMode = sport, range = range)
         WeekAdjustment.SHORT -> dailyAdvice(now, shift, previous, goal, baseline, skipped,
@@ -229,7 +241,7 @@ internal fun coachForToday(
     val single = when {
         change == null -> basePlan
         change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
-            "Dopřej si oddech. Při bolesti kolene zátěž vynech.")
+            change.reason+" Při bolesti kolene zátěž vynech.")
         else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
             today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
     }

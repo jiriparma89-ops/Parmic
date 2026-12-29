@@ -14,7 +14,7 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
         history?.minutes?.get(yesterday.minusDays(i.toLong()))?.let { it.coerceAtMost(90L) * weight }
     }
     val shortSleep = weights.mapIndexedNotNull { i, weight ->
-        history?.sleep?.get(day.minusDays(i.toLong()))?.takeIf { it < 420L }
+        history?.sleep?.get(day.minusDays(i.toLong()))?.takeIf { it in 1L..419L }
             ?.let { (420L - it).coerceAtMost(90L) * weight }
     }
     val work = weights.mapIndexedNotNull { i, weight ->
@@ -39,7 +39,7 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
             else -> .04
         }
         val minutes = history?.minutes?.get(date)?.coerceIn(0,90)
-        val deficit = history?.sleep?.get(date.plusDays(1))?.let { (420 - it).coerceIn(0,90) }
+        val deficit = history?.sleep?.get(date.plusDays(1))?.takeIf { it>0 }?.let { (420 - it).coerceIn(0,90) }
         val workLoad = when (shifts[date]) {
             "N","N2" -> 55L
             "R","R2" -> 15L
@@ -52,7 +52,7 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
     if (total < 40) return null
     val rest = total >= 135
     val recent = history?.minutes?.get(yesterday)
-    val shortNight = history?.sleep?.get(day)?.let { it < 420 } == true
+    val shortNight = history?.sleep?.get(day)?.let { it in 1..419 } == true
     val cycling = history?.yesterdayCycling == true && recent != null && recent >= 30
     val reason = when {
         consecutive != null && consecutive <= 3 -> "Po sérii nočních směn"

@@ -194,3 +194,6 @@ Implementované pro ověření v kandidátovi jsou čtyři samostatné vstupy, b
 
 ## Priorita 0.8.8
 Společný program má vyhodnocovat i změnu objemu zaznamenaných aktivit. Požadovaným důkazem je stejný starší profil před aktualizací a po ní, rozpis skutečných fází, počty různých receptů a přerušený přenos veřejného APK. Implementace je ve větvi cloud/coach88. Fyzický telefon, Garmin, hlas, vibrace a původ konkrétní síťové chyby vyžadují zvláštní ověření. Přednost má oprava těchto závad před novými moduly.
+
+## Ověření dnešního plánu po 0.8.8
+Ve větvi cloud/daily89 je propojený seznam tréninků, místní vysvětlení a obnova doporučení. DailyDecisionTest pokrývá chybějící data, překryv krátkých nocí, samostatné důvody k odpočinku a rezervaci. Pro vydání porovnej zobrazení před aktualizací a po přepočtu stejného modelového profilu. Původ konkrétního odpočinku na fyzickém telefonu zůstává bez místních údajů neověřený.
