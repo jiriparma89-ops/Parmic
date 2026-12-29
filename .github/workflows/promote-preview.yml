@@ -1,0 +1,35 @@
+name: Promote verified Preview 0.8.9 (38)
+on:
+  push:
+    branches: [cloud/promote-preview-38]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jiriparma89-ops/Parmic
+      SOURCE: fc2b62ed790e128b662c824c2d51f07a7fd51db3
+      RUN: '52492569395'
+      TAG: preview-v0.8.9
+    steps:
+      - name: Verify source and exact signed APK
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download "$RUN" -n "Parmic-Preview-0.8.9-38-$SOURCE" -D dist
+          cd dist
+          echo '413223c9b0f10f1aed9e9f29a0dd030ece588a06bd1e53506db909679f1ac76a  Parmic-Preview.apk' | sha256sum -c -
+          sha256sum Parmic-Preview.apk | cmp - Parmic-Preview.apk.sha256
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs Parmic-Preview.apk > cert
+          grep -F 'certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872' cert
+          "$bt/aapt" dump badging Parmic-Preview.apk > manifest
+          grep -F "package: name='cz.parma.fit.preview' versionCode='38' versionName='0.8.9-preview'" manifest
+      - name: Publish only the verified Preview
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$TAG" dist/Parmic-Preview.apk dist/Parmic-Preview.apk.sha256 --target "$SOURCE" --prerelease --title "Parmic Preview 0.8.9" --notes "V záložce Trénink vidíš také automatický plán. Volba Proč tento plán? ukáže instalovanou verzi, důvody a umožní přepočet. Neplatný spánek už neznamená nulovou regeneraci. Opraven dvojí vliv stejných krátkých nocí. Aktualizuj bez odinstalace. Ověřeno na modelovém profilu v emulátoru, fyzický telefon a Garmin čekají na ověření."
