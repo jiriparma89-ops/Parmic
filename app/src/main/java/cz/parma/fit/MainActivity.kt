@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var shiftKind: Spinner
     private lateinit var shiftFile: TextView
     private lateinit var workoutHistory: TextView
+    private lateinit var mealAdvice:TextView
+    private lateinit var extraButton:Button
+    private lateinit var importedActivity:TextView
     private var diaryWorkouts=""
     private var decisionText=""
     private fun renderPlanList() {
@@ -105,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private val permissions = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(androidx.health.connect.client.records.DistanceRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class)
@@ -216,7 +220,6 @@ class MainActivity : ComponentActivity() {
         }
         screen.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         todayCard = TodayCard(this, ::renderCoach,
-            edit = { editRecovery(shiftPreferences(), ::renderCoach) },
             skip = {
                 val prefs = shiftPreferences()
                 val day = LocalDate.now().toString()
@@ -262,6 +265,25 @@ class MainActivity : ComponentActivity() {
         screen.removeView(dashboardSummary)
         design.details.addView(dashboardSummary)
         screen=design.pages[1]
+        button("Kalendář tréninků") {
+            if(outlook.size==30) design.month.performClick()
+            else showTrainingWeek(todayCard.weekToday(),null)
+        }
+        extraButton=Button(this).apply {
+            isAllCaps=false
+            text="Další aktivity"
+            setTextColor(design.soft)
+            minHeight=dp(48)
+            background=panel()
+            setOnClickListener { otherActivities() }
+            screen.addView(this)
+        }
+        importedActivity=label("")
+        fold(importedActivity)
+        importedActivity.maxLines=5
+        importedActivity.setOnClickListener {
+            importedActivity.maxLines=if(importedActivity.maxLines==5) Int.MAX_VALUE else 5
+        }
         feedback = label("").apply { visibility = View.GONE }
         button("Garmin • kontrola připojení") { garminGuide() }
         button("Garmin • porovnání a regenerace") {
@@ -277,6 +299,17 @@ class MainActivity : ComponentActivity() {
         }
         button("Trénink na 7 dní") { showTrainingWeek(todayCard.weekToday(), outlook.takeIf { it.firstOrNull()?.training?.day==LocalDate.now() }?.take(7)?.map { it.training }) }
         screen=design.pages[2]
+        mealAdvice=label("Dnešní jídla • připravuji návrh…").apply {
+            background=panel()
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+            setOnClickListener {
+                val row=outlook.firstOrNull()?.takeIf { it.training.day==LocalDate.now() }
+                if(row==null) openMeals()
+                else AlertDialog.Builder(this@MainActivity).setTitle("Dnešní jídla a porce")
+                    .setMessage(row.menu()).setPositiveButton("Jídelníček a nákup"){_,_->openMeals()}
+                    .setNegativeButton("Zavřít",null).show()
+            }
+        }
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
         button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }
@@ -342,6 +375,7 @@ class MainActivity : ComponentActivity() {
         summary.background=panel()
         summary.setLineSpacing(dp(5).toFloat(),1f)
         button("Obnovit údaje z Health Connect") { refreshToday(); readHealth() }
+        label("Pro vzdálenost u aktivity můžeš povolit její čtení v Health Connect. Bez něj se trénink plánuje dál.")
         button("Spravovat oprávnění") { grant() }
         val loadConsent=DailyWidget.loadConsent(this, design.ink)
         widgetConsent = CheckBox(this).apply {
@@ -402,6 +436,13 @@ class MainActivity : ComponentActivity() {
         renderShifts()
         screen=design.pages[1]
 
+        val advanced=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; visibility=View.GONE }
+        button("Rozšířené možnosti") {
+            advanced.visibility=if(advanced.visibility==View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        screen.addView(advanced)
+        screen=advanced
+        button("Upravit dnešek • únava, koleno a tep") { editRecovery(shiftPreferences(), ::renderCoach) }
         header("Volitelný vlastní plán")
         label("Ulož trénink pro vybraný den. Po synchronizaci porovnám skutečné aktivity z Health Connect.")
         workoutKind=Spinner(this).apply {
@@ -415,6 +456,7 @@ class MainActivity : ComponentActivity() {
         workoutMaxHr=field("Doporučený tep do (volitelné)",true)
         label("Tepová zóna je pouze orientační; pokud není individuálně nastavená, pole nech prázdná.")
         button("Uložit plán na vybraný den") { saveWorkout() }
+        screen=design.pages[1]
         workoutHistory=label("")
         screen.removeView(workoutHistory)
         screen.addView(workoutHistory,1)
@@ -572,6 +614,7 @@ class MainActivity : ComponentActivity() {
         monthJob?.cancel()
         outlook=emptyList()
         monthInput=key
+        mealAdvice.text=if(profile==null) "Nastavit profil a omezení pro jídelníček ›" else "Přepočítávám dnešní porce…"
         if(profile==null) return
         design.month.text="Počítám plán…"
         monthJob=lifecycleScope.launch {
@@ -585,6 +628,10 @@ class MainActivity : ComponentActivity() {
             renderPlanList()
             design.month.text=if(rows.size==30) "Plán na 30 dní" else "Plán nedostupný"
             val today=rows.firstOrNull()
+            mealAdvice.text=if(today==null) "Plán jídel nedostupný. Ověř profil a omezení." else
+                "DNEŠNÍ JÍDLA  ›  Porce a postup\n"+today.meals.entries.joinToString("\n") { (slot,batch) ->
+                    "${today.times[slot] ?: slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal"
+                }.ifEmpty { "Další jídlo nenavrhuji. Zkontroluj zbývající rozpočet a omezení." }
             if(today!=null && today.meals.isNotEmpty()){
                 val meal=today.meals.entries.first()
                 design.budget.text=profileSummary(day,settings)+"\n"+meal.key.label+" • "+meal.value.dish.label+" ≈ "+meal.value.kcal+" kcal"
@@ -881,6 +928,7 @@ class MainActivity : ComponentActivity() {
                     diaryPrefs("guided_session_v1",MODE_PRIVATE).all, fullHistory = !periodic, prior = personal, personal = { history = it }, movement = { load = it }) { granted, read, stamp ->
                     val missing = (permissions - granted).map {
                         when (it.substringAfterLast('.')) {
+                            "READ_DISTANCE" -> "vzdálenost (volitelné)"
                             "READ_SLEEP" -> "spánek"
                             "READ_EXERCISE" -> "aktivity"
                             "READ_HEART_RATE" -> "tep"
@@ -889,7 +937,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val format = DateTimeFormatter.ofPattern("d. M. HH:mm").withZone(ZoneId.systemDefault())
-                    check = "Health Connect • " + (if (missing.isEmpty()) "všech 5 oprávnění" else "chybí " + missing.joinToString()) +
+                    check = "Health Connect • " + (if (missing.isEmpty()) "všech ${permissions.size} oprávnění" else "chybí " + missing.joinToString()) +
                         (if (read) "\nAktivity načteny " + format.format(Instant.now()) else "\nAktivity nedostupné") +
                         "\nPoslední změna aktivity Garminu v načtených datech: " + (stamp?.let { format.format(it) } ?: "nezjištěna")
                 }
@@ -914,7 +962,9 @@ class MainActivity : ComponentActivity() {
             if (!periodic) closeProgramWeek(day,personal)
             healthCheck = check
             dashboardLoading = false
+            val changed=coachActivity?.second?.records!=result?.records
             coachActivity = result?.let { day to it }
+            if(periodic && changed && day>=periodStart() && day<periodEnd()) readHealth()
             renderCoach()
         }
     }
@@ -957,14 +1007,16 @@ class MainActivity : ComponentActivity() {
             }.toMap(),profile=trainingProfile(today,prefs.all)) { key ->
                 if (key.startsWith("response.")) prefs.getString(key,null) else todayCard.decision(key)
             }
-        val busy = prefs.getBoolean("heavy.$today",false)
+        val explicitHeavy=prefs.getBoolean("heavy.$today",false)
+        val busy = prefs.all.heavyDay(today)
+        extraButton.text="Další aktivity"+(prefs.all.extraLoad(today)?.let { " • "+it.label } ?: "")
         val prev = today.minusDays(1)
         val shift = shifts.optString(today.toString())
         val deadline = (prefs.all["freeUntil.$today"] as? Int)?.takeIf { it in 0..1439 }
         val available = availableMinutes(today,now,shift,prefs.coachRecovery(today).bedtime,deadline)
         val movement = movementToday?.takeIf { it.first == today }?.second ?: Movement()
         val sport = garminMovement(activity,today,ZoneId.systemDefault(),Instant.now())
-        val timed = lifePlan(original,movement,sport,busy,prefs.getBoolean("heavy.$prev",false),available)
+        val timed = trainingLoad(original,today,prefs.all,movement,sport,available)
         val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
@@ -984,10 +1036,10 @@ class MainActivity : ComponentActivity() {
         heavy.visibility = dayAdvice.visibility
         dayAdvice.text = agenda.headline + "\nMůj den • plán a čas ›"
         agendaText = agenda.detail + (deadline?.let { "\nDnes mám čas do " + LocalTime.of(it/60,it%60) } ?: "")
-        heavy.text = if (busy) "✓ Náročný den • zrušit" else "Dnes fyzicky náročný den"
+        heavy.text = if (explicitHeavy) "✓ Náročný den • zrušit" else "Dnes fyzicky náročný den"
         heavy.setTextColor(Color.WHITE)
         heavy.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            if (busy) Color.rgb(130,74,32) else Color.rgb(37,66,85))
+            if (explicitHeavy) Color.rgb(130,74,32) else Color.rgb(37,66,85))
         if (::shiftMeals.isInitialized) shiftMeals.refresh()
         feedback.text = performance.latest
         feedback.visibility = if (performance.latest == null) View.GONE else View.VISIBLE
@@ -1364,7 +1416,31 @@ class MainActivity : ComponentActivity() {
         toast("Trénink uložen")
     }
 
-    private fun renderWorkouts(exercises:List<ExerciseSessionRecord>, heartRates:List<HeartRateRecord>?) {
+    private fun otherActivities() {
+        val today=LocalDate.now()
+        val prefs=shiftPreferences()
+        val key="extraLoad.$today"
+        fun save(load:ExtraLoad?) {
+            if(today!=LocalDate.now()) { toast("Den se změnil. Zvol aktivitu znovu."); return }
+            prefs.edit().putString(key,load?.encode()).apply()
+            DailyWidget.refresh(this)
+            renderCoach()
+        }
+        val choices=OtherActivity.entries
+        val dialog=AlertDialog.Builder(this).setTitle("Dnešní pohyb mimo hodinky")
+            .setItems(choices.map { it.label }.toTypedArray()) { _,i ->
+                AlertDialog.Builder(this).setTitle(choices[i].label)
+                    .setMessage("Zohledním dnešní náročnost. Nahradím předchozí volbu bez přičtení minut nebo kalorií. Rozjetý trénink zůstane stejný.")
+                    .setPositiveButton("Mírná"){_,_->save(ExtraLoad(choices[i],false))}
+                    .setNegativeButton("Náročná"){_,_->save(ExtraLoad(choices[i],true))}
+                    .setNeutralButton("Zrušit",null).show()
+            }.setNegativeButton("Zavřít",null)
+        if(prefs.contains(key)) dialog.setNeutralButton("Zrušit dnešní volbu"){_,_->save(null)}
+        dialog.show()
+    }
+
+    private fun renderWorkouts(exercises:List<ExerciseSessionRecord>, heartRates:List<HeartRateRecord>?,
+        metrics:Map<WorkoutSession,ActivityMetrics> = emptyMap(), loaded:Boolean=false) {
         val prefs=diaryPrefs("parma_fit",MODE_PRIVATE)
         val arr=try { JSONArray(prefs.getString("workouts","[]")) } catch (_:Exception) { JSONArray() }
         val plans=(0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter {
@@ -1381,12 +1457,10 @@ class MainActivity : ComponentActivity() {
         val pulses = heartRates?.groupBy { it.metadata.dataOrigin.packageName }?.mapValues { (_, records) ->
             records.flatMap { record -> record.samples.map { WorkoutPulse(it.time, it.beatsPerMinute) } }
         }
-        val time = DateTimeFormatter.ofPattern("d. M. HH:mm")
         fun describe(session: WorkoutSession, range: IntRange? = null): String {
             val pulse = if (pulses == null) "tep nedostupný"
                 else session.pulseText(session.uniquePulse(sessions, pulses[session.source].orEmpty()), range)
-            return "${session.start.atZone(zone).format(time)} • ${session.label} • ${session.minutes} min\n" +
-                "${session.source} • $pulse"
+            return activityDetails(session,metrics[session],zone)+"\n"+pulse
         }
         val rows = plans.mapIndexed { index, plan ->
             val target = if (plan.has("lowHr") && plan.has("highHr"))
@@ -1394,10 +1468,13 @@ class MainActivity : ComponentActivity() {
             val actual = matches[index]?.let { "Možná shoda\n" + describe(it,coachRange(plan.optString("lowHr"),plan.optString("highHr"))) } ?: "Bez jednoznačné shody"
             "${plan.optString("day")} • ${plan.optString("kind")} • plán ${plan.optInt("minutes")} min$target\n$actual"
         }
-        val imported = sessions.take(8).map { describe(it) }
+        val imported = sessions.filter { it.end<=Instant.now() && it.end>it.start }.map { describe(it) }
+        importedActivity.text=if(imported.isEmpty()) {
+            if(loaded) "Health Connect • v období bez dokončené aktivity"
+            else "Aktivity • bez ověřených údajů"
+        } else imported.joinToString("\n\n")+"\n\nTep je ze vzorků stejného zdroje během aktivity. Klepnutím sbalíš přehled."
         diaryWorkouts="VLASTNÍ PLÁNY\n"+(if(rows.isEmpty()) "Bez ručně uloženého tréninku pro období" else rows.joinToString("\n\n"))+
-            "\n\nZAZNAMENANÉ AKTIVITY\n"+(if(imported.isEmpty()) "Žádné dostupné aktivity" else imported.joinToString("\n\n"))+
-            "\n\nHealth Connect po synchronizaci. Shoda podle dne, typu a délky je orientační. Kombinované plány nepáruji. Tep je ze vzorků stejného zdroje během aktivity."
+            "\n\nShoda podle dne, typu a délky je orientační. Kombinované vlastní plány nepáruji."
         renderPlanList()
     }
 
@@ -1800,8 +1877,8 @@ class MainActivity : ComponentActivity() {
                 }
                 summary.text = parts.joinToString("\n")
                 if(granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))) {
-                    val a=client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range))
-                    parts.add(activeEnergyLabel(a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.roundToInt()))
+                    val a=coachSource { client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),range)) }
+                    parts.add(activeEnergyLabel(a?.get(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.inKilocalories?.roundToInt()))
                 } else parts.add("Aktivní výdej: chybí oprávnění")
                 if(granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                     val first = periodStart()
@@ -1848,7 +1925,7 @@ class MainActivity : ComponentActivity() {
                     showMinutes(exerciseChart,exerciseTitle,activityMinutes(sessions,start,end,zone,now),
                         end.minusNanos(1).atZone(zone).toLocalDate(), Color.rgb(114,221,159))
                 }
-                val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) {
+                val heartRates=if(granted.contains(HealthPermission.getReadPermission(HeartRateRecord::class))) coachSource {
                     healthPages { token ->
                         val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = token))
                         ensureActive()
@@ -1856,7 +1933,12 @@ class MainActivity : ComponentActivity() {
                     }
                 } else null
                 ensureActive()
-                renderWorkouts(uniqueExercises,heartRates)
+                val metrics=readActivityMetrics(client,granted,range,uniqueExercises.map {
+                    WorkoutSession(it.startTime,it.endTime,it.exerciseType,it.metadata.dataOrigin.packageName)
+                })
+                ensureActive()
+                renderWorkouts(uniqueExercises,heartRates,metrics,
+                    HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted)
                 summary.text=parts.joinToString("\n")
             } catch (e: CancellationException) {
                 throw e

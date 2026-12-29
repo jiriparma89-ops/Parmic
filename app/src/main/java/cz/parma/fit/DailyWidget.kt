@@ -90,7 +90,7 @@ class DailyWidget : AppWidgetProvider() {
                 }.getOrNull()
                 val showLoad = prefs.getBoolean("load",false)
                 val heavy = showLoad && context.diaryPrefs("parma_fit",Context.MODE_PRIVATE)
-                    .all["heavy."+now.atZone(zone).toLocalDate()] == true
+                    .all.heavyDay(now.atZone(zone).toLocalDate())
                 widgetSummary(now, zone, code, prefs.getLong("steps", -1L),
                     Instant.ofEpochMilli(prefs.getLong("stamp", 0L)), prefs.getString("zone", null), showLoad, heavy)
             }

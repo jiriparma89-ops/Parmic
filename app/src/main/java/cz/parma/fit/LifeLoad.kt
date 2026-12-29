@@ -1,6 +1,5 @@
 package cz.parma.fit
 
-import androidx.health.connect.client.records.ExerciseSessionRecord as Session
 import java.time.*
 
 internal data class Movement(val steps: Long? = null, val raised: Boolean = false)
@@ -27,17 +26,14 @@ internal fun availableMinutes(day: LocalDate, now: LocalTime, shift: String, bed
 }
 
 internal fun garminMovement(activity: CoachActivity?, day: LocalDate, zone: ZoneId, now: Instant): Long? {
-    val records = activity?.records.orEmpty().filter { it.completed && it.session.source == GARMIN_ORIGIN &&
-        it.session.type in setOf(Session.EXERCISE_TYPE_RUNNING,Session.EXERCISE_TYPE_RUNNING_TREADMILL,
-            Session.EXERCISE_TYPE_WALKING,Session.EXERCISE_TYPE_BIKING,Session.EXERCISE_TYPE_BIKING_STATIONARY,
-            Session.EXERCISE_TYPE_HIKING) }
+    val records = activity?.records.orEmpty().filter { it.completed && it.session.source == GARMIN_ORIGIN }
     return activityMinutes(records.map { it.session },day.atStartOfDay(zone).toInstant(),now,zone,now)[day]
 }
 
 // Applied to the unstarted recommendation only. Session matching and the diary
 // stay independent: an outdoor ride is workload, not proof of calisthenics.
 internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, hard: Boolean,
-    yesterday: Boolean, available: Int?): CoachResult {
+    yesterday: Boolean, available: Int?, extra:String?=null): CoachResult {
     val plan = result.plan
     val steps = movement.steps
     val load = when {
@@ -45,6 +41,7 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
         movement.raised -> "Tep je v posledních minutách vyšší než dříve. Odpočiň si a zkontroluj stav později."
         steps != null && steps >= 18000 -> "Po $steps krocích dnes nech prostor pro regeneraci."
         steps != null && steps >= 12000 -> "Po $steps krocích dnes jen velmi lehce."
+        extra != null -> "$extra. Dnes jen velmi lehce."
         yesterday -> "Po včerejší fyzické práci dnes jen velmi lehce."
         else -> null
     }

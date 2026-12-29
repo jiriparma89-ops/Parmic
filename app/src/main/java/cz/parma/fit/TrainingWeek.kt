@@ -51,7 +51,7 @@ internal fun trainingWeek(
         val declared = profile?.capacity?.takeIf { it > 0 }
         val choice = if (declared == 60 && goal == GoalKind.LOSE && profile != null && !profile.rapidChange)
             weekly.choose(day,shift,profile.copy(phase=phase)) else null
-        val caution = offset == 1L && (finished || settings["heavy.$today"] == true ||
+        val caution = offset == 1L && (finished || settings.heavyDay(today) ||
             current?.steps?.isEmpty() == true || (current?.totalSeconds ?: Int.MAX_VALUE) <= 480)
         fun pause(title: String) = GuidedPlan(title, emptyList(), "")
         val plan = when {
@@ -59,7 +59,7 @@ internal fun trainingWeek(
             previous in setOf("N","N2") -> pause("Po noční • spánek a regenerace")
             shift in setOf("N","N2") -> pause("Odpočinek před noční")
             reserved == null -> pause("Nelze ověřit uložené tréninky")
-            profile != null && settings["heavy.$day"] == true -> pause("Náročný den • odpočinek")
+            profile != null && settings.heavyDay(day) -> pause("Náročný den • odpočinek")
             profile != null && declared == 60 && shift in setOf("R","R2") &&
                 shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
                 pause("Po přechodu z noční na dlouhou ranní odpočinek")
