@@ -27,7 +27,7 @@ internal fun weekReview(today: LocalDate, activity: Map<LocalDate, Long>,
         appendLine("Kondice • " + if (moving.isEmpty()) "–"
             else "${moving.sum()} min tréninku (${moving.size}/7 dní)")
         appendLine("Hmotnost • " + meanWeight(days.mapNotNull(weights::get), 7))
-        appendLine("Hlavní spánek • " + if (nights.isEmpty()) "–" else {
+        appendLine("Spánek za den • " + if (nights.isEmpty()) "–" else {
             val minutes = nights.average().roundToLong()
             "průměr nejvýše ${minutes / 60} h ${minutes % 60} min (${nights.size}/7 dní)"
         })

@@ -36,9 +36,9 @@ class DailyDecisionTest {
         assertEquals(480,advice().plan.totalSeconds)
         assertEquals(480,advice(sleep(0)).plan.totalSeconds)
         assertTrue("neúplná" in advice(sleep(0)).readiness)
-        assertEquals(480,advice(sleep(345)).plan.totalSeconds)
+        assertEquals(720,advice(sleep(345)).plan.totalSeconds)
         val repeated=CoachHistory(emptyMap(),(1L..5L).associate { day.minusDays(it) to 380L })
-        assertEquals(480,advice(sleep(470).copy(history=repeated)).plan.totalSeconds)
+        assertEquals(960,advice(sleep(470).copy(history=repeated)).plan.totalSeconds)
     }
 
     @Test fun distinctSafetyReasonsAndLocalDiagnostics(){

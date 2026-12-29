@@ -197,3 +197,6 @@ Společný program má vyhodnocovat i změnu objemu zaznamenaných aktivit. Pož
 
 ## Ověření dnešního plánu po 0.8.8
 Ve větvi cloud/daily89 je propojený seznam tréninků, místní vysvětlení a obnova doporučení. DailyDecisionTest pokrývá chybějící data, překryv krátkých nocí, samostatné důvody k odpočinku a rezervaci. Pro vydání porovnej zobrazení před aktualizací a po přepočtu stejného modelového profilu. Původ konkrétního odpočinku na fyzickém telefonu zůstává bez místních údajů neověřený.
+
+## Regenerace po 0.8.9
+Větev cloud/sleep90 upravuje reakci na krátký a dělený spánek. Požadovaným důkazem je model čtyř týdnů střídání směn, kontrola duplicit, předchozí zátěže, bolesti a opožděného importu. V telefonu zbývá ověřit, zda konkrétní zdroj do Health Connect předává také denní spánek. Chybějící úseky nedoplňovat odhadem.

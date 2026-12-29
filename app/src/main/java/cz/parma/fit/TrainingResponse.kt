@@ -25,7 +25,7 @@ internal fun observedResponses(now: Instant, zone: ZoneId, sessions: List<Workou
                 else -> return@mapNotNull null
             }
             val after = sleep[date.plusDays(1)].orEmpty().filter { it.start >= row.end }
-            val duration = after.maxOfOrNull { it.end }?.let { mainSleep(after,it,zone)?.upperMinutes }
+            val duration = dailyCoachSleep(after,now,zone)[date.plusDays(1)]
             AfterTraining(date,mode,duration?.let { it < 420 })
         }.sortedByDescending { it.day }
 }
@@ -36,9 +36,9 @@ internal fun sleepDebt(day: LocalDate, history: CoachHistory?): WeekAdvice? {
     val month = (0L..27L).mapNotNull { sleep[day.minusDays(it)]?.takeIf { n -> n>0 } }
     val short = recent.count { it < 420 }
     if (short < 4 && month.count { it < 420 } < 14) return null
-    if (recent.count { it < 360 } >= 3 || (short >= 4 && sleep[day] in 1L..419L))
-        return WeekAdvice(WeekAdjustment.REST,"Po opakovaně krátkém spánku dnes dej přednost odpočinku.")
-    return WeekAdvice(WeekAdjustment.LIGHT,"V posledních týdnech se opakuje spánek pod 7 hodin, takže dnes jen lehce.")
+    if (recent.count { it < 360 } >= 3)
+        return WeekAdvice(WeekAdjustment.REST,"Alespoň tři spánky pod 6 hodin za týden. Dnes odpočívej. $REST_TIP")
+    return WeekAdvice(WeekAdjustment.LIGHT,"Za 28 dní spánek pod 7 hodin v ${month.count { it<420 }}/${month.size} zaznamenaných dnech. $REST_TIP")
 }
 
 internal fun sensitiveSport(day: LocalDate, mode: CoachMode, observations: List<AfterTraining>,

@@ -42,10 +42,7 @@ internal fun progressReport(
     val activity = activityMinutes(workouts, from, now, zone, now)
     val valid = sleep.orEmpty().filter { it.usable && it.end <= now }
     val nights = wakeDayMinutes(valid, zone, now).filterKeys { it >= today.minusDays(27) }
-    val mainNights = valid.groupBy { it.end.atZone(zone).toLocalDate() }
-        .filterKeys { it in nights }.mapNotNull { (day, records) ->
-            mainSleep(records, records.maxOf { it.end }, zone)?.let { day to it.upperMinutes }
-        }.toMap()
+    val totals = dailyCoachSleep(valid,now,zone).filterKeys { it in nights }
     val intake = dailyIntakes(today, settings)
     val goals = dailyGoalRatios(today, settings, intake)
     val weights = weightHistory(weightSettings, today)
@@ -59,12 +56,12 @@ internal fun progressReport(
         return "${sources.distinct().sorted().joinToString()} • ${clock.format(last)} (před $elapsed)"
     }
     return buildString {
-        appendLine(weekReview(today, activity, mainNights, intake, weights, settings))
+        appendLine(weekReview(today, activity, totals, intake, weights, settings))
         for (size in listOf(7, 28)) {
             val first = today.minusDays(size - 1L)
             val active = activity.filterKeys { it >= first }.values
             val nightsHere = nights.filterKeys { it >= first }.values
-            val rest = mainNights.filterKeys { it >= first }.values
+            val rest = totals.filterKeys { it >= first }.values
             val ratios = goals.filterKeys { it >= first.minusDays(1) }.values.toList()
             appendLine("$size DNÍ   •   ${first.format(formats)} – ${today.format(formats)}")
             appendLine("Trénink • " + if (active.isEmpty()) "–" else "${duration(active.sum())} • dny s aktivitou ${active.size}/$size")
@@ -72,7 +69,7 @@ internal fun progressReport(
             appendLine("Spánek včetně bdění • " + if (nightsHere.isEmpty()) "–" else
                 "průměr ${duration(nightsHere.average().roundToLong())} (${nightsHere.size}/$size dní)")
             appendLine("Regenerace • " + if (rest.isEmpty()) "–" else
-                "hlavní spánek pod 7 h v ${rest.count { it < 420 }}/${rest.size} záznamech")
+                "spánek za den pod 7 h v ${rest.count { it < 420 }}/${rest.size} záznamech")
             val responses = observedResponses(now, zone, workouts, valid)
                 .filter { it.day.plusDays(1) >= first }.mapNotNull { it.shortSleep }
             if (responses.isNotEmpty())
