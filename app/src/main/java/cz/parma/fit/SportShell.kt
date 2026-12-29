@@ -197,7 +197,7 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         days.visibility=if(i==0 || i==1 && trainer.isRunning) View.GONE else View.VISIBLE
         if(i==3 && stats==null) {
             stats=host.progressPanel { host.selectDay(it) }
-            pages[3].addView(stats,1)
+            pages[3].addView(stats,minOf(2,pages[3].childCount))
             stats?.showDay(selected)
         }
         if(i<=1){
