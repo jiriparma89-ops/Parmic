@@ -142,3 +142,9 @@ Ověř viditelný automatický trénink, kalendář i plán jídel bez sestavov�
 
 ### Historie aktivit
 SportFeed čte Health Connect a místní deník bez zápisu. Dnes, Trénink a Statistiky používají sportEntries a sportTotals. Celá aktivita patří ke dni zahájení. Nesčítat kroky, celodenní výdej ani překrývající se zdroje. Spárovaný časovač a hodinky sdílejí jednu kartu. Energetický odhad není příplatek ke kalorickému rozpočtu. Testovat i zpožděný import, neúplné měření, ruční pohyb bez časů a přelom roku. Historický graf není živý signál.
+
+### Audit automatických osmi minut po 0.8.12
+- DailyCoach dříve slučoval chybějící směnu, předchozí směnu, spánek či aktivity, krátkou chůzi, lehčí režim podle historie, kratší spánek, ranní směnu, večer a blízkost spaní do dvou minut mezi dvěma tříminutovými úseky. Odlišuj mezeru v měření od hlášené bolesti a únavy. Při známé výdrži ber pro opatrný návrh v úvahu směnu, předchozí zátěž a týdenní rezervu. Bez výdrže nepředepisuj hodinu. Nedoháněj redukční cíl při riziku.
+- CoachProgression nesmí po hodnocení HARD přidávat práci nebo po starém RIGHT opakovat automatických osm minut. Při opakované špatné reakci na stejnou sestavu kontroluj i pozdní přepočet v DailyCoach. LifeLoad a PersonalHistory nesmí zahazovat původní časový limit, přičítat kroky ani měnit běžící časovač.
+- TrainingWeek řeší neznámou směnu a kapacitu pod 12 minut samostatně. TrainingWindowPlan dříve nabídl stejná dvě kola v celém okně 8–11 minut. Osm minut celkem má smysl při výslovném omezení uživatelem nebo malé dostupné kapacitě či čase. Osmiminutový díl delší sestavy a uložený záznam nejsou nové osmiminutové tréninky.
+- ShiftMonthAuditTest porovnává existující modelový profil, původní záznam 8+4, 30 denních přepočtů a jejich výhledy včetně jídel. Importy jsou syntetické, nesmí být prezentovány jako skutečná data hodinek.

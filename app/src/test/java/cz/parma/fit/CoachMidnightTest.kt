@@ -49,7 +49,7 @@ class CoachMidnightTest {
     @Test fun safetyOverridesManualChoiceAndPriorActivityWithoutChangingTimer() {
         val empty = coachWeekSnapshot(now,zone,null,emptyList(),emptyList())!!
         val automatic = advice(empty,shift="R")
-        assertEquals(480,automatic.plan.totalSeconds)
+        assertEquals(600,automatic.plan.totalSeconds)
         val saved = GuidedSession.start(automatic.plan,day,1000L).encode()
         val short = SleepEntry(midnight,midnight.plusSeconds(5*3600), "watch",now)
         val data = coachWeekSnapshot(now,zone,listOf(short),listOf(ride),emptyList())!!

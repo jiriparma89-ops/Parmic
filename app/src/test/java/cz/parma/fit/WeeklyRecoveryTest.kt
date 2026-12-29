@@ -31,7 +31,7 @@ class WeeklyRecoveryTest {
         val normal = recommendation()
         val lighter = recommendation(listOf(ride))
         assertEquals(960,normal.plan.totalSeconds)
-        assertEquals(480,lighter.plan.totalSeconds)
+        assertEquals(600,lighter.plan.totalSeconds)
         assertEquals(3,lighter.plan.steps.size)
         assertTrue("velmi lehce" in lighter.plan.steps[1].description)
         assertTrue("kole (90 min)" in lighter.historyReason.orEmpty())
@@ -45,7 +45,7 @@ class WeeklyRecoveryTest {
         val graded = recommendation(listOf(moderate))
         assertEquals(840, graded.plan.totalSeconds)
         assertTrue("dvě minuty" in graded.historyReason.orEmpty())
-        assertEquals(480, recommendation(listOf(ride)).plan.totalSeconds)
+        assertEquals(600, recommendation(listOf(ride)).plan.totalSeconds)
         val short = recommendation(listOf(moderate), recovery = CoachRecovery(shorter = true))
         assertEquals(480, short.plan.totalSeconds)
         assertNull(short.historyReason)
@@ -63,7 +63,7 @@ class WeeklyRecoveryTest {
             return coachForToday(day,LocalTime.NOON,zone,"V","V",GoalKind.FITNESS,data,false,state,null,emptyList()) { null }
         }
         val lighter = plan(first,second)
-        assertEquals(480,lighter.plan.totalSeconds)
+        assertEquals(600,lighter.plan.totalSeconds)
         assertTrue("120 tep/min" in lighter.historyReason.orEmpty())
         assertEquals(lighter,plan(second,first,first))
         assertEquals(960,plan(first,first).plan.totalSeconds)
@@ -80,7 +80,7 @@ class WeeklyRecoveryTest {
         assertTrue(recommendation(listOf(ride),listOf(night(0,365))).plan.steps.isEmpty())
         val recent = recommendation(nights=listOf(night(0,480),night(1,330),night(2,340)))
         val old = recommendation(nights=listOf(night(0,480),night(5,330),night(6,340)))
-        assertEquals(480,recent.plan.totalSeconds)
+        assertEquals(600,recent.plan.totalSeconds)
         assertEquals(960,old.plan.totalSeconds)
     }
 
@@ -90,7 +90,7 @@ class WeeklyRecoveryTest {
         assertTrue(rest.plan.steps.isEmpty())
         assertTrue("sérii nočních" in rest.historyReason.orEmpty())
         val later = recommendation(shifts=mapOf(yesterday to "V", day.minusDays(2) to "N", day.minusDays(3) to "N2"))
-        assertEquals(480,later.plan.totalSeconds)
+        assertEquals(600,later.plan.totalSeconds)
         assertTrue("sérii nočních" in later.historyReason.orEmpty())
     }
 
@@ -104,19 +104,19 @@ class WeeklyRecoveryTest {
 
     @Test fun olderSleepCannotReplaceMissingLastNightOrInventPulse() {
         val partial = recommendation(null,listOf(night(2,380)),emptyMap())
-        assertEquals(480,partial.plan.totalSeconds)
+        assertEquals(600,partial.plan.totalSeconds)
         assertTrue("Spánek pro dnešek není ověřený" in partial.plan.note)
         assertFalse("tep/min" in partial.plan.note)
         assertFalse("0 h 0 min" in partial.plan.note)
         assertNull(partial.historyReason)
-        assertEquals(480,recommendation(null,null,emptyMap()).plan.totalSeconds)
+        assertEquals(600,recommendation(null,null,emptyMap()).plan.totalSeconds)
     }
 
     @Test fun runningSnapshotAndKneeGuardAreUnchanged() {
         val running = GuidedSession.start(recommendation().plan,day,1000L)
         val edited = recommendation(listOf(ride), recovery=CoachRecovery(mode=CoachMode.BIKE))
         assertTrue("Kolo" in edited.plan.title)
-        assertEquals(480,edited.plan.totalSeconds)
+        assertEquals(600,edited.plan.totalSeconds)
         assertTrue(recommendation(listOf(ride), recovery=CoachRecovery(pain=true)).plan.steps.isEmpty())
         assertEquals(960,GuidedSession.decode(running.encode())!!.plan.totalSeconds)
     }

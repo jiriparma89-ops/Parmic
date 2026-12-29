@@ -25,7 +25,7 @@ class DailyDecisionTest {
         assertTrue("PLÁN TRENÉRA" in label && updated.title in label)
         assertFalse(light.title in label)
         assertEquals(3600,updated.totalSeconds)
-        assertEquals(480,session.plan.totalSeconds)
+        assertEquals(1200,session.plan.totalSeconds)
         assertEquals(old,settings)
         assertTrue(rows[1].plan.steps.isNotEmpty())
         assertTrue(rows[1].plan.activeRecovery)
@@ -33,8 +33,8 @@ class DailyDecisionTest {
     }
 
     @Test fun missingOrZeroAndModeratelyShortSleepDoNotCancelTheDay(){
-        assertEquals(480,advice().plan.totalSeconds)
-        assertEquals(480,advice(sleep(0)).plan.totalSeconds)
+        assertEquals(1200,advice().plan.totalSeconds)
+        assertEquals(1200,advice(sleep(0)).plan.totalSeconds)
         assertTrue("neúplná" in advice(sleep(0)).readiness)
         assertEquals(720,advice(sleep(345)).plan.totalSeconds)
         val repeated=CoachHistory(emptyMap(),(1L..5L).associate { day.minusDays(it) to 380L })

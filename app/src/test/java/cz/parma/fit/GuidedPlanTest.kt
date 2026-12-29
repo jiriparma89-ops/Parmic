@@ -34,19 +34,19 @@ class GuidedPlanTest {
 
     @Test fun noGarminNoInventedSleepOrPulse() {
         val light = plan(data=null)
-        assertEquals(480, light.totalSeconds)
+        assertEquals(600, light.totalSeconds)
         assertTrue(light.steps[1].description.contains("velmi lehce"))
         assertFalse(light.note.contains("tep/min"))
         assertTrue(light.note.contains("není ověřený"))
-        assertEquals(480, plan(data=rested.copy(activityKnown=false)).totalSeconds)
+        assertEquals(600, plan(data=rested.copy(activityKnown=false)).totalSeconds)
         assertTrue(plan(data=rested.copy(activityKnown=false, sleep=CoachSleep(290,"watch"))).steps.isEmpty())
     }
 
     @Test fun strengthHasTimedSetsAndPausesAndShortShiftUsesBike() {
         val strength = plan("R")
-        assertEquals(480, strength.totalSeconds)
-        assertEquals(2, strength.steps.count { "6×" in it.description })
-        assertEquals(2, strength.steps.count { it.title == "Pauza" && it.seconds == 30 })
+        assertEquals(600, strength.totalSeconds)
+        assertEquals(4, strength.steps.count { "6×" in it.description })
+        assertEquals(4, strength.steps.count { it.title == "Pauza" && it.seconds == 30 })
         assertEquals("Pauza", strength.current(210)!!.first.title)
         val bike = plan("SD")
         assertTrue(bike.title.contains("Kolo"))

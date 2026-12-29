@@ -59,8 +59,8 @@ class GarminBaselineTest {
     @Test fun painShiftAndActualLocalProgressRemainAuthoritative() {
         assertTrue(result(state=CoachRecovery(pain=true)).plan.steps.isEmpty())
         assertTrue(result(shifts="N").plan.steps.isEmpty())
-        assertEquals(480,result(state=CoachRecovery(lowEnergy=true)).plan.totalSeconds)
-        assertEquals(480,result(sleepRows=emptyList()).plan.totalSeconds)
+        assertEquals(600,result(state=CoachRecovery(lowEnergy=true)).plan.totalSeconds)
+        assertEquals(600,result(sleepRows=emptyList()).plan.totalSeconds)
         val old = day.minusDays(5)
         val confirmed = mapOf("completed.$old" to "BIKE:28","mix.$old" to "24:4:0")
         assertEquals(Mix(24,4,1),result(log=confirmed).plan.mix)

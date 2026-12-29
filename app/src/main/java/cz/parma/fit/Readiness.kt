@@ -52,7 +52,7 @@ internal fun readinessLabel(plan: GuidedPlan, activity: CoachActivity?, shift: S
     val level = when {
         plan.steps.isEmpty() -> "bez další zátěže"
         activity?.activityKnown != true || (activity.sleep?.upperMinutes ?: 0L) <= 0L || shift.isBlank() || previous.isBlank() -> "neúplná data • opatrně"
-        plan.activeRecovery || plan.totalSeconds <= 480 || history != null -> "snížená"
+        plan.activeRecovery || plan.totalSeconds <= 600 || history != null -> "snížená"
         activity.sleepSignals.disrupted == null || activity.sleepSignals.irregular == null -> "běžná • omezené údaje"
         else -> "dobrá"
     }

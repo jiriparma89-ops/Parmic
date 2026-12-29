@@ -124,7 +124,8 @@ internal fun dailyAdvice(
         else -> null
     }
     val mainMinutes = when {
-        reduce != null -> 2
+        recovery.shorter || mainOverride == 2 -> 2
+        reduce != null -> 4
         mainOverride != null -> mainOverride
         goal == GoalKind.FITNESS && shift in setOf("D", "V") -> if (shortenHistory) 4 else 6
         else -> 4
@@ -241,12 +242,19 @@ internal fun coachForToday(
     }
     val change = if (manual == null && activity?.records.isNullOrEmpty() && adjust == null)
         progression(day, basePlan, completed, shift, goal, recovery) else null
+    val hardFeedback=change!=null && completed.firstOrNull()?.rating==Effort.HARD
     val single = when {
         change == null -> basePlan
         change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             change.reason+" Při bolesti kolene zátěž vynech.")
+        hardFeedback && !recovery.shorter -> {
+            // Reduce active work even for a previously difficult ten-minute timer.
+            val steps=guidedSteps(sport,2,"velmi lehce")+
+                GuidedStep("Uvolnění vsedě",120,"Po zastavení se posaď, uvolni ramena a dýchej volně.")
+            GuidedPlan("Uvolnění • ${sport.title} 10 min",steps,change.reason,sport,activeRecovery=true)
+        }
         else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
-            today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
+            today = day, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
     }
     val last = completed.firstOrNull()
     val dailyLimit = single.totalSeconds / 60
@@ -267,7 +275,7 @@ internal fun coachForToday(
         previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
         (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
         !recovery.shorter && !recovery.lowEnergy && warning == null && (lighterHour || load?.adjustment != WeekAdjustment.LIGHT) &&
-        !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
+        !hardFeedback && !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (!legacy && last.mix == null && last.minutes < 10)))
     val limited = capacity != null && capacity < 12 && single.totalSeconds > capacity * 60
     val afterFull = actual.firstOrNull()?.let { it.day == day.minusDays(1) && it.minutes == 60 &&
@@ -278,7 +286,7 @@ internal fun coachForToday(
         baseline?.activityKnown == true && !baseline.hasActivity && (baseline.sleep?.upperMinutes ?: 0) >= 420 &&
         !nearBed && !evening && !recovery.shorter && !recovery.lowEnergy &&
         (activity?.history?.minutes?.get(day.minusDays(1)) ?: 0) <= 60
-    val adapted = if (automatic && single.steps.isNotEmpty() && !skipped && !recovery.shorter &&
+    val sleepAdjusted = if (automatic && single.steps.isNotEmpty() && !skipped && !recovery.shorter &&
         !nearBed && !evening && previous.isNotBlank() && shift in setOf("D","V","SD","R","R2") &&
         activity?.activityKnown == true && activity.records.isEmpty() && !activity.hasActivity &&
         profile?.paused != true && profile?.rapidChange != true && !sensitive && !repeatedHigh &&
@@ -286,6 +294,15 @@ internal fun coachForToday(
         sleepSession(day,activity,shift,capacity,observed?.minutes?.get(day.minusDays(1)),
             recovery.lowEnergy,sport,choice,debt,activity.sleepSignals.disrupted==true ||
                 activity.sleepSignals.irregular==true) else null
+    val adapted = sleepAdjusted ?: if (automatic && single.steps.isNotEmpty() &&
+        !recovery.shorter && !nearBed && !evening && !sensitive && !repeatedHigh &&
+        !recovery.lowEnergy && activity?.sleepSignals?.disrupted!=true && activity?.sleepSignals?.irregular!=true &&
+        activity?.excessiveLoad!=true && profile?.rapidChange!=true &&
+        activity?.records.isNullOrEmpty() && activity?.hasActivity!=true &&
+        choice?.kind!=TrainingLoad.REST && last?.rating!=Effort.HARD &&
+        (activity?.coachSleep(day)?.upperMinutes ?: 420)>=420)
+        cautiousSession(capacity,sport,shift,previous,activity,choice,
+            observed?.minutes?.get(day.minusDays(1)),week,combine || safeAfterFull) else null
     val proposed = adapted ?: if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
         GuidedPlan("Úplný odpočinek",emptyList(),choice.note)
     } else if (choice?.kind == TrainingLoad.RECOVERY && (combine || safeAfterFull)) {
@@ -309,8 +326,8 @@ internal fun coachForToday(
     val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed,day,decision,profile?.phase)
     val strained = (combine || safeAfterFull) && !routine.activeRecovery && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
-    val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,
-        false, recovery, today = day, lighten = true, selectedMode = sport, range = range) else routine
+    val personalized = if (strained) routine.unload(12,
+        "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio.") else routine
     val estimate = if (personalized.mix?.strength == 20)
         "\n" + personalized.energyEstimate(profile?.currentKg) else ""
     val tip = if (debt!=null && REST_TIP !in personalized.note) "\n$REST_TIP" else ""
@@ -319,7 +336,7 @@ internal fun coachForToday(
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
         if (adapted!=null) adapted.note.substringBefore(" Pohyb zcela")
-        else if (proposed.activeRecovery) choice?.reason
+        else if (proposed.activeRecovery) change?.reason ?: choice?.reason
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {

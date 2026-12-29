@@ -21,9 +21,9 @@ class CombinedCoachTest {
         assertTrue(plan(previous="N2").steps.isEmpty())
         assertTrue(plan(state=CoachRecovery(tired=true)).steps.isEmpty())
         assertTrue(plan(state=CoachRecovery(pain=true)).steps.isEmpty())
-        assertEquals(480,plan(state=CoachRecovery(lowEnergy=true)).totalSeconds)
-        assertEquals(480,plan(activity=null).totalSeconds)
-        assertEquals(480,plan("R",CoachRecovery(bedtime=date.atTime(20,0))).totalSeconds)
+        assertEquals(600,plan(state=CoachRecovery(lowEnergy=true)).totalSeconds)
+        assertEquals(600,plan(activity=null).totalSeconds)
+        assertEquals(600,plan("R",CoachRecovery(bedtime=date.atTime(20,0))).totalSeconds)
     }
 
     private fun record(age: Long, mix: Mix, rating: Effort) = date.minusDays(age).let {
@@ -60,7 +60,7 @@ class CombinedCoachTest {
         assertEquals(24,plan(log=good+("response.${date.minusDays(2)}" to "LOW")).mix?.total)
         val short = CoachHistory(emptyMap(),mapOf(date.minusDays(2) to 400L))
         assertEquals(24,plan(log=good,activity=data.copy(history=short)).mix?.total)
-        assertEquals(480,plan(log=record(3,mix,Effort.HARD)).totalSeconds)
+        assertEquals(600,plan(log=record(3,mix,Effort.HARD)).totalSeconds)
         assertNull(Mix.parse("40:200:0"))
         assertTrue(recentCompletions(date,(good+("completed.${date.minusDays(3)}" to "WALK:52"))::get).size==1)
     }

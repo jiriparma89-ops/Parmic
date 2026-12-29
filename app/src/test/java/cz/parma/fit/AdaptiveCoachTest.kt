@@ -19,12 +19,12 @@ class AdaptiveCoachTest {
         assertTrue(text().contains("Pás • chůze po rovině 12 min"))
         assertTrue(text(shift = "SD").contains("15:00 • Kolo"))
         assertFalse(text(shift = "SD").contains("90–110"))
-        assertTrue(text(shift = "R").contains("19:00 • Posilování vsedě 8 min"))
+        assertTrue(text(shift = "R").contains("19:00 • Posilování vsedě 10 min"))
     }
 
     @Test fun shorterSleepReducesDurationAndPace() {
         val reduced = text(fresh.copy(sleep = CoachSleep(375, "watch")))
-        assertTrue(reduced.contains("8 min"))
+        assertTrue(reduced.contains("10 min"))
         assertTrue(reduced.contains("velmi lehce"))
         assertTrue(text(fresh.copy(sleep = null)).contains("není ověřený"))
     }

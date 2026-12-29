@@ -67,19 +67,25 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
             remaining*60L < plan.totalSeconds -> GuidedPlan("Úplný odpočinek",emptyList(),why)
             else -> plan
         }
-        return result.copy(plan=safe,explanation=why,historyReason=null,readiness="")
+        return result.copy(plan=safe,explanation=why,historyReason=null,readiness=result.reducedReadiness())
     }
     if (!rest && load != null && remaining >= 60) plan.easyHour()?.let {
-        return result.copy(plan=it,explanation=why,historyReason=null,readiness="")
+        return result.copy(plan=it,explanation=why,historyReason=null,readiness=result.reducedReadiness())
     }
     val mode = plan.mode
     val update = if (rest || mode == null) GuidedPlan("Dnes regenerace",emptyList(),
         listOf(why,result.importText).filter { it.isNotBlank() }.joinToString("\n"))
     else (if (load == null) compactSession(plan,remaining) else null) ?: run {
-        val minutes = minOf(if (load != null) 8 else 14, remaining, plan.totalSeconds / 60) / 2 * 2
-        if (minutes < 8) return result
-        GuidedPlan("${plan.title.substringBefore(" • ")} • ${mode.title} $minutes min",
-            guidedSteps(mode,minutes-6,"velmi lehce"),plan.note,mode,target=plan.target)
+        val limit=when {
+            load==null -> 14
+            (steps ?: 0)>=15000 -> 12
+            extra!=null || yesterday -> 16
+            else -> 20
+        }
+        plan.unload(minOf(limit,remaining),why)
     }
-    return result.copy(plan=update,explanation=why,historyReason=null,readiness="")
+    return result.copy(plan=update,explanation=why,historyReason=null,readiness=result.reducedReadiness())
 }
+
+internal fun CoachResult.reducedReadiness() =
+    if("neúplná data" in readiness) readiness else "Připravenost • snížená\nOdhad Parmicu, bez Garmin Body Battery"

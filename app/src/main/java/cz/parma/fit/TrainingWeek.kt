@@ -70,13 +70,16 @@ internal fun trainingWeek(
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
             shift.isEmpty() || previous.isEmpty() -> if(profile==null)
                 pause("Směna chybí • ověř odpočinek po noční")
-            else GuidedPlan("Předběžně • lehké uvolnění vsedě 8 min",
-                guidedSteps(CoachMode.STRENGTH,2,"velmi lehce"),
-                "Chybí směna. Po noční dej přednost spánku. Před cvičením ověř směnu a aktuální stav.",
-                CoachMode.STRENGTH,activeRecovery=true)
+            else {
+                val duration=minOf(declared ?: 10,if(yesterdayMinutes>=24) 10 else 12)/2*2
+                GuidedPlan("Předběžně • lehké uvolnění vsedě $duration min",
+                    guidedSteps(CoachMode.STRENGTH,duration-6,"velmi lehce"),
+                    "Chybí směna. Po noční dej přednost spánku. Před cvičením ověř směnu a aktuální stav.",
+                    CoachMode.STRENGTH,activeRecovery=true)
+            }
             choice?.kind == TrainingLoad.RECOVERY -> recoveryPlan(alternateDevice(lastMode),variant,choice.note)
-            declared != null && declared < 12 -> GuidedPlan("Krátká chůze podle profilu • 8 min",
-                guidedSteps(CoachMode.WALK,2,"velmi lehce"),
+            declared != null && declared < 12 -> GuidedPlan("Krátká chůze podle profilu • ${declared/2*2} min",
+                guidedSteps(CoachMode.WALK,declared/2*2-6,"velmi lehce"),
                 "Výdrž v profilu je pod 12 minut. Při bolesti odpočívej.", CoachMode.WALK,target=state.target)
             else -> {
                 val preferred = autoSport(shift,goal,state,day,completed)

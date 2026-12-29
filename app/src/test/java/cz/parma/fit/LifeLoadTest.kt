@@ -15,7 +15,7 @@ class LifeLoadTest {
         assertTrue(garden.plan.steps.isEmpty())
         assertEquals(0L,garden.credit)
         val later = lifePlan(base,Movement(),null,false,true,null)
-        assertEquals(480,later.plan.totalSeconds)
+        assertEquals(960,later.plan.totalSeconds)
         assertEquals(0L,lifePlan(base,Movement(15000),null,false,false,null).credit)
     }
     @Test fun timeRunsOutBeforeSleepOrAfterShift() {

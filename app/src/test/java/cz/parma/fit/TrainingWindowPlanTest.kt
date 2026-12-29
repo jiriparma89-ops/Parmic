@@ -34,7 +34,10 @@ class TrainingWindowPlanTest {
             }
         }
         assertTrue(lifePlan(CoachResult(plan),Movement(),null,true,false,30).plan.steps.isEmpty())
-        assertNull(lifePlan(CoachResult(plan),Movement(13000),null,false,false,30).plan.mix)
+        val reduced=lifePlan(CoachResult(plan),Movement(13000),null,false,false,30).plan
+        assertTrue(reduced.activeRecovery)
+        assertEquals(1200,reduced.totalSeconds)
+        assertFalse(reduced.steps.any { it.moveId!=null })
     }
 
     @Test fun shiftAndBedtimeUseTheSameStartForDisplayAndBudget() {
