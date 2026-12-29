@@ -55,20 +55,17 @@ def check():
     tree,_=find("Začít trénink",exact=True,attempts=8)
     collect('home',tree)
     tap('Trénink')
-    label='Žádné tréninky pro období' if code=='37' else 'PLÁN TRENÉRA'
-    tree,_=find(label,scroll=True)
-    schedule=collect('schedule',tree)
-    if code=='37':
-        assert 'Žádné tréninky pro období' in schedule
-        print('PASS 0.8.8 empty manual list on stored profile despite active coach proposal',flush=True)
-        return
-    assert 'Žádné tréninky pro období' not in schedule
-    assert 'Žádné tréninky pro období' in Path('37-schedule.txt').read_text()
-    print('PASS trainer plan visible after update',flush=True)
-    tap('Trénink')
     tap('Proč tento plán?',scroll=True)
-    tree,_=find('0.8.9-preview (38)',scroll=True)
-    collect('diagnosis',tree)
+    label={'38':'0.8.9-preview (38)', '39':'0.8.10-preview (39)'}[code]
+    tree,_=find(label,scroll=True)
+    diagnosis=collect('diagnosis',tree)
+    if code=='38':
+        assert 'Posledních 24 h' not in diagnosis
+        print('PASS 0.8.9 diagnosis and enabled start on stored profile',flush=True)
+        return
+    assert '0.8.9-preview (38)' in Path('38-diagnosis.txt').read_text()
+    assert 'Posledních 24 h' in diagnosis
+    print('PASS 24h sleep diagnosis on existing profile without measurements',flush=True)
     tap('Přepočítat')
     time.sleep(5)
     tap('Dnes')
