@@ -18,15 +18,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/RUN92 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/RUN92 --jq '.head_sha + ":" + .conclusion')" = "SOURCE92:success"
-          gh run download RUN92 -n Parmic-Preview-0.8.12-41-SOURCE92 -D dist
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52559644995 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52559644995 --jq '.head_sha + ":" + .conclusion')" = "b3608808654ee8dc98a6242d37cc3ffdb470fdad:success"
+          gh run download 52559644995 -n Parmic-Preview-0.8.12-41-b3608808654ee8dc98a6242d37cc3ffdb470fdad -D dist
           gh release download preview-v0.8.11 -p Parmic-Preview.apk -O old.apk
           echo 'f6536a39d8142a5db241bd682bd4f0a838fd4182fa6a643c85430731ffd0fd05  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
-          for name in ActivityHistoryKt ActivityMetricsKt OtherActivityKt SleepAdaptationKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
+          for name in ActivityHistoryKt ActivityPulseKt SportCenter ActivityMetricsKt OtherActivityKt SleepAdaptationKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
           echo "::notice title=Verified DEX::$(cut -d' ' -f1 dist/Parmic-Preview.apk.sha256)"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
