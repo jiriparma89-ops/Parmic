@@ -145,6 +145,11 @@ internal fun profileSummary(day:LocalDate,settings:Map<String,*>):String {
         appendLine("${p.kind.label} • ${p.targetKg} kg do ${p.deadline.format(weightCalendarDate)}")
         appendLine((if(p.manual==null) "Automaticky podle cíle" else "Ručně")+" • ${plan.kcal} kcal • B ${plan.protein} g • S ${plan.carbs} g • T ${plan.fat} g")
         appendLine(plan.reason)
+        appendLine(when(p.capacity) {
+            0 -> "Výdrž není potvrzená. Cílová hodina je podmíněná."
+            60 -> "Potvrzená výdrž 60 min • cíl 40 min kardia a 20 min síly."
+            else -> "Výdrž v profilu • ${p.capacity} min. Pokud už bezpečně zvládáš více, uprav profil."
+        })
         append("Výdej ≈ ${plan.expenditure} kcal/den")
         plan.projected?.let { append(" • orientační výhled ${it.format(weightCalendarDate)}") }
     }

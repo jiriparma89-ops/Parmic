@@ -191,3 +191,6 @@ Schválené vedení hodinové sestavy má přednost. Porovnávat živý tep s os
 
 ## Výživa 0.8.7
 Implementované pro ověření v kandidátovi jsou čtyři samostatné vstupy, bezpečnostní filtr, rozšířená nabídka jídel a odhad doby přípravy. FoodRulesTest ověřuje i měsíční rozpis při změně trendu. Výpočet pracuje se složením katalogu, neumí ověřit konkrétní etiketu ani křížovou kontaminaci. Zbývá kontrola na fyzickém telefonu a další rozšíření surovin s ověřeným složením.
+
+## Priorita 0.8.8
+Společný program má vyhodnocovat i změnu objemu zaznamenaných aktivit. Požadovaným důkazem je stejný starší profil před aktualizací a po ní, rozpis skutečných fází, počty různých receptů a přerušený přenos veřejného APK. Implementace je ve větvi cloud/coach88. Fyzický telefon, Garmin, hlas, vibrace a původ konkrétní síťové chyby vyžadují zvláštní ověření. Přednost má oprava těchto závad před novými moduly.

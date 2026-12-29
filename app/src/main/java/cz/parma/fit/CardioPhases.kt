@@ -32,7 +32,7 @@ internal fun previousStyle(day:LocalDate,mode:CoachMode?,read:(String)->String?)
         if(read("completed.$date")=="${mode?.name}:60") read("cardioStyle.$date") else null
     }
 
-internal fun hourCardio(mode:CoachMode,intervals:Boolean):List<GuidedStep> = buildList {
+internal fun hourCardio(mode:CoachMode,intervals:Boolean, technique:Boolean=false):List<GuidedStep> = buildList {
     val bike=mode==CoachMode.BIKE
     val gentle=if(bike) "Vsedě s minimálním odporem, zkus 55–65 otáček za minutu."
         else "Po rovině 3–4 km/h nebo pomaleji."
@@ -44,6 +44,13 @@ internal fun hourCardio(mode:CoachMode,intervals:Boolean):List<GuidedStep> = bui
             else "Chůze 4–5 km/h po rovině. Sklon nejvýš 1 % jen při bezpečně zvládnuté chůzi bez bolesti."
         add(GuidedStep("Tempo • ${i+1}/4",300,"$pace Mluv v celých větách. Při bolesti zastav.",cardio=CardioPhase.TEMPO))
         add(GuidedStep("Volně • ${i+1}/4",180,"$gentle Uklidni dech.",cardio=CardioPhase.FLOAT))
+    } else if (technique) repeat(4) { i ->
+        val cue=if (bike) listOf("Povol ramena a stisk řídítek.","Šlapej plynule bez tlačení do pedálů.",
+            "Drž pánev klidně na sedle.","Zkontroluj, zda dýcháš volně.")
+        else listOf("Dívej se před sebe.","Kroky nech krátké a přirozené.",
+            "Uvolni šíji a ramena.","Zkontroluj, zda dýcháš volně.")
+        add(GuidedStep("Technika • ${i+1}/4",360,"$steady ${cue[i]} Při bolesti zastav.",cardio=CardioPhase.STEADY))
+        add(GuidedStep("Volně • ${i+1}/4",120,"$gentle Zkontroluj koleno.",cardio=CardioPhase.FLOAT))
     } else {
         add(GuidedStep("Rozjezd",480,"Velmi lehce. $gentle Zkontroluj koleno.",cardio=CardioPhase.STEADY))
         add(GuidedStep("Vytrvalost",960,"$steady Jen pokud můžeš mluvit v celých větách.",cardio=CardioPhase.STEADY))

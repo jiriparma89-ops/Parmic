@@ -43,6 +43,19 @@ internal fun capacityMix(minutes: Int, shift: String, variant: Int, strengthLimi
     return Mix(minOf(48,total-strength),strength,variant)
 }
 
+// A former short preset is evidence of load, not a new test of maximum capacity.
+// Require an independently confirmed hour. An unrated timer alone never unlocks it.
+internal fun knownHourAfterPreset(day:LocalDate, capacity:Int?, completed:List<Completion>,
+    history:CoachHistory?, read:(String)->String?):Boolean {
+    if (capacity!=60 || (completed.firstOrNull()?.minutes ?: 0) !in 8..16) return false
+    return completed.filter { it.day >= day.minusDays(7) }.none { c ->
+        val next=c.day.plusDays(1)
+        c.rating==Effort.HARD || read("response.$next.knee")=="PAIN" ||
+            read("response.$next") in setOf("TIRED","LOW") ||
+            history?.sleep?.get(next)?.let { it < 420 } == true
+    }
+}
+
 // Advance at most one two-minute step after two confirmed sessions at this level.
 // Never use projected days, a timer alone or two copies of a watch workout as evidence.
 internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<Completion>,

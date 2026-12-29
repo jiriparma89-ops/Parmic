@@ -240,7 +240,7 @@ internal fun coachForToday(
         val earliest = when (shift) { "R","R2" -> 19; "SD" -> 15; else -> 10 }
         Duration.between(maxOf(day.atTime(now), day.atTime(earliest,0)), it).toMinutes() <= 90
     } == true
-    val legacy = full && last != null && last.minutes <= 16 && last.rating in setOf(Effort.RIGHT, Effort.EASY)
+    val legacy = full && knownHourAfterPreset(day,capacity,completed,activity?.history,decision)
     // A modest cumulative load can lower intensity instead of cutting a familiar
     // hour. Never use a short timer, a projection or a missing measurement as proof.
     val lighterHour = full && warning == null && !repeatedHigh && load != null &&
@@ -298,12 +298,14 @@ internal fun coachForToday(
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
+            legacy && proposed.mix.total == 60 -> "V profilu máš potvrzených 60 minut. Krátká sestava (${last?.minutes} min) se počítá do zátěže, neurčuje strop."
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +
                 " Nechávám zvládnutou hodinu s velmi lehkým tempem a delšími pauzami."
             proposed.mix.total == 60 && !personalized.easy && profile?.phase == TrainingPhase.STRENGTH ->
                 "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
+            capacity != null && proposed.mix.total == capacity -> "Výdrž v profilu je $capacity minut. Pokud už bezpečně zvládáš více, uprav výdrž v profilu."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."
             seed != null -> "Garmin • dva záznamy po alespoň ${seed.observed} min. Dnes ${seed.cardio} min velmi lehce a 4 min kalisteniky."
