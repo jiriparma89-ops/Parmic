@@ -49,6 +49,36 @@ def tap(label,scroll=False):
     shell('input','tap',*point)
     time.sleep(1)
 
+def check_trainer():
+    manual="Uložit plán na vybraný den"
+    labels=("Další aktivity","Kalendář tréninků","Rozšířené možnosti")
+    seen=set()
+    last=None
+    for i in range(20):
+        tree=nodes()
+        viewport=[(n.get("text",""),n.get("bounds","")) for n in tree]
+        text="\n".join(label for label,_ in viewport).casefold()
+        for hidden in (manual,"Volitelný vlastní plán","Délka tréninku (min)"):
+            assert hidden.casefold() not in text, "Manual form visible before expansion"
+        for j,label in enumerate(labels):
+            if label not in seen and any(label.casefold() in n.get("text","").casefold() and
+                    n.get("enabled")=="true" for n in tree):
+                seen.add(label)
+                collect('trainer-'+str(j),tree)
+        if viewport == last:
+            break
+        last=viewport
+        shell("input","swipe",490,1590,490,930,480)
+        time.sleep(0.5)
+    assert seen==set(labels), "Missing trainer controls "+str(set(labels)-seen)
+    tap('Trénink')
+    _,point=find("Rozšířené možnosti",scroll=True)
+    shell("input","tap",*point)
+    time.sleep(1)
+    tree,_=find(manual,scroll=True)
+    collect("expanded",tree)
+    print("PASS activity control, calendar and manual plan visible only after expansion",flush=True)
+
 def check():
     today=Path('today').read_text().strip()
     assert today==shell('date','+%F')
@@ -56,14 +86,14 @@ def check():
     collect('home',tree)
     tap('Trénink')
     tap('Proč tento plán?',scroll=True)
-    label={'38':'0.8.9-preview (38)', '39':'0.8.10-preview (39)'}[code]
+    label={'39':'0.8.10-preview (39)', '40':'0.8.11-preview (40)'}[code]
     tree,_=find(label,scroll=True)
     diagnosis=collect('diagnosis',tree)
-    if code=='38':
-        assert 'Posledních 24 h' not in diagnosis
-        print('PASS 0.8.9 diagnosis and enabled start on stored profile',flush=True)
+    if code=='39':
+        assert 'Posledních 24 h' in diagnosis
+        print('PASS 0.8.10 diagnosis and enabled start on stored profile',flush=True)
         return
-    assert '0.8.9-preview (38)' in Path('38-diagnosis.txt').read_text()
+    assert '0.8.10-preview (39)' in Path('39-diagnosis.txt').read_text()
     assert 'Posledních 24 h' in diagnosis
     print('PASS 24h sleep diagnosis on existing profile without measurements',flush=True)
     tap('Přepočítat')
@@ -73,8 +103,17 @@ def check():
     collect('refreshed',tree)
     assert today==shell('date','+%F')
     tap('Trénink')
-    tree,_=find('PLÁN TRENÉRA',scroll=True)
-    collect('schedule-after-refresh',tree)
+    check_trainer()
+    tap("Trénink")
+    tap("Další aktivity",scroll=True)
+    tree,_=find("Hry s dětmi")
+    collect("activities",tree)
+    shell("input","keyevent","4")
+    time.sleep(1)
+    tap("Strava")
+    tree,_=find("DNEŠNÍ JÍDLA",scroll=True)
+    collect("meals",tree)
+    print("PASS activity choices and daily meal card",flush=True)
     print('PASS installed version, refresh and enabled start without imported measurements',flush=True)
 
 try:
