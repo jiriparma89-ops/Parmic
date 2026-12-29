@@ -203,3 +203,6 @@ Větev cloud/sleep90 upravuje reakci na krátký a dělený spánek. Požadovan�
 
 ## Automatizace a integrace aktivit po 0.8.10
 Větev cloud/activity91 integruje kalendář, přehled jídel a synchronizované aktivity. Ověřit rozdíl mezi kroky a doloženou procházkou, překryvy a zdroje, odmítnuté čtení vzdálenosti, zachování časovače a aktualizaci profilu. Úplnost exportu Garmin Connect a živé spojení musí potvrdit telefon.
+
+### Historie aktivit a aktivní výdej
+Implementováno v kandidátovi Preview 0.8.12. Filtry, detail se vzorky tepu a osobním pásmem, souhrny den/týden/měsíc a vazba na cíl. Ověření ActivityHistoryTest a ActivityPulseTest používá modelová data. Na telefonu ověřit dostupnost jednotlivých měření od Garminu v Health Connect, opakovaný import a shodu s hodinkami.

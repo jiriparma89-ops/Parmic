@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var design: SportShell
+    private lateinit var sports: SportCenter
     override fun attachBaseContext(base: Context) {
         val config=android.content.res.Configuration(base.resources.configuration)
         val dark=base.getSharedPreferences("appearance",0).getBoolean("dark",true)
@@ -200,6 +201,7 @@ class MainActivity : ComponentActivity() {
         overviewScroll=scroll
         screen=design.pages[0]
         setContentView(design.root)
+        sports=SportCenter(design)
         design.setup.setOnClickListener{ configure() }
         design.program.setOnClickListener { showProgram { design.month.performClick() } }
         design.month.setOnClickListener{
@@ -265,6 +267,7 @@ class MainActivity : ComponentActivity() {
         screen.removeView(dashboardSummary)
         design.details.addView(dashboardSummary)
         screen=design.pages[1]
+        button("Historie aktivit") { sports.show(selectedDate) }
         button("Kalendář tréninků") {
             if(outlook.size==30) design.month.performClick()
             else showTrainingWeek(todayCard.weekToday(),null)
@@ -312,6 +315,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Jídelníček a nákup") { openMeals() }
         screen=design.pages[3]
+        button("Přehled pohybu") { sports.show(selectedDate,stats=true) }
         button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }
         label("PŘEHLED   •   Health Connect")
         val dateRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
@@ -1022,6 +1026,7 @@ class MainActivity : ComponentActivity() {
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         updateMonth(today,activity,running,observed)
+        if(!dashboardLoading) sports.update(today,activity,prefs.all,guided,result)
         val info=packageManager.getPackageInfo(packageName,0)
         decisionText=decisionDetails("${info.versionName} (${info.longVersionCode})",today,
             todayCard.weekToday(),result.explanation ?: result.historyReason,shiftLabel(shift),

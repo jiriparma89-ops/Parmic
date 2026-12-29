@@ -33,8 +33,8 @@ internal data class TrainingWindow(val session: GuidedSession, val start: Instan
     }
 }
 
-internal fun trainingWindows(settings: Map<String,*>, day: LocalDate, zone: ZoneId): List<TrainingWindow> {
-    val first = day.minusDays(27).atStartOfDay(zone).toInstant()
+internal fun trainingWindows(settings: Map<String,*>, day: LocalDate, zone: ZoneId, days:Long=28): List<TrainingWindow> {
+    val first = day.minusDays(days-1).atStartOfDay(zone).toInstant()
     val until = day.plusDays(1).atStartOfDay(zone).toInstant()
     return settings.entries.mapNotNull { (key,raw) ->
         if (!key.startsWith("session.")) return@mapNotNull null

@@ -89,7 +89,15 @@ internal fun activityDetails(session:WorkoutSession, metrics:ActivityMetrics?, z
     val until=session.end.atZone(zone)
     val format=DateTimeFormatter.ofPattern("d. M. HH:mm")
     val endFormat=if(from.toLocalDate()==until.toLocalDate()) DateTimeFormatter.ofPattern("HH:mm") else format
-    val sport=when(session.type) {
+    val sport=session.sportLabel()
+    val source=if(session.source==GARMIN_ORIGIN) "Garmin Connect" else session.source.ifBlank { "neznámý zdroj" }
+    val duration=if(session.minutes>0) "${session.minutes} min" else "<1 min"
+    return "${from.format(format)}–${until.format(endFormat)} • $sport • $duration\n" +
+        "$source • synchronizovaný záznam\n" +
+        "Vzdálenost ${metrics?.meters?.display("m") ?: "–"} • aktivní výdej (odhad) ${metrics?.activeKcal?.display("kcal") ?: "–"}"
+}
+
+internal fun WorkoutSession.sportLabel()=when(type) {
         Session.EXERCISE_TYPE_BIKING -> "Venkovní cyklistika"
         Session.EXERCISE_TYPE_ROWING -> "Veslování"
         Session.EXERCISE_TYPE_ROWING_MACHINE -> "Veslovací trenažér"
@@ -98,11 +106,5 @@ internal fun activityDetails(session:WorkoutSession, metrics:ActivityMetrics?, z
         Session.EXERCISE_TYPE_YOGA -> "Jóga"
         Session.EXERCISE_TYPE_STRETCHING -> "Protahování"
         Session.EXERCISE_TYPE_OTHER_WORKOUT -> "Jiná aktivita"
-        else -> session.label
+        else -> label
     }
-    val source=if(session.source==GARMIN_ORIGIN) "Garmin Connect" else session.source.ifBlank { "neznámý zdroj" }
-    val duration=if(session.minutes>0) "${session.minutes} min" else "<1 min"
-    return "${from.format(format)}–${until.format(endFormat)} • $sport • $duration\n" +
-        "$source • synchronizovaný záznam\n" +
-        "Vzdálenost ${metrics?.meters?.display("m") ?: "–"} • aktivní výdej (odhad) ${metrics?.activeKcal?.display("kcal") ?: "–"}"
-}

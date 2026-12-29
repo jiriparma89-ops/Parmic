@@ -139,3 +139,6 @@ Rozlišuj hlavní spánek, součet dokončených úseků v posledních 24 hodin�
 
 ## Zátěž po 0.8.10
 Ověř viditelný automatický trénink, kalendář i plán jídel bez sestavování. Vlastní plán je dostupný v rozšířených možnostech. Ověř upgrade bez udělení volitelného čtení vzdálenosti. Importovaný tep je historický. Vzdálenost a odhad aktivního výdeje musí mít stejný zdroj a patřit do jednoznačného časového okna. Bez dalších údajů nedělit celodenní výdej mezi sporty. Zvlášť testuj chůzi před spuštěním, duplicitní a opožděný import a souběh s časovačem. Další aktivity ovlivňují náročnost bez přičtení kalorií nebo minut.
+
+### Historie aktivit
+SportFeed čte Health Connect a místní deník bez zápisu. Dnes, Trénink a Statistiky používají sportEntries a sportTotals. Celá aktivita patří ke dni zahájení. Nesčítat kroky, celodenní výdej ani překrývající se zdroje. Spárovaný časovač a hodinky sdílejí jednu kartu. Energetický odhad není příplatek ke kalorickému rozpočtu. Testovat i zpožděný import, neúplné měření, ruční pohyb bez časů a přelom roku. Historický graf není živý signál.
