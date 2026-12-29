@@ -358,6 +358,6 @@ internal fun coachForToday(
             else -> "Dnes lehká chůze podle směny a dostupné regenerace."
         }
     return result.copy(historyReason = if (personalized.mix?.total != 60 && result.plan.steps == personalized.steps) change?.reason ?: adjust?.reason else null,
-        explanation = reason,
+        explanation = result.explanation ?: reason,
         readiness = readinessLabel(result.plan, activity, shift, previous, adjust))
 }

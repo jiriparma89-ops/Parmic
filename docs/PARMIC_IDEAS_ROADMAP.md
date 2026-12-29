@@ -200,3 +200,6 @@ Ve větvi cloud/daily89 je propojený seznam tréninků, místní vysvětlení a
 
 ## Regenerace po 0.8.9
 Větev cloud/sleep90 upravuje reakci na krátký a dělený spánek. Požadovaným důkazem je model čtyř týdnů střídání směn, kontrola duplicit, předchozí zátěže, bolesti a opožděného importu. V telefonu zbývá ověřit, zda konkrétní zdroj do Health Connect předává také denní spánek. Chybějící úseky nedoplňovat odhadem.
+
+## Automatizace a integrace aktivit po 0.8.10
+Větev cloud/activity91 integruje kalendář, přehled jídel a synchronizované aktivity. Ověřit rozdíl mezi kroky a doloženou procházkou, překryvy a zdroje, odmítnuté čtení vzdálenosti, zachování časovače a aktualizaci profilu. Úplnost exportu Garmin Connect a živé spojení musí potvrdit telefon.

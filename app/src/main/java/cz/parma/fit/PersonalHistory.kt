@@ -26,7 +26,7 @@ internal fun personalHistory(now: Instant, zone: ZoneId, rows: List<WorkoutSessi
 private class DayTypes(private val settings: Map<String,*>) {
     private val shifts = checkedShifts(settings["shifts"])
     fun type(day: LocalDate): String? {
-        if (settings["heavy.$day"] == true) return "náročná práce"
+        if (settings.heavyDay(day)) return "náročná práce"
         return when (shifts?.optString(day.toString())) {
             "R","R2" -> "ranní"
             "SD" -> "krátká"

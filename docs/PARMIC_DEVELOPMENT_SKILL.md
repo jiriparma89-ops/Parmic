@@ -136,3 +136,6 @@ Na existujícím profilu porovnej dnešní kartu, seznam v záložce Trénink a 
 
 ## Regenerace při směnách
 Rozlišuj hlavní spánek, součet dokončených úseků v posledních 24 hodinách a trend za 7 a 28 dní podle data probuzení. Odečítej známé bdění, slučuj překryvy a uváděj horní mez. Bez dnešního záznamu nezvyšuj zátěž na základě včerejšího spánku. Krátký spánek sám neurčuje univerzální délku. Volná chůze nebo kolo zahrnuje zahřátí, snadné tempo, zpomalení, uvolnění a zklidnění. Při dlouhodobém deficitu navrhni změnu regenerace. Při bolesti, hlášené únavě či vážném deficitu zachovej odpočinek. Ověř celý průchod přes týdenní i osobní pravidla včetně časovače a rozpracované sestavy. Délky jsou návrhy Parmicu, nikoli zdravotní měření.
+
+## Zátěž po 0.8.10
+Ověř viditelný automatický trénink, kalendář i plán jídel bez sestavování. Vlastní plán je dostupný v rozšířených možnostech. Ověř upgrade bez udělení volitelného čtení vzdálenosti. Importovaný tep je historický. Vzdálenost a odhad aktivního výdeje musí mít stejný zdroj a patřit do jednoznačného časového okna. Bez dalších údajů nedělit celodenní výdej mezi sporty. Zvlášť testuj chůzi před spuštěním, duplicitní a opožděný import a souběh s časovačem. Další aktivity ovlivňují náročnost bez přičtení kalorií nebo minut.

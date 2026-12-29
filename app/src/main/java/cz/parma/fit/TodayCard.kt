@@ -22,7 +22,6 @@ import java.util.Locale
 internal class TodayCard(
     context: Context,
     private val refresh: () -> Unit,
-    edit: () -> Unit,
     skip: () -> Unit
 ) : LinearLayout(context) {
     private val storage = context.diaryPrefs("guided_session_v1", Context.MODE_PRIVATE)
@@ -122,7 +121,8 @@ internal class TodayCard(
     private val primary = action("Začít trénink") { startOrToggle() }.apply {
         background = shape(accent,12)
         setTextColor(if (dark) Color.rgb(9,34,41) else Color.WHITE)
-        textSize = 17f
+        textSize = 19f
+        minHeight = dp(58)
         setTypeface(null, Typeface.BOLD)
     }
     var explain:()->Unit = {}
@@ -238,13 +238,12 @@ internal class TodayCard(
             }.setNegativeButton("Zrušit", null).show()
     }
 
-    private val editButton = action("Upravit") { edit() }
     private val restButton = action("Dnes odpočívat") { skip() }
 
     private val extra = LinearLayout(context).apply { orientation = VERTICAL }
     init {
         listOf(skipMove, replace, connect, settings, status, stop, discard, pairButton, rateButton,
-            moveRating, library, details, note, editButton, restButton).forEach {
+            moveRating, library, details, note, restButton).forEach {
             removeView(it)
             extra.addView(it)
         }
@@ -305,7 +304,6 @@ internal class TodayCard(
         rateButton.text = Effort.entries.find { it.name == savedEffort }?.let {
             "Hodnocení • ${it.label} (upravit)"
         } ?: "Jaký byl trénink?"
-        editButton.visibility = if (idle) VISIBLE else GONE
         restButton.visibility = if (idle && (skipped || plan.steps.isNotEmpty())) VISIBLE else GONE
         restButton.text = if (skipped) "Obnovit dnešní doporučení" else "Dnes odpočívat"
         tick()

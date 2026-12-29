@@ -51,6 +51,7 @@ private fun WorkoutSession.isStrength() = type == Session.EXERCISE_TYPE_CALISTHE
     type == Session.EXERCISE_TYPE_STRENGTH_TRAINING
 
 private fun WorkoutSession.isCardio() = type in setOf(Session.EXERCISE_TYPE_RUNNING_TREADMILL,
+    Session.EXERCISE_TYPE_RUNNING, Session.EXERCISE_TYPE_HIKING,
     Session.EXERCISE_TYPE_WALKING, Session.EXERCISE_TYPE_BIKING, Session.EXERCISE_TYPE_BIKING_STATIONARY)
 
 // Recompute a single credit from the current snapshot. Never append to the diary,
@@ -79,7 +80,7 @@ internal fun reconcileToday(
     val mix = original.mix
     val plan = WorkoutPlan(day, kind, mix?.cardio ?: (original.totalSeconds / 60))
     val sync = activity.readAt.format(DateTimeFormatter.ofPattern("HH:mm"))
-    val before = "Původní návrh • ${original.title}\nHealth Connect • načteno $sync"
+    val before = "Původní návrh • ${original.title}\nHealth Connect • načteno $sync • záznam po synchronizaci"
     if (complete.isEmpty()) {
         val note = "$before\n$observed\nAktivita probíhá, přesahuje půlnoc nebo je kratší než minutu. Zatím nic nezapočítávám."
         return CoachResult(GuidedPlan("Vyčkat na dokončený záznam", emptyList(), note), importText = note)
@@ -123,9 +124,15 @@ internal fun reconcileToday(
     }
     val confirmed = options.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
     val declined = selected == options.declineKey()
+    // A single Garmin walk supplies walking minutes, not evidence of using a treadmill.
+    val walk = records.singleOrNull()?.takeIf {
+        mode==CoachMode.WALK && it in complete && it.overnightStart==null &&
+            it.session.type==Session.EXERCISE_TYPE_WALKING && it.session.source==GARMIN_ORIGIN
+    }
     val chosen = when {
         confirmed != null -> eligible[confirmed]
         selected != null -> null
+        walk!=null -> walk
         else -> eligible.singleOrNull { it.overnightStart == null && it.session == exact }
     }
     if (chosen == null) {
@@ -146,7 +153,9 @@ internal fun reconcileToday(
     val blockMinutes = if (strength) requireNotNull(mix).strength else plan.minutes
     val credited = minOf(session.minutes, blockMinutes.toLong())
     val remaining = blockMinutes - credited
-    val why = if (confirmed != null) "Potvrzeno tebou" else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
+    val why = if (confirmed != null) "Potvrzeno tebou" else if(walk!=null)
+        "Garmin zaznamenal chůzi. Nahrazuje minuty chůze v plánu, kroky znovu nesčítám"
+    else "Shoda dne, typu a délky (tolerance 20 %, nejméně 1 min)"
     val blockNote = when {
         original.activeRecovery -> " Pouze lehký pohyb bez zklidnění."
         mix == null -> ""
@@ -181,6 +190,19 @@ internal fun reconcileToday(
         activity.sleep == null || activity.sleep.upperMinutes < 420 -> "Regenerace není dostatečně doložená."
         remaining < 2 -> "Zbývá méně než dvě minuty."
         else -> null
+    }
+    // Restrict continuation to a well-observed walk on an otherwise eligible
+    // full day. This is a new recommendation, never a completion or an edit
+    // to the timer. Do not prescribe catch-up work from sparse pulse data.
+    if (reason==null && walk!=null && mix?.total==60 && mix.cardio==40 &&
+        remaining>=8 && target!=null && buckets*4>=slots*3 &&
+        !activity.excessiveLoad && !recovery.lowEnergy && !recovery.tired && !recovery.pain &&
+        !recovery.shorter && recovery.mode==CoachMode.AUTO && activity.activityKnown) {
+        val left=Mix(remaining.toInt(),8,mix.variant)
+        val note="$info\nChůzi neopakuj. Zbývá ${left.cardio} min na pásu velmi lehce a 8 min kalisteniky včetně pauz. Při únavě nebo bolesti odpočívej."
+        val rest=mixedPlan("Po procházce",CoachMode.WALK,left,true,note).copy(target=target)
+        return CoachResult(rest,options,key,credited,info,
+            explanation="Garmin • $credited min chůze nahrazuje část pásu. Zbytek je lehčí.")
     }
     val updated = if (reason != null) GuidedPlan(
         if (remaining == 0L && mix == null) "Plán pokrytý • odpočinek" else "Částečně započteno • odpočinek",
