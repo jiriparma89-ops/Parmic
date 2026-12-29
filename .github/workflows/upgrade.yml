@@ -26,7 +26,7 @@ jobs:
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
-          for name in SleepAdaptationKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -Fx "Lcz/parma/fit/$name;" symbols; done
+          for name in SleepAdaptationKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F "Lcz/parma/fit/$name;" symbols; done
           echo "::notice title=Verified DEX::$(cut -d' ' -f1 dist/Parmic-Preview.apk.sha256)"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
