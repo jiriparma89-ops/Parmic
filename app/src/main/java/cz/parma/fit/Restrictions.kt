@@ -17,6 +17,10 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.SALMON,"losos","lososa","losos atlantský","ryba","ryby","rybí maso","mořské ryby")
     names(PantryItem.MUSHROOM,"žampion","žampiony","houba","houby")
     names(PantryItem.SWEET_POTATO,"batáty","batát","sladké brambory","sladký brambor")
+    names(PantryItem.PASTA,"těstoviny","špagety","nudle","pasta")
+    names(PantryItem.CHICKEN,"maso","drůbež","drůbeží maso")
+    for(word in listOf("vegetarián","vegetariánská strava","vegetariánství","vegetarian"))
+        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON))
     names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
     names(PantryItem.OIL,"olej")
     names(PantryItem.COTTAGE,"cottage")
@@ -32,7 +36,7 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.APPLE,"jablko","jablka")
     names(PantryItem.EGG,"vejce","vajíčko","vajíčka","vaječný bílek")
     names(PantryItem.RYE,"žito","žitný chléb","chléb","chleba")
-    for(word in listOf("lepek","celiakie","gluten","pšenice")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS))
+    for(word in listOf("lepek","celiakie","gluten","pšenice","semolina","durum","pšeničná mouka")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS,PantryItem.PASTA))
     put("lusteniny",setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS))
     put("ovoce",setOf(PantryItem.APPLE,PantryItem.BANANA,PantryItem.BLUEBERRY))
     // No direct source in this catalog. Exclude bread with unspecified add-ins.
@@ -89,7 +93,11 @@ internal fun restrictions(text:String):Restrictions {
 
 internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
     PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.BUCKWHEAT, PantryItem.BLUEBERRY,
-    PantryItem.SALMON, PantryItem.MUSHROOM, PantryItem.SWEET_POTATO)
+    PantryItem.SALMON, PantryItem.MUSHROOM, PantryItem.SWEET_POTATO, PantryItem.PASTA)
+
+// Only preselect these in the new-profile editor, before explicit review.
+internal val mixedMenu = setOf(PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.OIL,
+    PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.COTTAGE, PantryItem.PASTA, PantryItem.BLUEBERRY)
 
 internal data class FoodRules(
     val allergies:String="", val intolerances:String="", val avoid:String="", val prefer:String=""
@@ -141,5 +149,7 @@ internal fun CoreProfile.foodNotice()=buildString {
     val skipped=blocked-(extraFoods-enabledExtras)
     if(skipped.isNotEmpty() && medical.unknown.isEmpty()) appendLine("Vynechám • "+skipped.joinToString { it.label })
     if(PantryItem.RYE in blocked && !canReuseDiary) appendLine("Chléb může mít další přísady, proto ho vynechávám.")
+    if(enabledExtras.isEmpty() && medical.unknown.isEmpty())
+        appendLine("V profilu nejsou povolené další suroviny. Pro kuře, rybu či těstoviny zkontroluj výběr v části Maso, ryby a další suroviny.")
     append(foodRules.summary(customRestrictions))
 }

@@ -31,9 +31,13 @@ class DinnerShiftTest {
         val p = WeekPlan(day,mapOf("days" to 2),eaten,withSnack=true)
         val a = p.suggest(day,target)!!
         assertFalse(MealSlot.SNACK in a)
-        assertTrue(a.values.sumOf { it.kcal } in 1480..1500)
+        assertTrue(a.values.sumOf { it.kcal } in 1..1500)
         val b = p.suggest(day,target.copy(kcal=2100))!!
-        assertTrue(b.values.sumOf { it.kcal } in 1780..1800)
+        assertTrue(b.values.sumOf { it.kcal } in 1..1800)
+        assertTrue(b.values.all { it.perPlate==it.dish.grams })
+        val reduced=p.suggest(day,target.copy(kcal=1260))!!
+        assertTrue(reduced.values.sumOf { it.kcal } < b.values.sumOf { it.kcal })
+        assertFalse(MealSlot.SNACK in reduced)
         assertTrue(MealSlot.SNACK in p.pending(next))
     }
 

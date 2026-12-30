@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
-    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.") {
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.", val snack:DinnerBatch?=null) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -63,9 +63,25 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         if (meals.isNotEmpty()) appendLine("Návrhy celkem • B ${meals.values.sumOf { it.protein }} g • S ${meals.values.sumOf { it.carbs }} g • T ${meals.values.sumOf { it.fat }} g")
         if(meals.isEmpty()) appendLine(mealProblem)
         else appendLine("\nDohromady ≈ ${meals.values.sumOf { it.kcal }} kcal. Návrhy nemusí vyčerpat celý rozpočet. Ověř složení na obalech.")
+        snack?.let {
+            appendLine("Volitelná svačina ze zbývajícího rozpočtu • zatím mimo košík • ${it.dish.label}")
+            appendLine("Pokud ji přidáš, zbude ${requireNotNull(goal?.kcal)-requireNotNull(recordedKcal)-meals.values.sumOf { m->m.kcal }-it.kcal} kcal.")
+            appendLine(it.recipeText())
+        }
     }
 
     fun detail()=training.plan.summary+"\n\nRegenerace • "+recovery+"\n\n"+menu()
+}
+
+internal fun CoreProfile.optionalSnack(meals:Map<MealSlot,DinnerBatch>,target:Int?,logged:Int?):DinnerBatch? {
+    if(target==null || logged==null || meals.isEmpty()) return null
+    val space=target-logged-meals.values.sumOf { it.kcal }
+    if(space<160) return null
+    return listOf(Dinner.BANANA_COTTAGE,Dinner.BANANA_CUP,Dinner.EGG_TOMATO,Dinner.BERRY_DRINK,
+        Dinner.APPLE_CUP,Dinner.COTTAGE_APPLE,Dinner.BANANA_DRINK,Dinner.LENTIL_CUP)
+        .filter { dish -> meals.values.none { it.dish==dish } }.map { DinnerBatch(it) }
+        .filter { it.allowedFor(blocked,avoidedDishes) && it.kcal in 1..space && it.perPlate.values.sum()<=300 }
+        .maxByOrNull { it.protein*3 + it.kcal }
 }
 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
@@ -89,7 +105,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
         PlanDate(training,DailyGoal.on(date,settings),ordered,times,
             energyPlan(date,settings)?.reason.orEmpty() + (if(offset==0) "" else " V dalším období už nepočítám s dnešními zásobami."),previous in setOf("N","N2"),
             profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal,
-            if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "")
+            if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "",
+            person?.optionalSnack(choices,DailyGoal.on(date,settings)?.kcal,intake[date]?.kcal))
     }
 }
 

@@ -21,6 +21,15 @@ internal fun pantryBalance(needed: Int, input: String): String {
     }
 }
 
+// The shortage concerns all portions being prepared after reserving pantry
+// stock for the other meals. Energy always refers to one serving.
+internal fun DinnerBatch.swapAmounts(shortage: Int): String {
+    val grams = perPlate.values.sum()
+    val scope = if (portions == 1) "na tuto porci" else "na celou dávku ($portions × $grams g)"
+    return "1 porce • $grams g ≈ $kcal kcal • " +
+        if (shortage == 0) "zásoby stačí $scope" else "chybí $shortage g $scope"
+}
+
 internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=null,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
@@ -356,16 +365,16 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                     else -> "Porce podle cíle"
                 }
                 val titles = choices.map { (candidate, lack) ->
-                    "${candidate.dish.label} • ${portionNote(candidate)} ≈ ${candidate.kcal} kcal • chybí $lack g"
+                    "${candidate.dish.label} • ${portionNote(candidate)}\n${candidate.swapAmounts(lack)}"
                 }.toTypedArray()
                 AlertDialog.Builder(this).setTitle(title)
                     .setItems(titles) { _, selected ->
-                        val next = choices[selected].first
+                        val (next, shortage) = choices[selected]
                         val shopping = groceries(plan.missingAfterSwap(day, index, next))
                         val delta = next.kcal - batch.kcal
                         val change = if (delta > 0) "+$delta" else delta.toString()
                         AlertDialog.Builder(this).setTitle(next.dish.label)
-                            .setMessage("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.perPlate.values.sum()} g ≈ ${next.kcal} kcal (změna $change kcal)\n" +
+                            .setMessage("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.swapAmounts(shortage)}\nZměna na porci • $change kcal\n" +
                                 "${next.recipeText()}\n\n${limit?.let { "Po výměně zbývá ${it-next.kcal} kcal." }.orEmpty()}\nDokoupit na celé období po výměně\n$shopping")
                             .setNegativeButton("Zrušit", null)
                             .setPositiveButton("Vyměnit v návrhu") { _, _ ->

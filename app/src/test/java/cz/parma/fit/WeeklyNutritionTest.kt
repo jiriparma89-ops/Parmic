@@ -24,7 +24,9 @@ class WeeklyNutritionTest {
         val before = monthMeals(start,settings,kitchen,training=training)
         val rest = monthMeals(start,trend,kitchen)
         for (day in dates.take(3)) assertEquals(before[day],menu[day])
-        assertNotEquals(before[dates[3]],menu[dates[3]])
+        // Do not force a new recipe on the first day for a small correction.
+        assertNotEquals(energyPlan(dates[3],settings)?.kcal,energyPlan(dates[3],trend)?.kcal)
+        assertTrue(dates.drop(3).any { before[it]!=menu[it] })
         assertNotEquals(rest[dates[2]],menu[dates[2]])
         val week = menu.filterKeys { it in dates }.mapValues { it.value.values.toList() }
         val stock = PantryItem.entries.associateWith { kitchen[it.name] as? Int ?: 0 }

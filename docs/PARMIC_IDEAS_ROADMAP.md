@@ -224,3 +224,6 @@ RestrictionCatalogTest ověřuje modelový profil, bezpečnost známých a nezn�
 
 ### Po 0.8.16 • čtyři oblasti
 Rozpracováno pro společnou akceptaci: intenzita při únavě, pestřejší výběr jídel pro směny, výměna z detailu s rozpočtem a nákupem, týdenní vyhodnocení pohybu z Health Connect vůči příjmu. Důkaz z modelového profilu nenahrazuje kontrolu na telefonu se skutečným záznamem, živým tepem a hlasem při zamknutí.
+
+### Praktické porce • schváleno po 0.8.17
+Prioritou je použitelný týden jídel. Porovnej zachovaný výběr se smíšeným po potvrzení. Sleduj využití potravin, spotřebu podle připravené hmotnosti, bezpečnost a vyváženost dne. Počet receptů nestačí jako důkaz.

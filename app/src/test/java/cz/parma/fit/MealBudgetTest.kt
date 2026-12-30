@@ -46,7 +46,8 @@ class MealBudgetTest {
         assertEquals(2,plate.portions)
         assertTrue(plate.kcal in 390..400)
         val larger = plan.suggest(today,goal.copy(kcal=2000))!!.getValue(dinner)
-        assertTrue(larger.kcal in 590..600)
+        assertEquals(Dinner.BOWL.grams,larger.perPlate)
+        assertTrue(larger.kcal>plate.kcal && larger.kcal<=600)
         plan.stock.putAll(plan.stock.mapValues { 0 })
         plan.stock.putAll(Dinner.SALAD.grams.mapValues { it.value * 4 })
         val replacement = plan.suggest(today,goal)!!
@@ -62,7 +63,10 @@ class MealBudgetTest {
         val tomorrow = today.plusDays(1)
         val proposals = plan.suggest(tomorrow,goal)!!
         assertEquals(3,proposals.size)
-        assertTrue(proposals.values.sumOf { it.kcal } in 1750..1800)
+        assertTrue(proposals.values.sumOf { it.kcal } in 1..1800)
+        // No debit from yesterday and no inflation to force 600 kcal per plate.
+        assertEquals(WeekPlan(tomorrow,emptyMap<String,String>()).suggest(tomorrow,goal),proposals)
+        assertTrue(proposals.values.all { it.perPlate==it.dish.grams })
         plan.stock.putAll(Dinner.BOWL.grams)
         plan[today][MealSlot.DINNER] = DinnerBatch(Dinner.BOWL)
         assertEquals(proposals, plan.suggest(tomorrow,goal))

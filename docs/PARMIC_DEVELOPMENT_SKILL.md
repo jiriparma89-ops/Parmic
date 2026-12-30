@@ -167,3 +167,6 @@ Při aktualizaci zachovat text i typ všech omezení. Ověřit diakritiku, celé
 - Na stejném dni ověř cestu kalendář → jídlo → recept → výměna. Zkontroluj rozdíl energie a nový košík ještě před uložením. Zrušení návrhu nesmí změnit historii.
 - Porovnej 31 dní bez dalších surovin a s výslovně povolenými surovinami. Pestrost sleduj podle receptů i zdrojů bílkovin. Při veřejném testu použij výhradně náhradní profil.
 - Rozliš mírnou a výraznou únavu i starší záznam bez stupně. Týdenní příjem prověř také u pohybu zaznamenaného pouze v Health Connect.
+
+### Výživa po 0.8.17
+Kontroluj celý týden včetně směn, výměn a nákupu. Ověř gastronomické poměry, běžnou velikost jedné porce, dávku do krabiček a denní makra. Náhrada nesmí růst na dvojnásobek kvůli volnému rozpočtu. Doplňková svačina je samostatný návrh mimo nákup, dokud ji uživatel nepřidá. Stará volba potravin zůstává beze změny. Nový profil vyžaduje kontrolu omezení před uložením. U těstovin prověř pšenici, lepek, složení i stopy.

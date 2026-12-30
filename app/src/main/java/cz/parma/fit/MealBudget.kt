@@ -30,11 +30,11 @@ internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
     }
 }
 
-// Limit adjustments to half through twice the reference plate. Don't force a calorie target.
+// Never inflate a swap to use up the remaining daily allowance.
 internal fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
     val reference = DinnerBatch(dish, portions)
     var low = 50
-    var high = 200
+    var high = 100
     var best: DinnerBatch? = null
     while (low <= high) {
         val percent = (low + high) / 2
@@ -52,7 +52,7 @@ internal fun DinnerBatch.forBudget(limit: Int): DinnerBatch? {
 // Keep customised proportions when re-budgeting a saved recipe. Never modify storage.
 private fun DinnerBatch.fitSaved(limit: Int): DinnerBatch? {
     if (kcal <= 0 || limit <= 0) return null
-    val scale = (limit.toDouble() / kcal).coerceAtMost(2.0)
+    val scale = (limit.toDouble() / kcal).coerceAtMost(1.0)
     if (scale < 0.5) return null
     return copy(perPlate = perPlate.mapValues { (_,g) -> (g*scale).toInt().coerceIn(1,5000) })
         .takeIf { it.kcal in 1..limit }
