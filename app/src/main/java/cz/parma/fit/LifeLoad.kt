@@ -53,7 +53,8 @@ internal fun lifePlan(result: CoachResult, movement: Movement, sport: Long?, har
     if (plan.steps.isEmpty() || !shorter && !rest) {
         val label = if (sport != null && result.options.isNotEmpty() && result.credit == 0L)
             "Pohyb započten • odpočinek" else plan.title
-        return if (reason.isEmpty()) result else result.copy(plan = plan.copy(title=label),
+        return if (reason.isEmpty()) result else result.copy(plan = plan.copy(title=label,
+            note=if(plan.steps.isEmpty() && (sport!=null || movement.raised || hard || (steps ?: 0)>=18000)) "$reason\n${plan.note}" else plan.note),
             explanation=listOfNotNull(reason,result.explanation).joinToString("\n"))
     }
     val why = listOfNotNull(reason.takeIf { it.isNotBlank() },

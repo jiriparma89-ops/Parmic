@@ -209,3 +209,6 @@ Implementováno v kandidátovi Preview 0.8.12. Filtry, detail se vzorky tepu a o
 
 ### Návraty k osmi minutám
 Oprava po 0.8.12 ve větvi cloud/adapt93. Kritéria zahrnují rozlišení mezery v měření, omezené výdrže, krátkého i děleného spánku, předchozí zátěže, bolesti a vyžádaného zkrácení. Ověřit i stávající profil na emulátoru, sledovat zvlášť skutečné přenosy z telefonu.
+
+### Směny a krátký spánek po PR #124
+Větev cloud/sleep95 ověřuje třicet denních rozhodnutí s předchozími 28 dny historie. ShiftSleepMonthTest odděluje srovnání shodných vstupů a druhý průchod se simulovaným dokončováním nabízených sestav. Při QA na telefonu porovnat dobu probuzení, odpočinek po směně a pozdější import zdřímnutí proti skutečným záznamům. Výsledky nejsou lékařským hodnocením.

@@ -15,7 +15,7 @@ internal fun trainingStart(shift: String, now: LocalTime): LocalTime = maxOf(now
 // must not generate a competing timetable. Recovery starts when the optional slot ends.
 internal fun trainingWindow(day: LocalDate, now: LocalTime, shift: String, plan: GuidedPlan,
     available: Int?): String? {
-    if (plan.steps.isEmpty() || shift in setOf("N","N2") ||
+    if (plan.steps.isEmpty() || (shift in setOf("N","N2") && !plan.activeRecovery) ||
         (available != null && plan.totalSeconds > available * 60L)) return null
     val start = day.atTime(trainingStart(shift,now))
     val end = start.plusSeconds(plan.totalSeconds.toLong())

@@ -150,3 +150,6 @@ SportFeed čte Health Connect a místní deník bez zápisu. Dnes, Trénink a St
 - ShiftMonthAuditTest porovnává existující modelový profil, původní záznam 8+4, 30 denních přepočtů a jejich výhledy včetně jídel. Importy jsou syntetické, nesmí být prezentovány jako skutečná data hodinek.
 
 Na volný den s ověřenou aktivitou, dvěma záznamy spánku alespoň 7 h a bez varovných signálů může při lehkém týdenním režimu část omezeného času připadnout na cviky vsedě. Minuty se nepřidávají. Test musí rozlišit výchozí měsíční výhled od průběžných denních rozhodnutí.
+
+### Krátký spánek ve směnném provozu
+Délka hlavního spánku, pokrytí posledních 24 hodin a trend za 7/28 dní jsou související údaje. Nesčítat je jako tři nezávislé signály pro zákaz pohybu. Při deficitu držet nízkou intenzitu a nabídnout podporu regenerace. Dělený spánek sám neodemyká intenzivní hodinovou sestavu. Zachovat ochranu při bolesti, únavě, zvýšeném tepu, malé energii s krátkým spánkem a velké skutečné zátěži. Po noční vyžadovat doložený spánek po konci směny. Dny bez sestavy musí mít konkrétní důvod. Pro test používat výhradně syntetický rozpis.

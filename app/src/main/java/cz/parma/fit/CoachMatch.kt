@@ -187,7 +187,7 @@ internal fun reconcileToday(
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."
         pulse.distinctBy { it.time }.size < 2 -> "Pro další zátěž chybí dost vzorků tepu."
         target != null && buckets * 2 < slots -> "Tep chybí ve více než polovině minutových úseků."
-        activity.sleep == null || activity.sleep.upperMinutes < 420 -> "Regenerace není dostatečně doložená."
+        (activity.coachSleep(day)?.upperMinutes ?: 0) < 420 -> "Regenerace není dostatečně doložená."
         remaining < 2 -> "Zbývá méně než dvě minuty."
         else -> null
     }

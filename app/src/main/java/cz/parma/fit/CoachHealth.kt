@@ -193,5 +193,9 @@ internal fun coachWeekSnapshot(
         responses = observedResponses(now,zone,sessions.orEmpty(),nights.orEmpty()),
         sleepSignals = sleepSignals(nights, now, zone),
         sleep24 = nights?.let { sleepLast24(it, now, zone) },
+        afterShiftSleep = nights?.let { rows ->
+            val endOfShift=now.atZone(zone).toLocalDate().atTime(6,0).atZone(zone).toInstant()
+            sleepLast24(rows.filter { it.start>=endOfShift },now,zone)?.upperMinutes
+        },
         latestPulse = records.lastOrNull()?.pulse.orEmpty())
 }

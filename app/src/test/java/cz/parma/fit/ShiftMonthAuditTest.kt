@@ -59,7 +59,7 @@ class ShiftMonthAuditTest {
                 assertTrue(plan.steps.none { it.cardio==CardioPhase.TEMPO })
             }
             if(i==2L) assertEquals(1440,plan.totalSeconds)
-            if(label=="300" || shifts[day]=="N" || shifts[day.minusDays(1)]=="N") assertTrue(plan.steps.isEmpty())
+            if(label=="300" || shifts[day]=="N" || shifts[day.minusDays(1)]=="N") assertTrue(plan.steps.isEmpty() || plan.activeRecovery)
             assertEquals(30,month.size)
             assertSame(plan,month.first().training.plan)
             assertTrue(month.all { it.meals.size==4 && it.meals.values.sumOf { meal->meal.kcal }<=requireNotNull(it.goal?.kcal) })

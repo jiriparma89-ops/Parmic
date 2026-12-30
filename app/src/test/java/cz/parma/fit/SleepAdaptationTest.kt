@@ -37,7 +37,7 @@ class SleepAdaptationTest {
         assertEquals(5,split.steps.size)
         assertEquals(split,GuidedSession.decode(GuidedSession.start(split,first,0,1).encode(),1)?.plan)
         assertEquals(13,lifePlan(CoachResult(split),Movement(),null,false,false,13).plan.totalSeconds/60)
-        assertTrue(plan(300).plan.steps.isEmpty())
+        assertTrue(plan(300).plan.activeRecovery)
         assertTrue(plan(345,90,state=CoachRecovery(tired=true)).plan.steps.isEmpty())
         assertTrue(plan(345,90,state=CoachRecovery(pain=true)).plan.steps.isEmpty())
     }
@@ -51,7 +51,8 @@ class SleepAdaptationTest {
             val result=plan(minutes,day=day,shifts=shifts,past=past)
             val p=result.plan
             println("$day ${shifts[day]} $minutes min sleep → ${p.title} • ${p.note.substringBefore('\n')}")
-            if(shifts[day]=="N" || shifts[day.minusDays(1)]=="N") assertTrue(p.steps.isEmpty())
+            if(shifts[day.minusDays(1)]=="N") assertTrue(p.steps.isEmpty())
+            else if(shifts[day]=="N") assertTrue(p.activeRecovery && p.totalSeconds<=960)
             else {
                 assertTrue(p.title,p.totalSeconds/60 in 12..24)
                 assertTrue(p.activeRecovery)
@@ -61,7 +62,7 @@ class SleepAdaptationTest {
         }
         assertEquals(16,plan(465,day=first.plusDays(28),past=past).plan.totalSeconds/60)
         val severe=plan(345,past=(1L..5L).associate { first.minusDays(it) to 345L }).plan
-        assertTrue(severe.steps.isEmpty() && REST_TIP in severe.note)
+        assertTrue(severe.activeRecovery && severe.totalSeconds<=960 && REST_TIP in severe.note)
     }
 
     @Test fun delayedNapAndChangesInYesterdayLoadCannotRewriteStartedRecovery(){

@@ -29,7 +29,7 @@ class AutonomousCoachTest {
         assertEquals(600,plan(sync(night(0,wake=10))).plan.totalSeconds)
         assertEquals(600,plan(sync(night(0,awake=60))).plan.totalSeconds)
         assertEquals(0,plan(sync(night(0,awake=60,wake=10))).plan.totalSeconds)
-        assertEquals(0,plan(sync(night(0,hours=5))).plan.totalSeconds)
+        assertEquals(720,plan(sync(night(0,hours=5))).plan.totalSeconds)
     }
 
     @Test fun fatigueEnergyPainSleepAndNightsOverridePreference() {

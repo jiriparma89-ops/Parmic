@@ -135,4 +135,16 @@ class WeeklyTrainingTest {
         assertEquals(65L,minutes(cardio,record(50,15)))
         assertEquals(80L,minutes(record(-10,80),cardio))
     }
+
+    @Test fun confirmedGentleDaysKeepTheirMinutesWithoutForcingRest(){
+        val recent=(1L..3L).map { Completion(start.minusDays(it),CoachMode.BIKE,12,null,recovery=true) }
+        val choice=WeeklyTraining(start,recent).choose(start,"V",profile)
+        assertEquals(36,choice.used)
+        assertTrue(choice.lightStreak)
+        assertEquals(TrainingLoad.RECOVERY,choice.kind)
+        val loaded=WeeklyTraining(start,recent,mapOf(start.minusDays(1) to 60L)).choose(start,"V",profile)
+        assertEquals(84,loaded.used)
+        assertEquals(TrainingLoad.REST,loaded.kind)
+        assertEquals(TrainingLoad.REST,WeeklyTraining(start,recent.map { it.copy(recovery=false) }).choose(start,"V",profile).kind)
+    }
 }

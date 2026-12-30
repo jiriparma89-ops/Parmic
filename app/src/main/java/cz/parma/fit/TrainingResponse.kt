@@ -37,18 +37,26 @@ internal fun sleepDebt(day: LocalDate, history: CoachHistory?): WeekAdvice? {
     val short = recent.count { it < 420 }
     if (short < 4 && month.count { it < 420 } < 14) return null
     if (recent.count { it < 360 } >= 3)
-        return WeekAdvice(WeekAdjustment.REST,"Alespoň tři spánky pod 6 hodin za týden. Dnes odpočívej. $REST_TIP")
+        return WeekAdvice(WeekAdjustment.LIGHT,"Alespoň tři spánky pod 6 hodin za týden. Bez náročných intervalů. $REST_TIP")
     return WeekAdvice(WeekAdjustment.LIGHT,"Za 28 dní spánek pod 7 hodin v ${month.count { it<420 }}/${month.size} zaznamenaných dnech. $REST_TIP")
 }
 
 internal fun sensitiveSport(day: LocalDate, mode: CoachMode, observations: List<AfterTraining>,
-    completed: List<Completion>, report: (LocalDate) -> String?): Boolean {
+    completed: List<Completion>, history:CoachHistory?=null, report: (LocalDate) -> String?): Boolean {
     val same = observations.filter { it.mode == mode }.associateBy { it.day }
     val local = completed.filter { it.mode == mode }.map { it.day }
+    // A common pattern on other days is not evidence against one particular
+    // device. Sleep debt still limits intensity independently of this comparison.
+    val comparison=history?.sleep.orEmpty().filter { (wake,minutes) ->
+        val prior=wake.minusDays(1)
+        wake in day.minusDays(27)..day && minutes>0 && prior !in same && prior !in local
+    }.values
+    val usualDeficit=comparison.size>=5 && comparison.count { it<420 }*2>comparison.size
     val evidence = (same.keys + local).filter { it < day && it >= day.minusDays(28) }.mapNotNull { date ->
         val fatigue = report(date.plusDays(1))
         when {
-            fatigue in setOf("LOW","TIRED") || same[date]?.shortSleep == true -> true
+            fatigue in setOf("LOW","TIRED") -> true
+            same[date]?.shortSleep == true -> !usualDeficit
             same[date]?.shortSleep == false -> false
             else -> null
         }
