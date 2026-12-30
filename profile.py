@@ -129,13 +129,24 @@ def check():
     today=Path('today').read_text().strip()
     if code=="timer":
         tap("Začít trénink")
-        tree,_=find("Pozastavit",scroll=True,exact=True)
-        collect("running",tree)
-        tap("Pozastavit")
-        tree,_=find("Pokračovat",scroll=True,exact=True)
-        collect("paused",tree)
-        tap("Pokračovat")
-        find("Pozastavit",scroll=True,exact=True)
+        import json
+        def state(name):
+            time.sleep(3)
+            shot(name)
+            xml=adb("exec-out","run-as","cz.parma.fit.preview","cat","shared_prefs/guided_session_v1.xml")
+            return json.loads(ET.fromstring(xml).find("./string[@name='running']").text)
+        # UIAutomator waits for idle and cannot dump a ticking countdown.
+        # Use the verified button position on this Pixel 5 emulator only.
+        started=state("running")
+        assert started["since"]>=0 and len(started["steps"])>1
+        shell("input","tap",540,925)
+        pause=state("paused")
+        assert pause["since"]==-1 and pause["saved"]>0
+        shell("input","tap",540,925)
+        resumed=state("resumed")
+        assert resumed["since"]>started["since"] and resumed["saved"]==pause["saved"]
+        for key in ["startedAt","day","steps"]:
+            assert started[key]==pause[key]==resumed[key]
         print("PASS one-tap start, pause and resume",flush=True)
         return
     assert today==shell('date','+%F')
