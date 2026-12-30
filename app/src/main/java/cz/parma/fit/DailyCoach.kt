@@ -363,7 +363,8 @@ internal fun coachForToday(
     // A nap can support a light circuit, never an automatic full hour.
     // Keep total time unchanged and reject symptoms or an adverse trend.
     val splitCircuit=sleepAdjusted?.takeIf {
-        full && shift in setOf("V","D") && choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO) &&
+        full && shift in setOf("V","D") &&
+            (choice?.lightStreak==true || choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO)) &&
             activity!=null && (activity.sleep?.upperMinutes ?: 0) in 300L..419L &&
             (activity.coachSleep(day)?.upperMinutes ?: 0)>=420 && activity.sleepSignals.disrupted!=true &&
             activity.sleepSignals.irregular!=true && !recovery.lowEnergy && warning==debt &&

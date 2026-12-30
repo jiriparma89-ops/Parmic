@@ -8,7 +8,7 @@ internal enum class TrainingLoad(val label:String) {
     RECOVERY("Aktivní regenerace"), REST("Úplný odpočinek")
 }
 
-internal data class LoadChoice(val kind:TrainingLoad, val reason:String, val limit:Int, val used:Int) {
+internal data class LoadChoice(val kind:TrainingLoad, val reason:String, val limit:Int, val used:Int, val lightStreak:Boolean=false) {
     val note get() = "$reason Za předchozích šest dní $used min, orientační strop pro sedm dní $limit min."
 }
 
@@ -64,8 +64,21 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
         val used = (1L..6L).sumOf(::past)
         val left = limit - used
         fun pick(kind:TrainingLoad, why:String) = LoadChoice(kind,why,limit,used)
+        // Only confirmed, low-volume recovery counts here. An unverified
+        // calendar slot or a larger observed workout cannot unlock exercise.
+        val recentDays=(1L..3L).map { day.minusDays(it) }
+        val streak=recentDays.all { (minutes[it] ?: 0)>0 }
+        val volume=recentDays.sumOf { minutes[it] ?: 0 }
+        val gentleDays=recentDays.count { date ->
+            completed.any { it.day==date && it.recovery && it.minutes in 1..20 &&
+                it.rating!=Effort.HARD && minutes[date]==it.minutes }
+        }
         return when {
-            (1L..3L).all { past(it) > 0 } -> pick(TrainingLoad.REST,"Po třech aktivních dnech dopřej tělu volno.")
+            streak && gentleDays>=2 && volume<60 && left>=60 && !difficult ->
+                LoadChoice(TrainingLoad.RECOVERY,
+                    "Za tři dny $volume min, z toho $gentleDays dny jen aktivní regenerace. Dnes nejvýše lehký pohyb.",
+                    limit,used,lightStreak=true)
+            streak -> pick(TrainingLoad.REST,"Za tři aktivní dny $volume min. Dopřej tělu volno.")
             left < 20 -> pick(TrainingLoad.REST,"Do týdenního stropu se nevejde ani lehkých 20 minut.")
             past(1) >= 50 && past(2) >= 50 -> pick(TrainingLoad.RECOVERY,"Po dvou dlouhých sestavách jen 20 min uvolnění.")
             left < 60 && past(1) in 1..20 -> pick(TrainingLoad.REST,"Po uvolnění už další krátkou sestavu nepřidávám.")
