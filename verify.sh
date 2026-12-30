@@ -8,7 +8,7 @@ adb shell run-as "$pkg" mkdir -p "$dir"
 cat > parma_fit.xml <<'XML'
 <map>
 <string name="shifts">{"2026-03-03":"D","2026-03-04":"SD"}</string>
-<string name="foods">[{"day":"2026-03-03 ","time":"08:15","meal":"Snídaně","name":"Test","kcal":332,"protein":12}]</string>
+<string name="foods">[{"day":"2026-03-03","time":"08:15","meal":"Snídaně","name":"Test","kcal":332,"protein":12}]</string>
 <string name="workouts">[{"day":"2026-03-04","kind":"Kolo","minutes":27}]</string>
 <string name="dailyGoal.2026-03-03">FITNESS:2110</string>
 </map>
@@ -37,8 +37,11 @@ rows=json.loads(item.text)
 item.text=json.dumps(rows+[dict(rows[0],day=str(today-datetime.timedelta(days=i)),kcal=600,meal=slot) for i in range(1,22) for slot in ["Snídaně","Oběd","Svačina","Večeře"]])
 ET.SubElement(tree.getroot(),'string',name='profile.'+str(today-datetime.timedelta(days=21))).text='3|95.0|85.0|'+str(today+datetime.timedelta(days=179))+'|40|180|true|1|60|||LOSE|false|RICE||CHICKEN,OIL,COTTAGE,SEEDS|'
 tree.write("parma_fit.xml")
+plan=ET.Element("map")
+ET.SubElement(plan,"string",name="LUNCH."+str(today+datetime.timedelta(days=12))).text="broken"
+ET.ElementTree(plan).write("dinnerPlanV1.xml")
 PY2
-for name in parma_fit parmic_manual_weight_kg guided_session_v1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
+for name in parma_fit parmic_manual_weight_kg guided_session_v1 dinnerPlanV1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
 for perm in READ_SLEEP READ_STEPS READ_HEART_RATE READ_EXERCISE READ_DISTANCE READ_ACTIVE_CALORIES_BURNED; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
 for code in "$old" 44; do
  if [ "$code" = 44 ]; then adb install -r dist/Parmic-Preview.apk; fi
@@ -53,14 +56,14 @@ for code in "$old" 44; do
  adb shell pidof "$pkg"
  python3 profile.py "$code"
  adb shell am force-stop "$pkg"
- for name in parma_fit parmic_manual_weight_kg guided_session_v1; do
+ for name in parma_fit parmic_manual_weight_kg guided_session_v1 dinnerPlanV1; do
   adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
  done
 done
 cmp permissions$old permissions44
 python3 - "$old" <<'PY'
 import sys,xml.etree.ElementTree as ET
-for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1']:
+for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1','dinnerPlanV1']:
  def fields(s): return {x.get('name'):x.text for x in ET.parse(name+s+'.xml').getroot()}
  for key,value in fields('').items():
   assert value==fields('44')[key]==fields(sys.argv[1])[key]

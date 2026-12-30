@@ -74,7 +74,7 @@ def open_date(day):
 def check_month(today):
     tap("Plán na 31 dní",scroll=True)
     find("31 dní • plán podle směn")
-    for day in (today,today+timedelta(days=30)):
+    for day in (today,today+timedelta(days=12),today+timedelta(days=30)):
         open_date(day)
         title = f"{day.day}. {day.month}. {day.year} • "
         tree,_ = find(title+"Pohyb")
@@ -82,6 +82,10 @@ def check_month(today):
         tap("Jídla")
         tree,_ = find(title+"Jídla")
         menu = collect('meals-'+str(day),tree)
+        if day==today+timedelta(days=12):
+            assert "nečitelná" in menu and "Upravit profil" in menu,menu
+            tap("Zpět")
+            continue
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
         for meal in ["Snídaně","Oběd","Svačina","Večeře"]:
             assert re.search(meal+r' • .+ ≈ [1-9]\d* kcal',menu), menu
@@ -99,8 +103,14 @@ def check():
     find("Aktivní regenerace")
     if code=="43":
         tap("Plán na 31 dní",scroll=True)
-        tree,_=find("Bez dalších návrhů jídel")
-        collect("before-month",tree)
+        find("Bez dalších návrhů jídel")
+        for delta in [0,30]:
+            open_date(date.fromisoformat(today)+timedelta(days=delta))
+            find("• Pohyb")
+            tap("Jídla")
+            tree,_=find("Bez návrhu.")
+            collect("before-month-"+str(delta),tree)
+            tap("Zpět")
         print("PASS reproduced missing meals on released APK",flush=True)
         return
     check_month(date.fromisoformat(today))
