@@ -120,11 +120,11 @@ private fun MealSlot.massLimit() = when(this) {
 }
 
 internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
-    minutes:Int, previous:Map<MealSlot,DinnerBatch>):Map<MealSlot,DinnerBatch> =
-    selectDay(date,settings,earlier,minutes,previous,closeGap=false)
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?=null):Map<MealSlot,DinnerBatch> =
+    selectDay(date,settings,earlier,minutes,previous,box,closeGap=false)
 
 private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
-    minutes:Int, previous:Map<MealSlot,DinnerBatch>, closeGap:Boolean):Map<MealSlot,DinnerBatch> {
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
     val goal = energyPlan(date,settings) ?: return emptyMap()
     val eaten = intake(date) ?: return emptyMap()
@@ -154,8 +154,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val share = target/goal.kcal
         val saved = existing(date,slot)?.takeUnless { it.dish==Dinner.COLD_SOUP || it.dish==Dinner.CHICKEN_OATS }
         val recovery = afterWorkout(date)?.slot == slot
-        val paired = if (packed(date,slot) && packed(date.minusDays(1),slot)) previous[slot]?.dish else null
-        val options = options(slot,date).map { it.dish }.toMutableSet()
+        val fixed = if(slot==MealSlot.LUNCH) saved ?: box else null
+        val options = (if (fixed!=null) listOf(fixed) else options(slot,date)).map { it.dish }.toMutableSet()
         saved?.let { options.add(it.dish) }
         val blocked = profile.blocked
         val liked = profile.preferred
@@ -164,7 +164,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val yesterday = previous[slot]?.dish
         val candidates = options.filter { dish -> dish !in avoided && dish.grams.keys.none { it in blocked } }.flatMap { dish ->
             val custom = saved?.takeIf { it.dish == dish }
-            val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
+            val variants = (fixed ?: custom)?.let { listOf(it) } ?: portions.getValue(dish)
             val repeat = earlier.takeLast(24).count { it.dish==dish }
             // Retain a short cool-down and balance recipe frequency over the whole horizon.
             val frequency = earlier.count { it.dish==dish }
@@ -177,16 +177,20 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 PantryItem.CHICKPEAS, PantryItem.LENTILS -> (repeats-1).coerceAtLeast(0)*130
                 else -> (repeats-3).coerceAtLeast(0)*90
             }
+            val repeatedSide = slot==MealSlot.LUNCH && fixed==null && yesterday!=null &&
+                sides.any { (dish.grams[it] ?: 0)>=70 && (yesterday.grams[it] ?: 0)>=70 }
             val simpleSnack = slot==MealSlot.SNACK && dish in setOf(Dinner.BANANA_COTTAGE,
                 Dinner.BERRY_CREAM,Dinner.BANANA_CUP,Dinner.BANANA_DRINK,Dinner.COTTAGE_APPLE)
             val bonus = when {
                 custom != null -> 300.0
-                paired == dish && repeat == 1 -> 350.0
+                fixed != null -> 0.0
                 else -> -repeat*220.0 - frequency*85.0 -
                     (dish.prepMinutes-time).coerceAtLeast(0)*4.0 -
                     (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
             } + (if (dish.grams.keys.any { it in liked }) 35 else 0) +
-                (if(simpleSnack) 100 else 0) - (if(custom==null && paired!=dish) rotation else 0)
+                (if(simpleSnack) 100 else 0) - (if(custom==null && fixed==null) rotation else 0) +
+                (if(slot==MealSlot.LUNCH && dish.canPackTwice() && saved==null && !closeGap) 380 else 0) -
+                (if(repeatedSide) 325 else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
                     val b = if (batch.portions==original.portions) batch else batch.copy(portions=original.portions)
@@ -242,7 +246,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     val gap = remaining - best.kcal
     if (gap in 5..60) for (slot in planned.asReversed()) {
         val batch = result.getValue(slot)
-        if (existing(date,slot) != null || batch.dish in soups) continue
+        if ((slot==MealSlot.LUNCH && box!=null) || existing(date,slot) != null || batch.dish in soups) continue
         val item = batch.perPlate.keys.firstOrNull {
             it == PantryItem.RICE || it == PantryItem.POTATO || it == PantryItem.PASTA
         } ?: continue
@@ -258,7 +262,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     // A rotation preference must not silently add a second large deficit.
     // Retry once within the same limits, leaving logged and saved meals alone.
     if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
-        val closer = selectDay(date,settings,earlier,minutes,previous,closeGap=true)
+        val closer = selectDay(date,settings,earlier,minutes,previous,box,closeGap=true)
         if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > best.kcal) return closer
     }
     return result

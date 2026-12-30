@@ -1,0 +1,28 @@
+---
+name: parmic-nutrition
+description: Pravidla pro vývoj a ověření párování jídel, denního rozpočtu, vaření na dva dny a společného nákupu v Parmicu.
+---
+
+# Výživový poradce Parmicu • revize 1
+
+Použij při změně receptů, profilu, plánovače, krabiček, evidence jídla či nákupu. Při změně pravidel aktualizuj tento postup, kód i odpovídající testy. Vycházej z [projektové specifikace](../../docs/PARMIC_DEVELOPMENT_SKILL.md) a [původu receptů](../../docs/KUCHARKA.md).
+
+## Jak sestavit den
+
+1. Pro každý den načti společný profil, odhad energetického cíle, bílkoviny, tuky a sacharidy. Zohledni zapsaná jídla, směnu i přes půlnoc a trénink. Chybějící makra neprohlašuj za nulová. Výdej z aktivity nezapočítej podruhé.
+2. Vyřaď zakázané suroviny a deriváty. Ověř alergie, intolerance a chutě pro oba dny i po výměně. Neznámé složení nepovažuj za bezpečné. Zachovej kontrolu etiket a stop. Uloženou historii neměň.
+3. Preferuj dvojici sousedních obědů vhodných do krabičky. Pokud druhá porce nezapadá do zítřejšího rozpočtu, omezení nebo uložených jídel, naplánuj samostatný oběd. Na konci období nevytvářej nákup navíc.
+4. Snídani, svačinu a večeři vybírej jako celek s obědem. Porovnej každodenní součet s cíli daného dne. Nestírej rozdíly dvoudenním průměrem. Střídej zdroj bílkovin, přílohy a způsob přípravy. Využij použitelné zbytky surovin v jiném jídle. Při rozdílu energie vol přiměřenou přílohu nebo svačinu. Nenásob celý recept.
+5. Odděl spotřebu od vaření. Při 120 g pečeného kuřete na porci uvař na oba dny 240 g v uvedeném stavu. Každý den započti živiny jedné porce. Zásoba 70 g ve stejném stavu platná pro oba dny sníží souhrnnou potřebu na 170 g. Nepřeváděj na syrovou hmotnost bez známé výtěžnosti. Po výměně znovu spočítej dávku, příjem a nákup.
+
+## Uložení druhé porce
+
+Rozděl jídlo do menších nádob, rychle zchlaď a nejpozději do dvou hodin dej do lednice při 0–5 °C. Zachovej chlazení i během směny. Spotřebuj do 48 hodin nebo dříve podle etikety. Ohřívej jen jednou, důkladně v celém objemu. Při nejistém skladování krabičku nepoužívej. Rýži z automatického párování vyřaď kvůli přísnějším pravidlům chlazení a době uchování.
+
+Podklady pro bezpečnost potravin poskytuje britská Food Standards Agency v návodech [Chilling](https://www.food.gov.uk/safety-hygiene/chilling) a [Cooking your food](https://www.food.gov.uk/safety-hygiene/cooking-your-food). Aplikace neměří skutečnou teplotu skladování.
+
+## Důkazy při každé změně
+
+- Spusť regresní testy a vygeneruj sedm dní ze skutečného katalogu se směnami, odpočinkem a tréninkem. Ukaž názvy jídel, denní cíle a součty v kcal a gramech makroživin, porci, společnou dávku a nákup.
+- Prověř změnu cíle a omezení mezi dny, prošlé zásoby, uložený oběd, výměnu jedné porce a lichý konec týdne. Zkontroluj, že se nekopíruje celé menu.
+- Do veřejných testů a PR patří výhradně modelové údaje. Soukromé záznamy, snímky a zdravotní údaje nepublikuj. Odděl kontrolu výpočtu, emulátor, vydané APK a zkušenost uživatele s chutí a proveditelností jídel.

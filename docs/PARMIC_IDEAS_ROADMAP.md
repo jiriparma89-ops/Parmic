@@ -230,3 +230,6 @@ Prioritou je použitelný týden jídel. Porovnej zachovaný výběr se smíšen
 
 ### Kuchařka a odpočet zásob • po 0.8.18
 Schváleno pro integraci. Ověřit 31 dní, opakování, gramáže, nákup při výměně, výslovný zákaz ryb a ochranu dřívějších záznamů. Zdroje inspirace jsou v detailu a v [poznámkách ke katalogu](KUCHARKA.md). Testy neověřují chuť ani složení konkrétního výrobku.
+
+### Vaření na dva dny • schváleno po 0.8.19
+Prioritou je méně vaření při dodržení denních cílů. Před přijetím ověř týden skutečných receptů, jednu dávku pro sousední dny, oddělené denní živiny, změny omezení a nákup bez dvojí spotřeby. [Pravidla a ověření](../skills/parmic-nutrition/SKILL.md).
