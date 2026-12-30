@@ -127,6 +127,17 @@ def check_month(today):
 
 def check():
     today=Path('today').read_text().strip()
+    if code=="timer":
+        tap("Začít trénink")
+        tree,_=find("Pozastavit",scroll=True,exact=True)
+        collect("running",tree)
+        tap("Pozastavit")
+        tree,_=find("Pokračovat",scroll=True,exact=True)
+        collect("paused",tree)
+        tap("Pokračovat")
+        find("Pozastavit",scroll=True,exact=True)
+        print("PASS one-tap start, pause and resume",flush=True)
+        return
     assert today==shell('date','+%F')
     tree,_=find("Začít trénink",exact=True,attempts=8)
     collect("home",tree)
