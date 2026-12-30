@@ -201,7 +201,7 @@ internal fun coachForToday(
     val previousDevice = actual.firstOrNull { it.mode in setOf(CoachMode.WALK,CoachMode.BIKE) }?.mode
     val defaultSport = seed?.mode ?: if (automatic && capacity != null && previousDevice != null)
         alternateDevice(previousDevice) else if (automatic && preferred == CoachMode.STRENGTH) CoachMode.WALK else preferred
-    val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed) {
+    val sensitive = sensitiveSport(day,defaultSport,activity?.responses.orEmpty(),completed,activity?.history) {
         decision("response.$it")
     }
     val alternate = sensitive && recovery.mode == CoachMode.AUTO && defaultSport != CoachMode.STRENGTH &&
@@ -244,7 +244,23 @@ internal fun coachForToday(
         completed.none { it.day>=day.minusDays(7) && it.rating==Effort.HARD })
         shiftRecoveryPlan(day,now,night,afterNight,activity,sport,capacity!!,previous,shift,debt) else null
     val initial = dailyAdvice(now, shift, previous, goal, baseline, skipped,
-        manual != null, recovery, manual, day, selectedMode = sport, range = range)
+        manual != null, recovery, manual, day, selectedMode = sport, range = range).let { base ->
+        if (!(night || afterNight) || shiftRecovery!=null || recovery.pain || recovery.tired || skipped) base
+        else {
+            val why=when {
+                night && afterNight -> "Mezi dvěma nočními chraň čas na spánek."
+                choice?.kind==TrainingLoad.REST -> choice.note
+                week?.adjustment==WeekAdjustment.REST -> week.reason
+                recovery.lowEnergy -> "Hlásíš málo energie, nech čas na odpočinek."
+                activity?.hasActivity==true || !activity?.records.isNullOrEmpty() -> "Dnes už je zaznamenaný pohyb."
+                afterNight && (activity?.afterShiftSleep ?: 0)<300 -> "Od konce směny v 06:00 zatím není doloženo ani 5 hodin spánku."
+                night && now.hour !in 10..16 -> "Není časové okno před nástupem na noční."
+                afterNight && now.hour !in 13..18 -> "Po noční zvaž uvolnění až odpoledne po spánku."
+                else -> "Chybí podmínky pro bezpečné uvolnění kolem směny."
+            }
+            base.copy(note=(if(afterNight) "Po noční • " else "Před noční • ")+why+"\n"+base.note)
+        }
+    }
     // Keep safety decisions, user choices and real-time restrictions authoritative.
     val adjust = week?.takeIf {
         !recovery.pain && !recovery.tired && !skipped &&
@@ -348,7 +364,7 @@ internal fun coachForToday(
     // Keep total time unchanged and reject symptoms or an adverse trend.
     val splitCircuit=sleepAdjusted?.takeIf {
         full && shift in setOf("V","D") && choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO) &&
-            activity!=null && (activity.sleep?.upperMinutes ?: 0)>=300 &&
+            activity!=null && (activity.sleep?.upperMinutes ?: 0) in 300L..419L &&
             (activity.coachSleep(day)?.upperMinutes ?: 0)>=420 && activity.sleepSignals.disrupted!=true &&
             activity.sleepSignals.irregular!=true && !recovery.lowEnergy && warning==debt &&
             it.totalSeconds>=960 && (observed?.minutes?.get(day.minusDays(1)) ?: 0)<45 &&

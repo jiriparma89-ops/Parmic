@@ -43,6 +43,14 @@ class TrainingResponseTest {
         assertFalse(sensitiveSport(day,CoachMode.BIKE,rows,emptyList()) { "LOW" })
     }
 
+    @Test fun chronicDeficitLimitsIntensityWithoutBlamingOneSport(){
+        val rows=listOf(2L,4L).map { AfterTraining(day.minusDays(it),CoachMode.BIKE,true) }
+        val trend=history(*(0..20).toList().toIntArray())
+        assertFalse(sensitiveSport(day,CoachMode.BIKE,rows,emptyList(),trend){ null })
+        assertTrue(sensitiveSport(day,CoachMode.BIKE,rows,emptyList(),trend){ "TIRED" })
+        assertEquals(WeekAdjustment.LIGHT,sleepDebt(day,trend)?.adjustment)
+    }
+
     @Test fun repeatedPatternChangesActualTrainingButNotTheRunningSnapshot() {
         val rows = observedResponses(now,zone,listOf(walk(2),walk(4)),emptyList())
         val end = now.minusSeconds(14400)
