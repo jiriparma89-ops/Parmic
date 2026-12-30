@@ -38,7 +38,11 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         else -> "Směna nezadaná • běžný režim"
     }
 
-    fun intake(day: LocalDate) = datedIntake.getOrElse(day) { if (day == start) todayIntake else MealIntake(0, emptySet()) }
+    fun intake(day: LocalDate) = when {
+        day in datedIntake -> datedIntake[day] // null means unverified, never zero
+        day == start -> todayIntake
+        else -> MealIntake(0, emptySet())
+    }
     fun pending(day: LocalDate) = (this[day] - intake(day)?.recorded.orEmpty()).filterValues { permits(day,it) }
 
     val expires = stockExpiry(settings).toMutableMap()

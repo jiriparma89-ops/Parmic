@@ -215,3 +215,6 @@ Větev cloud/sleep95 ověřuje třicet denních rozhodnutí s předchozími 28 d
 
 ### Výdrž a propojení 31 dní po PR #126
 EnduranceTest kontroluje postup po skutečných dokončeních, omezení, cíl, rozpočet, 124 porcí a návaznou stránku modelového ledna. ShiftSleepMonthTest porovnává dělený spánek a předchozí jízdy s duplicitním importem. Ověření aktualizace na emulátoru vést odděleně od fyzických hodinek, individuální reakce na zátěž a skutečného mobilního stahování.
+
+### Návaznost výhledu na skutečná data po #127
+Prioritou je oprava prázdných jídel a automatického volna. Future97Test a ProfileUpgrade97Test rozlišují odpočinek, uvolnění, chůzi a překážky v plánování jídel. Pro ověření konkrétního telefonu zjistit verzi z dialogu Proč tento plán a místní důvod prázdného dne. Osobní snímky ani uživatelský deník do repozitáře nepatří.

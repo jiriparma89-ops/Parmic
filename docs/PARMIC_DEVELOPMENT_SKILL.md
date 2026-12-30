@@ -156,3 +156,6 @@ Délka hlavního spánku, pokrytí posledních 24 hodin a trend za 7/28 dní jso
 
 ### Doložená výdrž po PR #126
 Porovnat dvě různé dokončené kombinace za 14 dní, nejnovější v posledním týdnu. Při doloženém následném spánku není nutné hodnotit každý výkon. Nepřenášet odhad z kalendáře zpět jako důkaz. Ověřit přechody 40+12 až 40+20 po dvou minutách i lehkou hodinu při mírně kratší noci. Zachovat výslovný limit profilu, nízkou energii, obtíže a týdenní ochrany. Při dlouhodobém deficitu s doplněným spánkem se z oddělených záznamů Garminu může odvodit jen mírná změna lehkého kardia, nikdy důkaz zvládnutého posilování. Testovat krajní den i návaznou stránku společného 31denního plánu a automatická jídla.
+
+### Kontrola aktualizace z Preview 0.8.14
+Kontrolovat původní uložený profil a číslo sestavení. Porovnat dnešek s výhledem po hodinové sestavě, ranní směnu, staré záznamy 8+4, opakovaný import chůze a ručně omezenou výdrž. Chůze sama nedokládá intervaly ani sílu. Neznámé složení nebo nevyřešenou alergii nikdy neobcházet. Při prázdném menu rozlišit nečitelný deník, chybu zásob, poškozenou porci, omezení, nedostatek rozpočtu a již zaznamenaná jídla. Uložená data neměnit. Vydání ověřit na syntetickém profilu odděleně od fyzického telefonu.

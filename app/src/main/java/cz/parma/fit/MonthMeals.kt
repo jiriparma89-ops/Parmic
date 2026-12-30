@@ -3,19 +3,34 @@ package cz.parma.fit
 import java.time.LocalDate
 
 private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
-    count:Int, workout:WorkoutMeal?, intake:Map<LocalDate,MealIntake?>, training:Map<LocalDate,Int> = emptyMap()): Map<LocalDate,Map<MealSlot,DinnerBatch>> {
+    count:Int, workout:WorkoutMeal?, intake:Map<LocalDate,MealIntake?>, training:Map<LocalDate,Int> = emptyMap(), issues:MutableMap<LocalDate,String>?=null): Map<LocalDate,Map<MealSlot,DinnerBatch>> {
     val shifts = checkedShifts(settings["shifts"])
     val days = (0 until count).map { today.plusDays(it.toLong()) }
     val empty = days.associateWith { emptyMap<MealSlot,DinnerBatch>() }
     if (profileOn(today,settings)==null) return empty
     val schedule = days.associateWith { shifts?.optString(it.toString()).orEmpty() }
+    // A malformed saved portion must not suppress meals on unrelated dates.
+    val stockError=PantryItem.entries.firstOrNull { item ->
+        val raw=kitchen[item.name] ?: return@firstOrNull false
+        raw !is Int || raw !in 0..100000
+    }
+    if(stockError!=null) {
+        days.forEach { issues?.put(it,"Nelze ověřit zásobu • ${stockError.label}. Zkontroluj množství v zásobách.") }
+        return empty
+    }
+    val bad=days.filter { date -> MealSlot.entries.any { slot ->
+        val raw=kitchen[slot.key(date)] ?: return@any false
+        raw !is String || runCatching { DinnerBatch.decode(raw) }.getOrNull()==null
+    } }.toSet()
+    bad.forEach { issues?.put(it,"Uložená porce je nečitelná. Ověř zálohu jídelníčku. Tento den zůstává beze změny.") }
+    val inputs=if(bad.isEmpty()) kitchen else kitchen-bad.flatMap { date -> MealSlot.entries.map { it.key(date) } }.toSet()
+    val verified=intake+bad.associateWith { null }
     // A corrupt saved plan must not become a fabricated recipe or an automatic overwrite.
     val draft = try {
-        WeekPlan(today,kitchen,intake[today],schedule,true,workout,horizon=count,datedIntake=intake,hasProfile=true,
+        WeekPlan(today,inputs,verified[today],schedule,true,workout,horizon=count,datedIntake=verified,hasProfile=true,
             excluded={ profileOn(it,settings)?.blocked })
     } catch (_: IllegalArgumentException) {
-        return empty
-    } catch (_: ClassCastException) {
+        days.forEach { issues?.put(it,"Nelze načíst uložený jídelníček. Ověř zálohu.") }
         return empty
     }
     draft.length=count
@@ -24,9 +39,9 @@ private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<Str
 
 internal fun monthMeals(today:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
     workout:WorkoutMeal?=null, intake:Map<LocalDate,MealIntake?> =
-        MealIntake.period((0L..29L).map(today::plusDays),settings["foods"]),
-    training:Map<LocalDate,Int> = emptyMap(),count:Int=30) =
-    projections(today,settings,kitchen,count,workout,intake,training)
+        MealIntake.period((0L..30L).map(today::plusDays),settings["foods"]),
+    training:Map<LocalDate,Int> = emptyMap(),count:Int=30,issues:MutableMap<LocalDate,String>?=null) =
+    projections(today,settings,kitchen,count,workout,intake,training,issues)
 
 internal fun plannedMeals(day:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
     workout:WorkoutMeal?=null, minutes:Int=0) = projections(day,settings,kitchen,1,workout,MealIntake.period(listOf(day),settings["foods"]),mapOf(day to minutes)).getValue(day)
@@ -70,4 +85,20 @@ internal fun datedShopping(days: Map<LocalDate,List<DinnerBatch>>, stock: Map<Pa
         }
     }
     return missing
+}
+
+internal fun mealProblem(date:LocalDate, settings:Map<String,*>, intake:MealIntake?, issue:String?):String {
+    val profile=profileOn(date,settings) ?: return "Chybí platný profil. Potvrď cíl a omezení v profilu."
+    val unknown=profile.medical.unknown
+    if(unknown.isNotEmpty()) return "Neověřené omezení • ${unknown.joinToString()}. Ověř název v profilu. Alergii ponech, dokud není složení ověřené."
+    if(issue!=null) return issue
+    if(intake==null) return "Nelze určit příjem. Ve Stravě zkontroluj data a kalorie záznamů včetně starších dní."
+    val goal=energyPlan(date,settings) ?: return "Chybí energetický rozpočet. Ověř cíl a termín v profilu."
+    val left=goal.kcal-intake.kcal
+    return when {
+        left<=0 -> "Denní rozpočet už pokrývají zapsaná jídla."
+        intake.recorded.containsAll(MealSlot.entries) -> "Všechna čtyři jídla jsou už zapsána."
+        profile.blocked.size==PantryItem.entries.size -> "Omezení vylučují všechny suroviny. Zkontroluj preference v profilu."
+        else -> "Pro zbývajících $left kcal a zadaná omezení není vhodná porce. Zkontroluj povolené suroviny v profilu."
+    }
 }

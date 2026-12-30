@@ -14,7 +14,7 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 // feed them back to the coach as measured minutes. Today belongs to TodayCard.
 internal fun trainingWeek(
     today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7,
-    observed: Map<LocalDate,Long> = emptyMap(), skip:Int=0, history:CoachHistory?=null
+    observed: Map<LocalDate,Long> = emptyMap(), skip:Int=0, history:CoachHistory?=null, garmin:GarminBaseline?=null
 ): List<TrainingDay> {
     require(days in 1..1861)
     val shifts = checkedShifts(settings["shifts"])
@@ -67,7 +67,6 @@ internal fun trainingWeek(
                 shifts?.optString(day.minusDays(2).toString()) in setOf("N","N2") ->
                 pause("Po přechodu z noční na dlouhou ranní odpočinek")
             choice?.kind == TrainingLoad.REST -> GuidedPlan("Úplný odpočinek • ${choice.reason}",emptyList(),choice.note)
-            choice == null && profile != null && yesterdayMinutes >= 50 -> pause("Regenerace po dlouhé sestavě")
             declared != null && declared < 8 -> pause("Krátká výdrž • návrat prober s fyzioterapeutem")
             choice == null && streak >= 2 -> pause("Regenerace po dvou dnech pohybu")
             day in reserved -> pause("Vlastní plán v deníku • nic nepřidávám")
@@ -84,9 +83,16 @@ internal fun trainingWeek(
             declared != null && declared < 12 -> GuidedPlan("Krátká chůze podle profilu • ${declared/2*2} min",
                 guidedSteps(CoachMode.WALK,declared/2*2-6,"velmi lehce"),
                 "Výdrž v profilu je pod 12 minut. Při bolesti odpočívej.", CoachMode.WALK,target=state.target)
+            choice==null && profile!=null && yesterdayMinutes>=50 ->
+                recoveryPlan(alternateDevice(lastMode),variant,
+                    "Po delší sestavě rezervuji uvolnění. Ráno ověřím skutečný výkon, spánek a stav kolene.",
+                    minOf(declared ?: 20,if(profile.rapidChange) 12 else 20))
             else -> {
+                val watch=garmin?.takeIf { profile!=null && goal==GoalKind.LOSE && declared==null &&
+                    learned==null && !profile.rapidChange && !caution && yesterdayMinutes<24 &&
+                    completed.all { it.minutes<=16 && it.rating!=Effort.HARD } }
                 val preferred = autoSport(shift,goal,state,day,completed)
-                val mode = when {
+                val mode = watch?.mode ?: when {
                     profile != null && lastMode != null -> alternateDevice(lastMode)
                     preferred == CoachMode.BIKE -> CoachMode.BIKE
                     lastMode == CoachMode.WALK && goal == GoalKind.FITNESS -> CoachMode.BIKE
@@ -95,13 +101,13 @@ internal fun trainingWeek(
                 // A goal session in the calendar is not a prescription for today.
                 // Never feed these illustrative minutes into the daily coach.
                 val targetOnly = goal == GoalKind.LOSE && profile != null && declared == null &&
-                    !profile.rapidChange && !caution && completed.isEmpty() && yesterdayMinutes < 24
+                    watch==null && !profile.rapidChange && !caution && completed.isEmpty() && yesterdayMinutes < 24
                 val budget = if (profile != null) {
                     val reference = when {
                         targetOnly -> 60
                         learned!=null -> learned.total
                         knownHourAfterPreset(today,declared,completed,null,::read) -> 60
-                        completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
+                        completed.isNotEmpty() -> nextMix(today,"V",10,completed,history,false,declared,::read).total
                         declared != null -> declared
                         else -> capacity?.total ?: 14
                     }
@@ -110,16 +116,22 @@ internal fun trainingWeek(
                         choice == null && yesterdayMinutes >= 24 -> 20
                         else -> reference
                     }
-                    if(learned!=null && limit>=learned.total && shift in setOf("V","D")) learned.copy(variant=variant)
-                    else capacityMix(minOf(reference,limit),shift,variant)
+                    if(watch!=null) Mix(minOf(watch.cardio,if(shift in setOf("R","R2","SD")) 20 else 24),4,variant)
+                    else if(learned!=null && limit>=learned.total && shift in setOf("V","D")) learned.copy(variant=variant)
+                    else {
+                        val minutes=minOf(reference,limit)
+                        val work=if(minutes<60 && shift in setOf("R","R2")) minOf(minutes,24) else minutes
+                        capacityMix(work,if(work<60) "V" else shift,variant)
+                    }
                 } else when (shift) {
-                    "R","R2" -> Mix(8,4,variant)
+                    "R","R2" -> Mix(10,4,variant)
                     "SD" -> Mix(minOf(16,capacity?.cardio ?: 10),minOf(6,capacity?.strength ?: 4),variant)
                     else -> capacity?.copy(variant=variant) ?: Mix(10,4,variant)
                 }
                 variant = 1 - variant
                 val target = personalRange(day,mode,state,emptyList())
                 val why = when {
+                    watch!=null -> "Garmin • dva různé dny po alespoň ${watch.observed} min. Jen lehké kardio, bez odhadu síly či připravenosti na intervaly."
                     choice != null && budget.total == 60 -> "${choice.note} Cíl ${profile?.targetKg} kg do ${profile?.deadline?.format(weightCalendarDate)}."
                     targetOnly -> "Cílová sestava pro redukci. Výdrž zatím neznám. Začni kratší verzí z dnešní karty, na hodinu přejdi až podle zvládnuté zátěže."
                     profile?.rapidChange == true -> "Při rychlé změně průměru váhy zatím jen lehce."
@@ -147,9 +159,13 @@ internal fun trainingWeek(
                 }
                 val heading=if(future==null || targetOnly) label else "Výhled • ${future.label} • $label"
                 val condition=if(future==null) "" else "Pouze pokud zvládneš předchozí týden a zotavíš se. "
-                val draft = mixedPlan(heading,mode,budget,!tempo,
-                    "$condition$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits,styles[mode] ?: previousStyle(today,mode,::read))
+                if(budget.total==12 && declared!=12) {
+                    recoveryPlan(mode,budget.variant,why,12)
+                } else {
+                    val draft = mixedPlan(heading,mode,budget,!tempo,
+                        "$condition$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
+                    if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits,styles[mode] ?: previousStyle(today,mode,::read))
+                }
             }
         }
         // A saved plan reserves time even though it has not been performed.

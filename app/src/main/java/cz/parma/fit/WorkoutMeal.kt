@@ -35,7 +35,7 @@ internal fun workoutMeal(day: LocalDate, now: Instant, zone: ZoneId, shift: Stri
         val rows = JSONArray((foods ?: "[]") as String)
         (0 until rows.length()).none {
             val row = rows.getJSONObject(it)
-            val date = LocalDate.parse(row.getString("day"))
+            val date = LocalDate.parse(row.getString("day").trim())
             date in local.toLocalDate()..day && (date > local.toLocalDate() ||
                 LocalTime.parse(row.getString("time")) >= local.toLocalTime().withSecond(0).withNano(0))
         }

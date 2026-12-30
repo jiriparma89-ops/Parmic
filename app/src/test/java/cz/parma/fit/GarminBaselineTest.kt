@@ -81,4 +81,21 @@ class GarminBaselineTest {
         assertTrue("vyššímu tepu" in imported.latest.orEmpty())
         assertEquals(imported,report(listOf(ride,ride)))
     }
+
+    @Test fun pastShortTemplateDoesNotEraseWalkingEndurance(){
+        val old=day.minusDays(12)
+        val walks=rides.map { it.copy(type=Session.EXERCISE_TYPE_WALKING) }
+        val profile=CoreProfile(91.0,83.0,day.plusDays(200),40,180,true,1,0,emptySet())
+        val log=mapOf("completed.$old" to "WALK:12","mix.$old" to "8:4:0")
+        fun coach(rows:List<WorkoutSession>)=coachForToday(day,LocalTime.NOON,zone,"V","V",GoalKind.LOSE,
+            coachWeekSnapshot(now,zone,nights,rows,emptyList()),false,CoachRecovery(),null,
+            emptyList(),emptyMap(),profile,log::get)
+        val p=coach(walks).plan
+        assertEquals(p,coach(walks+walks).plan)
+        assertEquals(CoachMode.WALK,p.mode)
+        assertTrue(p.easy)
+        assertEquals(24,p.mix?.cardio)
+        assertEquals(4,p.mix?.strength)
+        assertTrue(p.steps.none { it.cardio==CardioPhase.TEMPO })
+    }
 }

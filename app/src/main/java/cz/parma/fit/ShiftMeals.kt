@@ -63,7 +63,7 @@ internal fun familiarPortions(day: LocalDate, raw: Any?): List<QuickPortion> {
     val history = mutableMapOf<QuickPortion,MutableSet<LocalDate>>()
     for (i in 0 until rows.length()) {
         val row = rows.getJSONObject(i)
-        val date = LocalDate.parse(row.getString("day"))
+        val date = LocalDate.parse(row.getString("day").trim())
         if (date >= day || date < day.minusDays(90)) continue
         val slot = MealSlot.entries.find { it.label == row.optString("meal") } ?: continue
         if (slot in intake.recorded || row.optString("photo").isNotBlank() || row.has("portionGrams")) continue

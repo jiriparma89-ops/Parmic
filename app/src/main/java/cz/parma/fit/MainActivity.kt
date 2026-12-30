@@ -590,7 +590,7 @@ class MainActivity : ComponentActivity() {
     }
     private var monthJob:Job?=null
     private var monthInput:List<Any?>?=null
-    private fun configure(){
+    internal fun configure(){
         editProfile {
             refreshProfileTrend(personal)
             renderHistory()
@@ -612,7 +612,8 @@ class MainActivity : ComponentActivity() {
         val current=todayCard.weekToday()
         val recent=workoutMeal(day,Instant.now(),ZoneId.systemDefault(),getStoredShifts().optString(day.toString()),
             guided,activity,MealIntake.read(day,settings["foods"],true),settings["foods"])
-        val key=listOf(day,settings,kitchen,observed,activity?.history,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
+        val watch=activity?.let { garminBaseline(day,ZoneId.systemDefault(),it,"V",shiftPreferences().coachRecovery(day)) { k -> settings[k] as? String } }
+        val key=listOf(day,watch,settings,kitchen,observed,activity?.history,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
         if(monthInput==key) return
         design.budget.text=if(profile==null) "Cíl, termín a omezení pro jídelníček" else profileSummary(day,settings)
         monthJob?.cancel()
@@ -623,11 +624,11 @@ class MainActivity : ComponentActivity() {
         design.month.text="Počítám plán…"
         monthJob=lifecycleScope.launch {
             val rows=try {
-                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent,observed,count=31,history=activity?.history)}
+                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent,observed,count=31,history=activity?.history,garmin=watch)}
             } catch(e:CancellationException){throw e}
             catch(_:Exception){emptyList()}
             if(day!=LocalDate.now() || key!=monthInput) return@launch
-            futurePage={ offset -> combinedMonth(day,current,settings,guided,kitchen,recent,observed,offset,count=31,history=activity?.history) }
+            futurePage={ offset -> combinedMonth(day,current,settings,guided,kitchen,recent,observed,offset,count=31,history=activity?.history,garmin=watch) }
             outlook=rows
             renderPlanList()
             design.month.text=if(rows.size==31) "Plán na 31 dní" else "Plán nedostupný"
@@ -635,7 +636,7 @@ class MainActivity : ComponentActivity() {
             mealAdvice.text=if(today==null) "Plán jídel nedostupný. Ověř profil a omezení." else
                 "DNEŠNÍ JÍDLA  ›  Porce a postup\n"+today.meals.entries.joinToString("\n") { (slot,batch) ->
                     "${today.times[slot] ?: slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal"
-                }.ifEmpty { "Další jídlo nenavrhuji. Zkontroluj zbývající rozpočet a omezení." }
+                }.ifEmpty { today.mealProblem }
             if(today!=null && today.meals.isNotEmpty()){
                 val meal=today.meals.entries.first()
                 design.budget.text=profileSummary(day,settings)+"\n"+meal.key.label+" • "+meal.value.dish.label+" ≈ "+meal.value.kcal+" kcal"
@@ -1025,7 +1026,7 @@ class MainActivity : ComponentActivity() {
         todayCard.show(today, result, skipped, dashboardLoading)
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
-        updateMonth(today,activity,running,observed)
+        updateMonth(today,forCoach,running,observed)
         if(!dashboardLoading) sports.update(today,activity,prefs.all,guided,result)
         val info=packageManager.getPackageInfo(packageName,0)
         decisionText=decisionDetails("${info.versionName} (${info.longVersionCode})",today,
@@ -1559,7 +1560,7 @@ class MainActivity : ComponentActivity() {
         val end=periodEnd()
         for(i in 0 until arr.length()) {
             val x=arr.optJSONObject(i)
-            val day=runCatching { LocalDate.parse(x?.optString("day")) }.getOrNull()
+            val day=runCatching { LocalDate.parse(x?.optString("day")?.trim()) }.getOrNull()
             if(x==null || day==null) {
                 // An undated meal cannot safely be excluded from either total.
                 todayIntake.add(null)

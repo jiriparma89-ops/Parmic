@@ -193,7 +193,14 @@ internal fun coachForToday(
     val proof=if(automatic && goal==GoalKind.LOSE && profile!=null && !profile.paused && !profile.rapidChange)
         sustainedMix(day,completed,observed,decision) else null
     val capacity = profile?.takeUnless { it.paused }?.capacity?.takeIf { it in 1..60 } ?: proof?.total?.takeIf { it==60 }
-    val seed = if (capacity == null && automatic && completed.isEmpty() && load == null && goal != null && goal != GoalKind.GAIN &&
+    // A previous short preset alone must not make watch endurance disappear.
+    val presetOnly=completed.isNotEmpty() && completed.all { it.minutes in 8..16 && it.rating!=Effort.HARD } &&
+        profile!=null && !profile.paused && !profile.rapidChange && profile.phase!=TrainingPhase.RECOVERY &&
+        (1L..7L).none { age ->
+            val key="response.${day.minusDays(age)}"
+            decision(key) in setOf("TIRED","LOW") || decision("$key.knee")=="PAIN" || decision("$key.energy")=="LOW"
+        }
+    val seed = if (capacity == null && automatic && (completed.isEmpty() || presetOnly) && load == null && goal != null && goal != GoalKind.GAIN &&
         activity != null && (activity.sleep?.upperMinutes ?: 0L) >= 420 && !recovery.shorter &&
         !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
         garminBaseline(day,zone,activity,shift,recovery,decision) else null

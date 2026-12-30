@@ -21,7 +21,7 @@ class TrainingWeekTest {
         assertTrue(rows[1].plan.steps.isEmpty())
         assertTrue(rows[2].plan.title.contains("Po noční"))
         assertEquals(CoachMode.BIKE,rows[3].plan.mode)
-        assertEquals(Mix(8,4,1),rows[4].plan.mix)
+        assertEquals(Mix(10,4,1),rows[4].plan.mix)
         assertTrue(rows[5].plan.steps.isEmpty())
         assertEquals(CoachMode.WALK,rows[6].plan.mode)
         assertEquals(before,prefs)
