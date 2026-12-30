@@ -89,11 +89,31 @@ def check_month(today):
         recipes=menu.split("Navržené časy • odhady na porci",1)[1]
         assert not any(food in recipes.casefold() for food in ["jogurt","cottage","žitný chléb","hummusem","cizrnový dip"])
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
-        for meal in ["Snídaně","Oběd","Svačina","Večeře"]:
-            assert re.search(meal+r' • .+ ≈ [1-9]\d* kcal',menu), menu
-        assert menu.count(" g • S ")>=4 and menu.count(" g • T ")>=4, menu
-        print("PASS calendar detail, goal and 4 meals with macros",day,flush=True)
-        tap("Zpět")
+        _,point=find("Snídaně •",scroll=True)
+        shell("input","tap",*point)
+        time.sleep(1)
+        tree,_=find("Na porci ≈")
+        recipe=collect("recipe-"+str(day),tree)
+        assert all(word in recipe for word in ("kJ","Bílkoviny","tuky","sacharidy","1. "," g")),recipe
+        find("Vyměnit jídlo")
+        print("PASS calendar detail, goal and recipe",day,flush=True)
+        if day==today+timedelta(days=30):
+            tap("Vyměnit jídlo")
+            tree,_=find("Po ostatních jídlech zbývá")
+            collect("alternatives",tree)
+            _,point=find("kcal • chybí")
+            shell("input","tap",*point)
+            time.sleep(1)
+            tree,_=find("Po výměně zbývá")
+            preview=collect("swap",tree)
+            assert "Dokoupit na celé období" in preview and "kJ" in preview
+            tap("Vyměnit v návrhu")
+            print("PASS draft substitution with energy and shopping",flush=True)
+            tap("Zrušit")
+            tap("Plán na 31 dní",scroll=True)
+        else:
+            tap("Zpět")
+            tap("Zpět")
     tap("Jídla a nákup")
     find("Počet dní • 31",scroll=True)
     _,point=find("Nákup na celé období",scroll=True)
@@ -112,17 +132,14 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="44":
+    if code=="45":
         tap("Plán na 31 dní",scroll=True)
-        find("Neověřené omezení")
-        for delta in [0,30]:
-            open_date(date.fromisoformat(today)+timedelta(days=delta))
-            find("• Pohyb")
-            tap("Jídla")
-            tree,_=find("Neověřené omezení")
-            collect("before-month-"+str(delta),tree)
-            tap("Zpět")
-        print("PASS reproduced missing meals on released APK",flush=True)
+        open_date(date.fromisoformat(today))
+        tap("Jídla")
+        tree,_=find("Denní cíl")
+        menu=collect("before-month-0",tree)
+        assert menu.count(" g • S ")>=4,menu
+        print("PASS original profile with meals",flush=True)
         return
     check_month(date.fromisoformat(today))
     tree,_=find("Dnešní pohyb",scroll=True)

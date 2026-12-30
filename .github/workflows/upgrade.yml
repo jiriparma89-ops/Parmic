@@ -1,7 +1,7 @@
-name: Signed Preview 44 to 45 • existing profile
+name: Signed Preview 45 to 46 • existing profile
 on:
   push:
-    branches: [cloud/upgrade98]
+    branches: [cloud/upgrade99]
 permissions:
   actions: read
   contents: read
@@ -18,20 +18,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52776604098 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52776604098 --jq '.head_sha + ":" + .conclusion')" = "fdfa6db3aea1b0a4c5797ddf0c1eefe2568ce702:success"
-          gh run download 52776604098 -n Parmic-Preview-0.8.16-45-fdfa6db3aea1b0a4c5797ddf0c1eefe2568ce702 -D dist
-          gh release download preview-v0.8.15 -p Parmic-Preview.apk -O old.apk
-          echo '667b543a84fb95375671b00ec2db2bb9356acd6397f8622d5e66a178d1a8202c  old.apk' | sha256sum -c -
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52782917409 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52782917409 --jq '.head_sha + ":" + .conclusion')" = "84585b213a5f1bb56b06624bb93b6c2e438eff47:success"
+          gh run download 52782917409 -n Parmic-Preview-0.8.17-46-84585b213a5f1bb56b06624bb93b6c2e438eff47 -D dist
+          gh release download preview-v0.8.16 -p Parmic-Preview.apk -O old.apk
+          echo '45070fce37a682d9327f700d75d571e6f7e7b38d5aea1133942b213f004024bf  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
-          for name in EnduranceKt ActivityHistoryKt ActivityPulseKt SportCenter ActivityMetricsKt OtherActivityKt SleepAdaptationKt CoachProgressionKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
+          for name in MealDetailKt EnduranceKt ActivityHistoryKt ActivityPulseKt SportCenter ActivityMetricsKt OtherActivityKt SleepAdaptationKt CoachProgressionKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
           echo "::notice title=Verified DEX::$(cut -d' ' -f1 dist/Parmic-Preview.apk.sha256)"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
           "$bt/aapt" dump badging dist/Parmic-Preview.apk > badging
-          grep -F "package: name='cz.parma.fit.preview' versionCode='45' versionName='0.8.16-preview'" badging
+          grep -F "package: name='cz.parma.fit.preview' versionCode='46' versionName='0.8.17-preview'" badging
           diff -u old.apk.perm dist/Parmic-Preview.apk.perm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
