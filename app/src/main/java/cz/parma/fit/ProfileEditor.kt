@@ -165,11 +165,27 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     listOf(notes,allergies,intolerance,avoid,prefer).forEach { it.addTextChangedListener(watcher) }
     reviewNotes()
     body.addView(review)
-    fun selectFoods(title:String, choices:List<PantryItem>, initial:Set<PantryItem>):Set<PantryItem> {
+    fun selectFoods(title:String, choices:List<PantryItem>, initial:Set<PantryItem>, mixed:Boolean=false):Set<PantryItem> {
         val selection = initial.toMutableSet()
         body.addView(Button(this).apply {
             isAllCaps=false
-            fun label() { text = "$title (${selection.size})" }
+            fun label() {
+                text = "$title (${selection.size})"+if(mixed && selection.isNotEmpty())
+                    "\n"+selection.joinToString { it.label } else ""
+            }
+            if(mixed) body.addView(Button(body.context).apply {
+                text="Přidat běžný výběr včetně kuřete a ryb"
+                isAllCaps=false
+                setOnClickListener {
+                    AlertDialog.Builder(body.context).setTitle("Zkontroluj suroviny")
+                        .setMessage(mixedMenu.joinToString("\n"){ it.label }+"\nZákazy mají přednost. "+labelCheck)
+                        .setNegativeButton("Zrušit",null).setPositiveButton("Přidat"){_,_->
+                            selection.addAll(mixedMenu)
+                            confirmation.isChecked=false
+                            label()
+                        }.show()
+                }
+            })
             label()
             setOnClickListener {
                 val checked = BooleanArray(choices.size) { choices[it] in selection }
@@ -188,7 +204,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     body.addView(TextView(this).apply {
         text="Nové suroviny povol až po kontrole složení a stop alergenů. Výluky a neoblíbené suroviny mají přednost."
     })
-    val extras=selectFoods("Maso, ryby a další suroviny • zkontrolovat",extraFoods.toList(),original?.enabledExtras.orEmpty())
+    val extras=selectFoods("Maso, ryby a další suroviny • zkontrolovat",extraFoods.toList(),original?.enabledExtras ?: mixedMenu,mixed=true)
     val favorites=selectFoods("Oblíbené potraviny",items,original?.favorites.orEmpty())
     val dislikes=selectFoods("Neoblíbené • vynechat",items,original?.dislikes.orEmpty())
     body.addView(confirmation)

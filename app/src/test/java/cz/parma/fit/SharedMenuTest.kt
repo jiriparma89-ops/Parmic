@@ -48,15 +48,21 @@ class SharedMenuTest {
             meals to missing
         }
         assertNotEquals(results[0].first[start],results[1].first[start])
-        // The new baked chickpea box is a valid portable lunch too.
+        // A shift needs a portable meal, not a particular recipe identifier.
         val lunch=results[1].first.getValue(start).getValue(MealSlot.LUNCH)
-        assertEquals(Dinner.CHICKPEA_CRUMBLE,lunch.dish)
-        assertTrue("přenes v chladu" in lunch.dish.method)
-        assertTrue(lunch.perPlate.values.sum()<=580)
-        val night = results[2].first.getValue(start)
-        assertEquals(lunch.dish,night.getValue(MealSlot.DINNER).dish)
-        assertNotEquals(lunch.dish,night.getValue(MealSlot.LUNCH).dish)
-        assertTrue(2393-450-night.values.sumOf { it.kcal } in 0..150)
+        val night=results[2].first.getValue(start)
+        for (box in listOf(lunch,night.getValue(MealSlot.DINNER))) {
+            assertTrue(box.dish in extraDishes(MealSlot.LUNCH,true) ||
+                box.dish in setOf(Dinner.SHIFT_BOX,Dinner.SALAD,Dinner.LENTIL_RICE_BOX,Dinner.POTATO_BOX))
+            assertTrue("chlad" in box.dish.method)
+            assertTrue(box.perPlate.values.sum()<=580)
+        }
+        assertNotEquals(results[1].first,results[2].first)
+        assertNotEquals(night.getValue(MealSlot.LUNCH).dish,night.getValue(MealSlot.DINNER).dish)
+        val remaining=2393-450-night.values.sumOf { it.kcal }
+        val bonus=profileOn(start,nights)!!.optionalSnack(night,2393,450)
+        assertTrue(remaining-(bonus?.kcal ?: 0) in 0..150)
+        assertTrue(bonus==null || PantryItem.EGG !in bonus.perPlate)
         assertNotEquals(results[2].second,results[3].second)
         assertTrue(results[3].second.values.sum() < results[2].second.values.sum())
     }

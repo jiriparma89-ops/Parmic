@@ -43,7 +43,9 @@ class PeriodMealsTest {
     }
 
     @Test fun newRecipesRoundOnlyAfterScalingAllComponents() {
-        for ((dish,kcal) in listOf(Dinner.LENTIL_SOUP to 475, Dinner.APPLE_RICE to 351,
+        // Older saved grams must still give the original energy after a recipe change.
+        assertEquals(475,DinnerBatch.decode("LENTIL_SOUP|2|180,140,80,50")!!.kcal)
+        for ((dish,kcal) in listOf(Dinner.LENTIL_SOUP to 368, Dinner.APPLE_RICE to 351,
             Dinner.LENTIL_SPREAD to 271)) {
             val batch = DinnerBatch(dish,2)
             assertEquals(kcal,batch.kcal)
