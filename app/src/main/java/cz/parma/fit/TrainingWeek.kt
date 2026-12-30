@@ -14,9 +14,9 @@ internal data class TrainingDay(val day: LocalDate, val shift: String, val plan:
 // feed them back to the coach as measured minutes. Today belongs to TodayCard.
 internal fun trainingWeek(
     today: LocalDate, current: GuidedPlan?, settings: Map<String,*>, finished: Boolean = false, days: Int = 7,
-    observed: Map<LocalDate,Long> = emptyMap(), skip:Int=0
+    observed: Map<LocalDate,Long> = emptyMap(), skip:Int=0, history:CoachHistory?=null
 ): List<TrainingDay> {
-    require(days in 1..1860)
+    require(days in 1..1861)
     val shifts = checkedShifts(settings["shifts"])
     val reserved = runCatching {
         val rows = JSONArray((settings["workouts"] ?: "[]") as String)
@@ -28,6 +28,7 @@ internal fun trainingWeek(
     // The completed card has no steps. Read the confirmed duration separately.
     val actual = recentCompletions(if (finished) today.plusDays(1) else today,::read)
     val completed = actual.filterNot { it.recovery }
+    val proof=sustainedMix(today,completed,history,::read)
     val weekly = WeeklyTraining(today,actual,observed)
     val styles=mutableMapOf<CoachMode,String>()
     var circuits = 0
@@ -48,7 +49,9 @@ internal fun trainingWeek(
         val future=if(cycle!=null && day>cycle.until && effective("profile.",day,settings)==effective("profile.",today,settings) && profile?.kind==GoalKind.LOSE)
             phaseOutlook(cycle.phase)[((day.toEpochDay()-cycle.from.toEpochDay())/7%4).toInt()] else null
         val phase=profile?.phase ?: future
-        val declared = profile?.capacity?.takeIf { it > 0 }
+        val learned=proof?.takeIf { goal==GoalKind.LOSE && profile!=null && !profile.rapidChange &&
+            it.total <= (profile.capacity.takeIf { n -> n>0 } ?: 60) }
+        val declared = profile?.capacity?.takeIf { it > 0 } ?: learned?.total?.takeIf { it==60 }
         val choice = if (declared == 60 && goal == GoalKind.LOSE && profile != null && !profile.rapidChange)
             weekly.choose(day,shift,profile.copy(phase=phase)) else null
         val caution = offset == 1L && (finished || settings.heavyDay(today) ||
@@ -96,6 +99,7 @@ internal fun trainingWeek(
                 val budget = if (profile != null) {
                     val reference = when {
                         targetOnly -> 60
+                        learned!=null -> learned.total
                         knownHourAfterPreset(today,declared,completed,null,::read) -> 60
                         completed.isNotEmpty() -> nextMix(today,shift,10,completed,null,false,declared,::read).total
                         declared != null -> declared
@@ -106,7 +110,8 @@ internal fun trainingWeek(
                         choice == null && yesterdayMinutes >= 24 -> 20
                         else -> reference
                     }
-                    capacityMix(minOf(reference,limit),shift,variant)
+                    if(learned!=null && limit>=learned.total && shift in setOf("V","D")) learned.copy(variant=variant)
+                    else capacityMix(minOf(reference,limit),shift,variant)
                 } else when (shift) {
                     "R","R2" -> Mix(8,4,variant)
                     "SD" -> Mix(minOf(16,capacity?.cardio ?: 10),minOf(6,capacity?.strength ?: 4),variant)

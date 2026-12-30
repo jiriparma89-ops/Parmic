@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
         design.program.setOnClickListener { showProgram { design.month.performClick() } }
         design.month.setOnClickListener{
             if(profileOn(LocalDate.now(),shiftPreferences().all)==null) configure()
-            else if(outlook.size==30) {
+            else if(outlook.size==31) {
                 val snapshot=outlook
                 displayPeriod(snapshot,0)
             } else toast("Přehled ještě není k dispozici. Zkontroluj profil a jídelníček.")
@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
         screen=design.pages[1]
         button("Historie aktivit") { sports.show(selectedDate) }
         button("Kalendář tréninků") {
-            if(outlook.size==30) design.month.performClick()
+            if(outlook.size==31) design.month.performClick()
             else showTrainingWeek(todayCard.weekToday(),null)
         }
         extraButton=Button(this).apply {
@@ -536,7 +536,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Uložit jídlo na dnešek") { saveFood() }
-        button("Recepty a jídelníček na 1–30 dní") { openMeals() }
+        button("Recepty a jídelníček na 1–31 dní") { openMeals() }
 
         history=label("")
         screen.removeView(history)
@@ -584,7 +584,7 @@ class MainActivity : ComponentActivity() {
                 if(offset==0) snapshot else withContext(Dispatchers.Default){load(offset)}.filter { it.training.day<=deadline }
             } catch(e:CancellationException){throw e} catch(_:Exception){emptyList()}
             if(!valid() || rows.isEmpty()) { toast("Otevři aktuální plán znovu."); return@launch }
-            val next:(()->Unit)?=if(rows.last().training.day<deadline) ({displayPeriod(snapshot,offset+30)}) else null
+            val next:(()->Unit)?=if(rows.last().training.day<deadline) ({displayPeriod(snapshot,offset+31)}) else null
             openMonth(rows,next,::valid)
         }
     }
@@ -612,7 +612,7 @@ class MainActivity : ComponentActivity() {
         val current=todayCard.weekToday()
         val recent=workoutMeal(day,Instant.now(),ZoneId.systemDefault(),getStoredShifts().optString(day.toString()),
             guided,activity,MealIntake.read(day,settings["foods"],true),settings["foods"])
-        val key=listOf(day,settings,kitchen,observed,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
+        val key=listOf(day,settings,kitchen,observed,activity?.history,guided.filterKeys{it!="running" && it!="voiceStatus"},current,recent,running)
         if(monthInput==key) return
         design.budget.text=if(profile==null) "Cíl, termín a omezení pro jídelníček" else profileSummary(day,settings)
         monthJob?.cancel()
@@ -623,14 +623,14 @@ class MainActivity : ComponentActivity() {
         design.month.text="Počítám plán…"
         monthJob=lifecycleScope.launch {
             val rows=try {
-                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent,observed)}
+                withContext(Dispatchers.Default){combinedMonth(day,current,settings,guided,kitchen,recent,observed,count=31,history=activity?.history)}
             } catch(e:CancellationException){throw e}
             catch(_:Exception){emptyList()}
             if(day!=LocalDate.now() || key!=monthInput) return@launch
-            futurePage={ offset -> combinedMonth(day,current,settings,guided,kitchen,recent,observed,offset) }
+            futurePage={ offset -> combinedMonth(day,current,settings,guided,kitchen,recent,observed,offset,count=31,history=activity?.history) }
             outlook=rows
             renderPlanList()
-            design.month.text=if(rows.size==30) "Plán na 30 dní" else "Plán nedostupný"
+            design.month.text=if(rows.size==31) "Plán na 31 dní" else "Plán nedostupný"
             val today=rows.firstOrNull()
             mealAdvice.text=if(today==null) "Plán jídel nedostupný. Ověř profil a omezení." else
                 "DNEŠNÍ JÍDLA  ›  Porce a postup\n"+today.meals.entries.joinToString("\n") { (slot,batch) ->

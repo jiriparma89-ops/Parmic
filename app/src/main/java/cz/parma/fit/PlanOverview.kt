@@ -63,15 +63,15 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
 }
 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
-    kitchen:Map<String,*>,recent:WorkoutMeal?,observed:Map<LocalDate,Long> = emptyMap(), offset:Int=0):List<PlanDate> {
-    require(offset in 0..1830)
+    kitchen:Map<String,*>,recent:WorkoutMeal?,observed:Map<LocalDate,Long> = emptyMap(), offset:Int=0,count:Int=30,history:CoachHistory?=null):List<PlanDate> {
+    require(count in 30..31 && offset in 0..1830)
     val first=day.plusDays(offset.toLong())
     require(profileOn(day,settings)!=null)
     val shifts=checkedShifts(settings["shifts"])
-    val intake=MealIntake.period((0L..29L).map(first::plusDays),settings["foods"])
-    val sessions=trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=30+offset,observed=observed,skip=offset)
+    val intake=MealIntake.period((0L until count.toLong()).map(first::plusDays),settings["foods"])
+    val sessions=trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=count+offset,observed=observed,skip=offset,history=history)
     val stock=if(offset==0) kitchen else kitchen.filterKeys { key -> PantryItem.entries.none { it.name==key } }
-    val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes })
+    val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count)
     return sessions.map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.blocked
@@ -93,7 +93,7 @@ internal fun MainActivity.openMonth(plan:List<PlanDate>, next:(()->Unit)?=null, 
         }
     }.toTypedArray()
     val first=plan.first().training.day
-    val builder=AlertDialog.Builder(this).setTitle(if(first==LocalDate.now()) "30 dní • plán podle směn"
+    val builder=AlertDialog.Builder(this).setTitle(if(first==LocalDate.now()) "${plan.size} dní • plán podle směn"
         else "Výhled od ${first.format(weightCalendarDate)}")
         .setItems(items,null)
         .setNegativeButton("Zavřít",null)

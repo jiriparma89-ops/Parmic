@@ -153,3 +153,6 @@ Na volný den s ověřenou aktivitou, dvěma záznamy spánku alespoň 7 h a bez
 
 ### Krátký spánek ve směnném provozu
 Délka hlavního spánku, pokrytí posledních 24 hodin a trend za 7/28 dní jsou související údaje. Nesčítat je jako tři nezávislé signály pro zákaz pohybu. Při deficitu držet nízkou intenzitu a nabídnout podporu regenerace. Dělený spánek sám neodemyká intenzivní hodinovou sestavu. Zachovat ochranu při bolesti, únavě, zvýšeném tepu, malé energii s krátkým spánkem a velké skutečné zátěži. Po noční vyžadovat doložený spánek po konci směny. Dny bez sestavy musí mít konkrétní důvod. Pro test používat výhradně syntetický rozpis.
+
+### Doložená výdrž po PR #126
+Porovnat dvě různé dokončené kombinace za 14 dní, nejnovější v posledním týdnu. Při doloženém následném spánku není nutné hodnotit každý výkon. Nepřenášet odhad z kalendáře zpět jako důkaz. Ověřit přechody 40+12 až 40+20 po dvou minutách i lehkou hodinu při mírně kratší noci. Zachovat výslovný limit profilu, nízkou energii, obtíže a týdenní ochrany. Při dlouhodobém deficitu s doplněným spánkem se z oddělených záznamů Garminu může odvodit jen mírná změna lehkého kardia, nikdy důkaz zvládnutého posilování. Testovat krajní den i návaznou stránku společného 31denního plánu a automatická jídla.

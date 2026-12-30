@@ -17,7 +17,7 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val datedIntake:Map<LocalDate,MealIntake?> = emptyMap(),
     private val hasProfile:Boolean = false,
     excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
-    private val dates = (0 until horizon.also { require(it in 1..30) }).map { start.plusDays(it.toLong()) }
+    private val dates = (0 until horizon.also { require(it in 1..31) }).map { start.plusDays(it.toLong()) }
     private val restrictions = dates.associateWith { excluded(it)?.toSet() }
     fun permits(day: LocalDate, batch: DinnerBatch) = batch.allowedFor(restrictions[day]) &&
         (batch.dish != Dinner.TRAINING_RICE || afterWorkout(day)?.choices?.contains(batch.dish)==true)

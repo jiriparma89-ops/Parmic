@@ -80,6 +80,10 @@ class ShiftSleepMonthTest {
             if(done>0) assertTrue(p.steps.isEmpty())
             if(!replay && (i==2L || i==3L)) assertTrue(p.activeRecovery)
             if(!replay && i==5L) assertTrue(!p.activeRecovery && p.steps.any { it.moveId!=null })
+            if(!replay && i in listOf(5L,15L,25L)) {
+                assertEquals(20+2*(i/10).toInt(),p.totalSeconds/60)
+                assertEquals(4,p.mix?.strength)
+            }
             if(i==21L) assertTrue(p.steps.isEmpty())
             if(i==3L) assertEquals(315L,data.afterShiftSleep)
             if(!replay && i==1L) assertEquals(720,p.totalSeconds)

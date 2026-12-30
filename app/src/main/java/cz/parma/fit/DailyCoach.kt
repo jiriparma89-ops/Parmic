@@ -190,7 +190,9 @@ internal fun coachForToday(
     else history
     val automatic = manual == null && recovery.mode == CoachMode.AUTO
     val preferred = autoSport(shift, goal, recovery, day, completed)
-    val capacity = profile?.takeUnless { it.paused }?.capacity?.takeIf { it in 1..60 }
+    val proof=if(automatic && goal==GoalKind.LOSE && profile!=null && !profile.paused && !profile.rapidChange)
+        sustainedMix(day,completed,observed,decision) else null
+    val capacity = profile?.takeUnless { it.paused }?.capacity?.takeIf { it in 1..60 } ?: proof?.total?.takeIf { it==60 }
     val seed = if (capacity == null && automatic && completed.isEmpty() && load == null && goal != null && goal != GoalKind.GAIN &&
         activity != null && (activity.sleep?.upperMinutes ?: 0L) >= 420 && !recovery.shorter &&
         !recovery.lowEnergy && !recovery.pain && !recovery.tired && !skipped && previous.isNotBlank())
@@ -361,7 +363,7 @@ internal fun coachForToday(
                 "Kvůli zátěži z předchozích dnů zůstává celkem $duration min bez intervalů.")
     }
     // A nap can support a light circuit, never an automatic full hour.
-    // Keep total time unchanged and reject symptoms or an adverse trend.
+    // With chronic debt, retain at most a light fraction of verified work.
     val splitCircuit=sleepAdjusted?.takeIf {
         full && shift in setOf("V","D") &&
             (choice?.lightStreak==true || choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO)) &&
@@ -375,11 +377,30 @@ internal fun coachForToday(
                     decision("response.$date.energy")=="LOW" || decision("effort.$date")=="HARD"
             } && debt!=null
     }?.let {
-        val duration=it.totalSeconds/60
-        mixedPlan("Lehce",sport,Mix(duration-4,4,0),true,
+        val recent=completed.firstOrNull { c -> c.mix!=null && c.day>=day.minusDays(7) }
+        val known=recent?.minutes ?: 0
+        val ceiling=if(choice?.lightStreak==true) 20 else 24
+        val cardioDays=if(known>=20 && choice?.lightStreak!=true)
+            familiarCardioDays(day,zone,sport,requireNotNull(activity),actual,range?.last,decision) else 0
+        val bonus=minOf(2,cardioDays)*2
+        val duration=maxOf(it.totalSeconds/60,minOf(ceiling,known+bonus,16+known/4+bonus)/2*2)
+        mixedPlan("Lehce",sport,Mix(duration-4,4,1-(recent?.mix?.variant ?: 1)),true,
+            (if(duration>16) "Nedávno zvládnuto $known min. Kvůli spánkovému dluhu dnes $duration min. " else "")+
+            (if(duration>known && bonus>0) "Garmin dokládá delší kardio ($cardioDays dní), přidávám jen ${duration-known} min lehkého tempa. " else "")+
             "Po doplnění spánku zařazuji 4 min lehkých cviků vsedě místo části kardia. "+it.note.substringBefore(" Pohyb zcela"))
     }
-    val adapted=splitCircuit ?: sleepAdjusted ?: balanced ?: cautious
+    val maintain=proof?.takeIf {
+        sleepAdjusted!=null && debt==null && !recovery.lowEnergy && !recovery.pain && !recovery.tired &&
+            (activity?.coachSleep(day)?.upperMinutes ?: 0)>=390 && (activity?.sleep?.upperMinutes ?: 0)>=360 &&
+            activity?.sleepSignals?.disrupted!=true && activity?.sleepSignals?.irregular!=true &&
+            sport!=CoachMode.STRENGTH && shift in setOf("V","D") && profile?.phase!=TrainingPhase.RECOVERY &&
+            choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO) &&
+            (observed?.minutes?.get(day.minusDays(1)) ?: 0)<30 && it.total>=24
+    }?.let {
+        mixedPlan("Lehce",sport,it,true,
+            "Dvě dokončené sestavy dokládají ${it.total} min. Po kratším spánku ponechávám čas, bez intervalů. Při ospalosti necvič.")
+    }
+    val adapted=splitCircuit ?: maintain ?: sleepAdjusted ?: balanced ?: cautious
     val proposed = shiftRecovery ?: adapted ?: if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
         GuidedPlan("Úplný odpočinek",emptyList(),choice.note)
     } else if (choice?.kind == TrainingLoad.RECOVERY && (combine || safeAfterFull)) {
@@ -390,18 +411,23 @@ internal fun coachForToday(
         else dailyAdvice(now,shift,previous,goal,baseline,skipped,manual != null,recovery,manual,day,
             mainOverride = if (capacity < 10) 2 else 4, selectedMode=sport, range=range)
     } else if ((combine || safeAfterFull) && (capacity == null || capacity >= 12)) {
-        val mix = if (legacy && week == null || lighterHour || safeAfterFull) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
+        val earned=proof?.takeIf { it.total <= (capacity ?: 60) && !safeAfterFull &&
+            !lighterHour && !legacy && week==null && shift in setOf("V","D") &&
+            profile?.phase!=TrainingPhase.RECOVERY && (observed?.minutes?.get(day.minusDays(1)) ?: 0)<45 }
+            ?.progressed(true,capacity ?: 60)
+        val mix = earned ?: if (legacy && week == null || lighterHour || safeAfterFull) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
             ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
         val easy = profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || choice?.kind == TrainingLoad.LIGHT || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
-        val note = if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
+        val note = if (earned!=null) "Podle dvou dokončených sestav a následné regenerace dnes ${mix.total} min. "+single.note
+            else if (mix.total == 60) single.note.replace(" • zkráceno"," • lehce") else single.note
         val label = if (choice != null && mix.total == 60)
             " • " + (if (easy) TrainingLoad.LIGHT.label else if (profile?.phase == TrainingPhase.STRENGTH) "Síla" else TrainingLoad.TEMPO.label) else ""
         mixedPlan(single.title.substringBefore(" • ") + label,sport,mix,easy,
             if (choice != null) "$note\n${choice.note}" else note)
     } else single
     val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed,day,decision,profile?.phase)
-    val strained = (combine || safeAfterFull || balanced!=null || splitCircuit!=null) && !routine.activeRecovery && activity != null &&
+    val strained = (combine || safeAfterFull || balanced!=null || splitCircuit!=null || maintain!=null) && !routine.activeRecovery && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
     val personalized = if (strained) routine.unload(12,
         "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio.") else routine
@@ -423,6 +449,7 @@ internal fun coachForToday(
                 "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
+            proof!=null && proposed.note.startsWith("Podle dvou") -> proposed.note.substringBefore(". ")+"."
             capacity != null && proposed.mix.total == capacity -> "Výdrž v profilu je $capacity minut. Pokud už bezpečně zvládáš více, uprav výdrž v profilu."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."
             adjust != null -> "Po předchozí zátěži dnes kratší kombinace."

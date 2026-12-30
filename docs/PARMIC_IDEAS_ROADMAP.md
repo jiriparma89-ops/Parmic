@@ -212,3 +212,6 @@ Oprava po 0.8.12 ve větvi cloud/adapt93. Kritéria zahrnují rozlišení mezery
 
 ### Směny a krátký spánek po PR #124
 Větev cloud/sleep95 ověřuje třicet denních rozhodnutí s předchozími 28 dny historie. ShiftSleepMonthTest odděluje srovnání shodných vstupů a druhý průchod se simulovaným dokončováním nabízených sestav. Při QA na telefonu porovnat dobu probuzení, odpočinek po směně a pozdější import zdřímnutí proti skutečným záznamům. Výsledky nejsou lékařským hodnocením.
+
+### Výdrž a propojení 31 dní po PR #126
+EnduranceTest kontroluje postup po skutečných dokončeních, omezení, cíl, rozpočet, 124 porcí a návaznou stránku modelového ledna. ShiftSleepMonthTest porovnává dělený spánek a předchozí jízdy s duplicitním importem. Ověření aktualizace na emulátoru vést odděleně od fyzických hodinek, individuální reakce na zátěž a skutečného mobilního stahování.
