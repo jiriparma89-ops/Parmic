@@ -235,11 +235,46 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.RICE to 170, PantryItem.EGG to 100, PantryItem.CHICKPEAS to 100, PantryItem.CUCUMBER to 85, PantryItem.SEEDS to 20), 10),
     CHICKPEA_POTATO_BOX("Bramborová krabička s cizrnovým krémem",
         "Uvařenou cizrnu rozmixuj s trochou vody. Přimíchej k vychlazeným kostkám vařených brambor. Přidej nakrájená rajčata. Přenes v chladu.",
-        mapOf(PantryItem.POTATO to 210, PantryItem.CHICKPEAS to 175, PantryItem.TOMATO to 110));
+        mapOf(PantryItem.POTATO to 210, PantryItem.CHICKPEAS to 175, PantryItem.TOMATO to 110)),
+    CHICKPEA_CRUMBLE("Rajčata s cizrnovou drobenkou",
+        "Rajčata nakrájej do malé zapékací mísy. Vmíchej celou cizrnu. Promni vločky s trochou vody na drobenku, posyp směs a peč asi 20 minut při 180 °C. Do krabičky rychle zchlaď a přenes v chladu.",
+        mapOf(PantryItem.TOMATO to 140, PantryItem.CHICKPEAS to 185, PantryItem.OATS to 65), 25),
+    COLD_SOUP("Okurková polévka s praženou cizrnou",
+        "Okurku rozmixuj s jogurtem a trochou studené vody. Osušenou cizrnu opeč na suché pánvi. Přisyp vločky, nech je zezlátnout a nasyp do polévky až při podávání.",
+        mapOf(PantryItem.CUCUMBER to 130, PantryItem.YOGURT to 140, PantryItem.CHICKPEAS to 155, PantryItem.OATS to 55), 12),
+    OAT_WRAP("Ovesná placka s rajčatovou náplní",
+        "Vločky rozmixuj s vodou na těsto a nech chvíli nabobtnat. Na nepřilnavé pánvi opeč tenké placky z obou stran. Naplň je nakrájenými rajčaty s jogurtem a přelož.",
+        mapOf(PantryItem.OATS to 80, PantryItem.TOMATO to 100, PantryItem.YOGURT to 120), 15),
+    BANANA_DRINK("Banánový koktejl s jogurtem",
+        "Vločky umel najemno. Přidej nakrájený banán a jogurt. Rozmixuj s trochou vody dohladka a vypij čerstvé.",
+        mapOf(PantryItem.BANANA to 110, PantryItem.OATS to 40, PantryItem.YOGURT to 130), 5),
+    OAT_CRISPS("Ovesné krekry s okurkovým dipem",
+        "Vločky rozemel, spoj s trochou horké vody a rozetři v tenké vrstvě na pečicí papír. Naznač čtverce a peč asi 18 minut při 180 °C do křupava. Nastrouhanou okurku smíchej s jogurtem a vezmi zvlášť v chladu.",
+        mapOf(PantryItem.OATS to 60, PantryItem.CUCUMBER to 70, PantryItem.YOGURT to 100), 25),
+    TOMATO_STEW("Rajská polévka s cizrnou",
+        "Kostičky rajčat podus ve vodě a rozmixuj. Přidej celou cizrnu a vařenou rýži. Krátce vše důkladně provař a podávej horké.",
+        mapOf(PantryItem.TOMATO to 140, PantryItem.CHICKPEAS to 170, PantryItem.RICE to 190), 15),
+    SALMON_BOX("Pohanková krabička s lososem",
+        "Vychlazeného lososa zbav kostí a rozděl na kousky. Vmíchej do studené pohanky s okurkou. Zakápni olejem a až do jídla uchovej v chladu.",
+        mapOf(PantryItem.SALMON to 140, PantryItem.BUCKWHEAT to 210, PantryItem.CUCUMBER to 110, PantryItem.OIL to 10), 8),
+    FISH_PIE("Rybí nákyp s batátovou peřinou",
+        "Vykostěného lososa rozdrob do pekáčku s růžičkami brokolice. Batát rozmačkej s olejem a rozetři na rybu. Peč při 190 °C asi 20 minut do prohřátí.",
+        mapOf(PantryItem.SALMON to 140, PantryItem.SWEET_POTATO to 215, PantryItem.BROCCOLI to 110, PantryItem.OIL to 10), 25),
+    CHICKEN_WRAP("Kuřecí rolky v ovesné palačince",
+        "Vločky rozmixuj s vodou a na nepřilnavé pánvi upeč tenké palačinky. Potři je cottage, přidej nudličky kuřete a nastrouhanou mrkev. Sroluj a na směnu přenes v chladu.",
+        mapOf(PantryItem.CHICKEN to 110, PantryItem.OATS to 80, PantryItem.CARROT to 90, PantryItem.COTTAGE to 90), 18),
+    BERRY_CREAM("Borůvkový krém s cottage",
+        "Polovinu borůvek vyšlehej s cottage. Vločky nasucho krátce opraž. Na krém nasyp zbývající borůvky a vychladlé vločky.",
+        mapOf(PantryItem.BLUEBERRY to 90, PantryItem.COTTAGE to 140, PantryItem.OATS to 45), 8),
+    BUCKWHEAT_CAKES("Pohankové lívance s mrkví",
+        "Rozmixuj pohanku s vločkami a trochou vody. Vmíchej jemně nastrouhanou mrkev. Na oleji opeč malé lívance z obou stran a podávej s cottage.",
+        mapOf(PantryItem.BUCKWHEAT to 135, PantryItem.OATS to 45, PantryItem.CARROT to 70, PantryItem.COTTAGE to 110, PantryItem.OIL to 10), 20),
+    STUFFED_SWEET("Batát plněný žampiony",
+        "Batát podélně rozkroj a část dužiny vydlabej. Na oleji prohřej žampiony s cizrnou a vydlabanou dužinou. Naplň batát směsí a posyp semínky.",
+        mapOf(PantryItem.SWEET_POTATO to 200, PantryItem.MUSHROOM to 90, PantryItem.CHICKPEAS to 150, PantryItem.OIL to 10, PantryItem.SEEDS to 15), 12);
 
-    // Estimates assume prepared ingredients as weighed above, not dry pulses or raw chicken.
-    val method: String get() {
-        val minutes = prep ?: when (this) {
+    // Times assume prepared ingredients, not dry pulses or raw chicken.
+    val prepMinutes: Int get() = prep ?: when (this) {
             CHICKPEA_CAKES, BANANA_PANCAKES, OAT_PATTIES -> 20
             BANANA_CUP, OAT_APPLE_SEEDS, OAT_BOWL, LENTIL_SOUP -> 15
             BREAKFAST_PAN, SAVORY_OATS, APPLE_PORRIDGE, APPLE_OATS, OAT_SEEDS, SAVORY_TOAST,
@@ -247,8 +282,7 @@ internal enum class Dinner(val label: String, private val instructions: String, 
             CHICKEN_RICE, LENTIL_RICE, RICE_CHICKPEA, TRAINING_RICE, EGG_SALAD -> 10
             else -> 5
         }
-        return "Asi $minutes min z připravených surovin, bez započtení doby chlazení. $instructions"
-    }
+    val method: String get() = "Asi $prepMinutes min z připravených surovin, bez započtení doby chlazení. $instructions"
 }
 
 internal data class DinnerBatch(val dish: Dinner, val portions: Int = 1, val perPlate: Map<PantryItem,Int> = dish.grams) {

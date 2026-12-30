@@ -308,9 +308,12 @@ class MainActivity : ComponentActivity() {
             setOnClickListener {
                 val row=outlook.firstOrNull()?.takeIf { it.training.day==LocalDate.now() }
                 if(row==null) openMeals()
-                else AlertDialog.Builder(this@MainActivity).setTitle("Dnešní jídla a porce")
-                    .setMessage(row.menu()).setPositiveButton("Jídelníček a nákup"){_,_->openMeals()}
+                else {
+                    lateinit var opened:AlertDialog
+                    opened=AlertDialog.Builder(this@MainActivity).setTitle("Dnešní jídla a porce")
+                    .setView(mealList(row,{outlook.firstOrNull()===row && row.training.day==LocalDate.now()}){opened.dismiss()}).setPositiveButton("Jídelníček a nákup"){_,_->openMeals()}
                     .setNegativeButton("Zavřít",null).show()
+                }
             }
         }
         button("Jídelníček a nákup") { openMeals() }
@@ -644,10 +647,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun openMeals(month:Boolean=false) {
+    internal fun openMeals(month:Boolean=false,swap:MealSelection?=null) {
         if(profileOn(LocalDate.now(),shiftPreferences().all)==null){configure();return}
         if(outlook.firstOrNull()?.training?.day!=LocalDate.now()){toast("Počkej na výpočet plánu.");return}
-        showDinnerPlanner(month=month,training=outlook.associate { it.training.day to it.training.plan.mealTrainingMinutes },onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
+        showDinnerPlanner(month=month,swap=swap,training=outlook.associate { it.training.day to it.training.plan.mealTrainingMinutes },onSave = {renderHistory();renderCoach()}, activity = coachActivity?.takeIf { it.first == LocalDate.now() }?.second) { slot, batch ->
             if (food.text.isNotBlank() || calories.text.isNotBlank() || protein.text.isNotBlank() || photoUri.isNotEmpty()) {
                 toast("Nejdřív dokonči rozepsané jídlo. Zůstalo beze změny.")
             } else {

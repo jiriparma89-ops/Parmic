@@ -36,18 +36,37 @@ private val portions by lazy {
 }
 
 internal fun extraDishes(slot:MealSlot, packed:Boolean) = when {
-    packed -> listOf(Dinner.BUCKWHEAT_BOX,Dinner.CHICKEN_BEAN,Dinner.CHICKEN_PATTY,Dinner.SEED_RICE,
+    packed -> listOf(Dinner.CHICKPEA_CRUMBLE,Dinner.SALMON_BOX,Dinner.CHICKEN_WRAP,
+        Dinner.BUCKWHEAT_BOX,Dinner.CHICKEN_BEAN,Dinner.CHICKEN_PATTY,Dinner.SEED_RICE,
         Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,Dinner.RICE_CHICKPEA)
-    slot == MealSlot.BREAKFAST -> listOf(Dinner.BANANA_BAKE,Dinner.POTATO_PAN,Dinner.CHICKEN_OATS,
+    slot == MealSlot.BREAKFAST -> listOf(Dinner.OAT_WRAP,Dinner.BANANA_DRINK,Dinner.BERRY_CREAM,
+        Dinner.BUCKWHEAT_CAKES,Dinner.BANANA_BAKE,Dinner.POTATO_PAN,Dinner.CHICKEN_OATS,
         Dinner.BERRY_MUESLI,Dinner.BUCKWHEAT_PUDDING,Dinner.CARROT_BOWL,Dinner.MUSHROOM_PAN,
         Dinner.OAT_SEEDS,Dinner.COTTAGE_BREAD,Dinner.OAT_APPLE_SEEDS,Dinner.SAVORY_TOAST,Dinner.COTTAGE_OATS)
-    slot == MealSlot.SNACK -> listOf(Dinner.RICE_BALLS,Dinner.EGG_TOMATO,Dinner.LENTIL_SNACK,
+    slot == MealSlot.SNACK -> listOf(Dinner.OAT_CRISPS,Dinner.BANANA_DRINK,Dinner.BERRY_CREAM,
+        Dinner.RICE_BALLS,Dinner.EGG_TOMATO,Dinner.LENTIL_SNACK,
         Dinner.CARROT_DIP,Dinner.BERRY_DRINK,Dinner.SWEET_SPREAD,Dinner.APPLE_SEEDS,Dinner.COTTAGE_APPLE,Dinner.COTTAGE_OATS)
-    else -> listOf(Dinner.SALMON_POTATO,Dinner.SALMON_RICE,Dinner.MUSHROOM_RISOTTO,
+    else -> listOf(Dinner.TOMATO_STEW,Dinner.CHICKPEA_CRUMBLE,Dinner.COLD_SOUP,
+        Dinner.BUCKWHEAT_CAKES,Dinner.STUFFED_SWEET,Dinner.CHICKEN_WRAP,Dinner.FISH_PIE,Dinner.SALMON_BOX,
+        Dinner.SALMON_POTATO,Dinner.SALMON_RICE,Dinner.MUSHROOM_RISOTTO,
         Dinner.BUCKWHEAT_BOX,Dinner.SWEET_CHICKEN,Dinner.BROCCOLI_SOUP,Dinner.MUSHROOM_LENTILS,
         Dinner.SALMON_CAKES,Dinner.CHICKEN_BEAN,Dinner.EGG_BAKE,Dinner.CHICKEN_PATTY,Dinner.SEED_RICE,
         Dinner.CHICKEN_RICE,Dinner.CHICKEN_POTATO,Dinner.CHICKEN_BREAD,
         Dinner.RICE_CHICKPEA,Dinner.LENTIL_RICE,Dinner.COTTAGE_BREAD)
+}
+
+// Compare recipes independently of the portion variants considered by the search.
+private val proteinSources = setOf(PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.EGG,
+    PantryItem.COTTAGE, PantryItem.YOGURT, PantryItem.CHICKPEAS, PantryItem.LENTILS)
+private val sides = setOf(PantryItem.OATS, PantryItem.BUCKWHEAT, PantryItem.POTATO,
+    PantryItem.SWEET_POTATO, PantryItem.RICE, PantryItem.RYE)
+private val varietyCost = Dinner.entries.associateWith { dish ->
+    val protein = dish.grams.filterKeys { it in proteinSources }.maxByOrNull { (item,g) -> item.protein * g }?.key
+    val side = dish.grams.filterKeys { it in sides }.maxByOrNull { (item,g) -> item.carbs * g }?.key
+    Dinner.entries.associateWith { other ->
+        (if (protein != null && protein in other.grams) 42 else 0) +
+            (if (side != null && side in other.grams) 26 else 0)
+    }
 }
 
 private data class Combination(val plates:List<DinnerBatch> = emptyList(), val kcal:Int=0,
@@ -96,6 +115,8 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
         val blocked = profile.blocked
         val liked = profile.preferred
         val avoided=profile.avoidedDishes
+        val time = prepTarget(date,slot)
+        val yesterday = previous[slot]?.dish
         val candidates = options.filter { dish -> dish !in avoided && dish.grams.keys.none { it in blocked } }.flatMap { dish ->
             val custom = saved?.takeIf { it.dish == dish }
             val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
@@ -105,7 +126,9 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
             val bonus = when {
                 custom != null -> 300.0
                 paired == dish && repeat == 1 -> 85.0
-                else -> -repeat*112.0 - frequency*46.0
+                else -> -repeat*112.0 - frequency*46.0 -
+                    (dish.prepMinutes-time).coerceAtLeast(0)*4.0 -
+                    (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
             } + (if (dish.grams.keys.any { it in liked }) 16 else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
@@ -131,7 +154,10 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
             val protein = state.protein+b.protein
             val fat = state.fat+b.fat
             val carbs = state.carbs+b.carbs
-            val penalty = state.penalty + cost + if (state.plates.any { it.dish==b.dish }) 180 else 0
+            val costs = varietyCost.getValue(b.dish)
+            val penalty = state.penalty + cost + state.plates.sumOf {
+                if (it.dish == b.dish) 180 else costs.getValue(it.dish)
+            }
             // Logged meals may lack macros. Only assess the share proposed here.
             val score = penalty + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +

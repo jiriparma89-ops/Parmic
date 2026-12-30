@@ -97,6 +97,14 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
         (shifts[date] in setOf("R","R2","SD") && slot == MealSlot.LUNCH) ||
         (shifts[date] in setOf("N","N2") && slot == MealSlot.DINNER)
 
+    // A soft preference only. Longer preparation is better than skipping a safe meal.
+    internal fun prepTarget(day: LocalDate, slot: MealSlot): Int = when {
+        packed(day,slot) -> 15
+        slot == MealSlot.SNACK && shifts[day] in setOf("R","R2","SD","N","N2") -> 10
+        slot == MealSlot.BREAKFAST && shifts[day] in setOf("R","R2","SD") -> 10
+        else -> 30
+    }
+
     fun options(slot: MealSlot, day: LocalDate = start): List<DinnerBatch> {
         val packed = packed(day,slot)
         val choices = when {
