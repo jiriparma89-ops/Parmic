@@ -204,7 +204,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     body.addView(TextView(this).apply {
         text="Nové suroviny povol až po kontrole složení a stop alergenů. Výluky a neoblíbené suroviny mají přednost."
     })
-    val extras=selectFoods("Maso, ryby a další suroviny • zkontrolovat",extraFoods.toList(),original?.enabledExtras ?: mixedMenu,mixed=true)
+    val extras=selectFoods("Maso, ryby a další suroviny • zkontrolovat",extraFoods.toList(),original?.menuFoods ?: mixedMenu,mixed=true)
     val favorites=selectFoods("Oblíbené potraviny",items,original?.favorites.orEmpty())
     val dislikes=selectFoods("Neoblíbené • vynechat",items,original?.dislikes.orEmpty())
     body.addView(confirmation)
@@ -250,7 +250,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
         val p=CoreProfile(from,to,date,age.text.toString().toIntOrNull() ?: 0,height.text.toString().toIntOrNull() ?: 0,
             choices.first().isChecked,activity.selectedItemPosition,capacity.text.toString().ifBlank { "0" }.toIntOrNull() ?: -1,
             excluded,budget,selected,customRestrictions=notes.text.toString().trim(),
-            favorites=favorites,dislikes=dislikes,enabledExtras=extras,foodRules=entered())
+            favorites=favorites,dislikes=dislikes,enabledExtras=extras,foodRules=entered(),noExtras=extras.isEmpty())
         p.error(today)?.let { return@setOnClickListener warn(it) }
         val later=p.alternativeDeadline(today)
         if(later==null) {

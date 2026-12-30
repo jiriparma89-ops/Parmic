@@ -72,18 +72,25 @@ internal fun stockExpiry(kitchen: Map<String,*>) = PantryItem.entries.mapNotNull
     item to (runCatching { LocalDate.parse(value.toString()) }.getOrNull() ?: LocalDate.MIN)
 }.toMap()
 
-internal fun datedShopping(days: Map<LocalDate,List<DinnerBatch>>, stock: Map<PantryItem,Int>,
-    expires: Map<PantryItem,LocalDate>): Map<PantryItem,Int> {
-    val available = stock.toMutableMap()
-    val missing = mutableMapOf<PantryItem,Int>()
-    for ((date, batches) in days.toSortedMap()) for (batch in batches) {
+// Reserve earlier meals first. The same allocation supplies the calendar detail and the cart.
+internal class PantryAllocation(stock:Map<PantryItem,Int>,private val expires:Map<PantryItem,LocalDate>) {
+    private val available=stock.toMutableMap()
+    fun reserve(date:LocalDate,batch:DinnerBatch):Map<PantryItem,Int> = buildMap {
         for ((item,grams) in batch.perPlate) {
             val left = if (date > (expires[item] ?: LocalDate.MAX)) 0 else available[item] ?: 0
             val balance = left - grams * batch.portions
             available[item] = balance.coerceAtLeast(0)
-            if (balance < 0) missing[item] = (missing[item] ?: 0) - balance
+            if (balance < 0) put(item,-balance)
         }
     }
+}
+
+internal fun datedShopping(days: Map<LocalDate,List<DinnerBatch>>, stock: Map<PantryItem,Int>,
+    expires: Map<PantryItem,LocalDate>): Map<PantryItem,Int> {
+    val pantry=PantryAllocation(stock,expires)
+    val missing=mutableMapOf<PantryItem,Int>()
+    for ((date,batches) in days.toSortedMap()) for(batch in batches)
+        pantry.reserve(date,batch).forEach { (item,g) -> missing[item]=(missing[item] ?: 0)+g }
     return missing
 }
 

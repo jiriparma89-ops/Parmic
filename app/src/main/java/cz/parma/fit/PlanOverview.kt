@@ -7,7 +7,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
-    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.", val snack:DinnerBatch?=null) {
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.", val snack:DinnerBatch?=null,
+    val shortages:Map<MealSlot,Map<PantryItem,Int>> = emptyMap()) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -95,6 +96,7 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
     val stock=if(offset==0) kitchen else kitchen.filterKeys { key -> PantryItem.entries.none { it.name==key } }
     val issues=mutableMapOf<LocalDate,String>()
     val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count,issues)
+    val pantry=PantryAllocation(PantryItem.entries.associateWith { stock[it.name] as? Int ?: 0 },stockExpiry(stock))
     return sessions.map { training ->
         val date=training.day
         val person=profileOn(date,settings)
@@ -106,7 +108,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
             energyPlan(date,settings)?.reason.orEmpty() + (if(offset==0) "" else " V dalším období už nepočítám s dnešními zásobami."),previous in setOf("N","N2"),
             profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal,
             if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "",
-            person?.optionalSnack(choices,DailyGoal.on(date,settings)?.kcal,intake[date]?.kcal))
+            person?.optionalSnack(choices,DailyGoal.on(date,settings)?.kcal,intake[date]?.kcal),
+            ordered.mapValues { pantry.reserve(date,it.value) })
     }
 }
 

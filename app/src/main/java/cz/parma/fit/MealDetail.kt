@@ -7,12 +7,30 @@ import kotlin.math.roundToInt
 
 internal val DinnerBatch.kilojoules get()=(kcal*4.184).roundToInt()
 
+// Cooked and peeled ingredients already specify the weighed state in the catalog.
+private val PantryItem.weighedLabel get() = when (this) {
+    PantryItem.TOMATO, PantryItem.CUCUMBER, PantryItem.BANANA, PantryItem.APPLE -> "$label (za syrova)"
+    PantryItem.OATS, PantryItem.SEEDS -> "$label (v suchém stavu)"
+    else -> label
+}
+
 internal fun DinnerBatch.recipeText()=buildString {
+    val grams = perPlate.values.sum()
     appendLine("Na porci ≈ $kcal kcal • $kilojoules kJ")
     appendLine("Bílkoviny $protein g • tuky $fat g • sacharidy $carbs g")
     appendLine()
-    for((food,g) in perPlate) appendLine("${food.label} • $g g")
-    if(portions>1) appendLine("Na $portions porcí vynásob každé množství číslem $portions.")
+    if (portions == 1) appendLine("1 porce • $grams g surovin")
+    else {
+        appendLine("Celá dávka • $portions × $grams g = ${grams * portions} g surovin")
+        appendLine("Na 1 porci / na celou dávku")
+    }
+    for ((food,g) in perPlate) {
+        append("${food.weighedLabel} • $g g")
+        if (portions > 1) append(" / ${g * portions} g")
+        appendLine()
+    }
+    appendLine("Suroviny važ v uvedeném stavu před sestavením jídla. Součet nezahrnuje přidanou vodu.")
+    if (portions > 1) appendLine("Množství vody v postupu platí pro jednu porci.")
     val method=dish.method
     appendLine()
     appendLine(method.substringBefore(". ")+".")
@@ -20,7 +38,8 @@ internal fun DinnerBatch.recipeText()=buildString {
         appendLine("${i+1}. $text")
     }
     appendLine()
-    append(labelCheck)
+    appendLine(labelCheck)
+    appendLine(dish.inspiration)
 }
 
 internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->Unit):ScrollView {
@@ -41,8 +60,13 @@ internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->
                     Toast.makeText(context,"Plán se změnil. Otevři jej znovu.",Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
+                val shopping=row.shortages[slot]?.let { missing ->
+                    if(missing.isEmpty()) "Zapsané zásoby na dávku stačí."
+                    else "Na celou dávku po dřívějších jídlech chybí\n"+
+                        missing.entries.joinToString("\n") { (food,g) -> "${food.weighedLabel} • $g g" }
+                }.orEmpty()
                 val dialog=AlertDialog.Builder(context).setTitle(meal.dish.label)
-                    .setMessage(meal.recipeText()).setNegativeButton("Zpět",null)
+                    .setMessage(meal.recipeText()+"\n"+shopping).setNegativeButton("Zpět",null)
                 if(row.training.day in LocalDate.now()..LocalDate.now().plusDays(30))
                     dialog.setPositiveButton("Vyměnit jídlo"){_,_->
                         if(current()){

@@ -33,7 +33,7 @@ class PracticalMenuTest {
         val p=mixed.copy(foodRules=FoodRules("ryby","laktóza","kuřecí"))
         assertTrue(p.blocked.containsAll(listOf(PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.COTTAGE)))
         assertTrue(mixed.copy(foodRules=FoodRules(avoid="vegetarián")).blocked.containsAll(listOf(PantryItem.SALMON,PantryItem.CHICKEN)))
-        assertTrue(mixed.copy(enabledExtras=emptySet()).blocked.containsAll(mixedMenu))
+        assertTrue(mixed.copy(enabledExtras=emptySet(),noExtras=true).blocked.containsAll(mixedMenu))
     }
 
     @Test fun weekOfPracticalMealsAndCart() {

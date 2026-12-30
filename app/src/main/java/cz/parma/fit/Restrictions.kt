@@ -20,8 +20,16 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.PASTA,"těstoviny","špagety","nudle","pasta")
     names(PantryItem.CHICKEN,"maso","drůbež","drůbeží maso")
     for(word in listOf("vegetarián","vegetariánská strava","vegetariánství","vegetarian"))
-        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON))
+        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.COD,PantryItem.TURKEY))
     names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
+    names(PantryItem.COD,"treska","treska obecná","tresku")
+    names(PantryItem.TURKEY,"krůta","krůtí","krůtí maso")
+    names(PantryItem.PEPPER,"paprika","papriky","červená paprika")
+    names(PantryItem.SPINACH,"špenát","špenátu")
+    names(PantryItem.ONION,"cibule","cibuli")
+    names(PantryItem.GARLIC,"česnek","česneku")
+    for(word in listOf("ryba","ryby","rybí maso","mořské ryby")) put(term(word),setOf(PantryItem.COD,PantryItem.SALMON))
+    for(word in listOf("maso","drůbež","drůbeží maso")) put(term(word),setOf(PantryItem.CHICKEN,PantryItem.TURKEY))
     names(PantryItem.OIL,"olej")
     names(PantryItem.COTTAGE,"cottage")
     names(PantryItem.SEEDS,"semínka","slunečnice","slunečnicová semínka")
@@ -91,12 +99,14 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-internal val extraFoods = setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
+private val kitchenBasics=setOf(PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
+    PantryItem.PEPPER,PantryItem.GARLIC,PantryItem.ONION)
+internal val extraFoods = kitchenBasics + setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
     PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.BUCKWHEAT, PantryItem.BLUEBERRY,
     PantryItem.SALMON, PantryItem.MUSHROOM, PantryItem.SWEET_POTATO, PantryItem.PASTA)
 
-// Only preselect these in the new-profile editor, before explicit review.
-internal val mixedMenu = setOf(PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.OIL,
+// An explicit empty selection is persisted separately from the legacy default.
+internal val mixedMenu = kitchenBasics + setOf(PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.OIL,
     PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.COTTAGE, PantryItem.PASTA, PantryItem.BLUEBERRY)
 
 internal data class FoodRules(
@@ -117,13 +127,18 @@ internal const val labelCheck="Ověř složení na etiketě i možné stopy aler
 
 internal fun FoodRules.medical(other:String)=restrictions(listOf(other,allergies,intolerances).joinToString(","))
 internal val CoreProfile.medical get()=foodRules.medical(customRestrictions)
+internal val CoreProfile.menuFoods get() = when {
+    noExtras -> emptySet()
+    enabledExtras.isEmpty() -> mixedMenu
+    else -> enabledExtras
+}
 internal val CoreProfile.blocked: Set<PantryItem> get() {
     val strict=excluded+medical.blocked
     val dairy=if(PantryItem.YOGURT in strict) setOf(PantryItem.COTTAGE) else emptySet()
     // The catalog has no complete bill of ingredients for purchased bread.
     val composite=if(excluded.isNotEmpty() || customRestrictions.isNotBlank() ||
         foodRules.allergies.isNotBlank() || foodRules.intolerances.isNotBlank()) setOf(PantryItem.RYE) else emptySet()
-    return strict+dairy+composite+dislikes+restrictions(foodRules.avoid).items+(extraFoods-enabledExtras)
+    return strict+dairy+composite+dislikes+restrictions(foodRules.avoid).items+(extraFoods-menuFoods)
 }
 
 internal val CoreProfile.preferred get()=(favorites+restrictions(foodRules.prefer).items)-blocked
@@ -146,10 +161,12 @@ internal fun FoodRules.summary(other:String):String=buildString {
 }
 
 internal fun CoreProfile.foodNotice()=buildString {
-    val skipped=blocked-(extraFoods-enabledExtras)
+    val skipped=blocked-(extraFoods-menuFoods)
     if(skipped.isNotEmpty() && medical.unknown.isEmpty()) appendLine("Vynechám • "+skipped.joinToString { it.label })
     if(PantryItem.RYE in blocked && !canReuseDiary) appendLine("Chléb může mít další přísady, proto ho vynechávám.")
-    if(enabledExtras.isEmpty() && medical.unknown.isEmpty())
+    if(noExtras && medical.unknown.isEmpty())
         appendLine("V profilu nejsou povolené další suroviny. Pro kuře, rybu či těstoviny zkontroluj výběr v části Maso, ryby a další suroviny.")
+    if(!noExtras && enabledExtras.isEmpty() && medical.unknown.isEmpty())
+        appendLine("Běžný výběr podle omezení. Suroviny můžeš změnit v profilu.")
     append(foodRules.summary(customRestrictions))
 }
