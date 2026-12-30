@@ -85,7 +85,9 @@ def check_month(today):
         tree,_ = find(title+"Jídla")
         menu = collect('meals-'+str(day),tree)
         assert "Neověřené omezení" not in menu
-        assert not any(food in menu.casefold() for food in ["jogurt","cottage","žitný chléb","hummusem","cizrnový dip"])
+        assert "Vynechám •" in menu and "Ověř složení" in menu
+        recipes=menu.split("Navržené časy • odhady na porci",1)[1]
+        assert not any(food in recipes.casefold() for food in ["jogurt","cottage","žitný chléb","hummusem","cizrnový dip"])
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
         for meal in ["Snídaně","Oběd","Svačina","Večeře"]:
             assert re.search(meal+r' • .+ ≈ [1-9]\d* kcal',menu), menu
