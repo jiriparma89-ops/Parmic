@@ -1,6 +1,10 @@
 set -euo pipefail
 pkg=cz.parma.fit.preview
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
+# Reproduce an afternoon on the emulator for the time-sensitive recovery fixture.
+adb shell settings put global auto_time_zone 0
+adb shell cmd alarm set-timezone America/Denver
+adb shell date
 old=46
 adb install old.apk
 dir=shared_prefs
