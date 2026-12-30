@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import date, timedelta
 import re,sys,time,subprocess as sp,xml.etree.ElementTree as ET
 
 code=sys.argv[1]
@@ -49,6 +50,46 @@ def tap(label,scroll=False):
     shell('input','tap',*point)
     time.sleep(1)
 
+def open_date(day):
+    # ListView recycles its children. Find the row by local date, never by position.
+    target = f"{day.day}. {day.month}."
+    for _ in range(18):
+        tree = nodes()
+        for row in tree:
+            label = ' '.join(row.get('text','').split())
+            if not re.search(r'(?<!\d)' + re.escape(target) + r'\s+•', label):
+                continue
+            x,y,r,b = map(int,re.findall('[0-9]+',row.get("bounds")))
+            if b-y < 22:
+                continue
+            collect('calendar-'+str(day),tree)
+            shell('input','tap',(x+r)//2,(y+b)//2)
+            return
+        view = next(n for n in tree if n.get('class')=='android.widget.ListView')
+        x,y,r,b = map(int,re.findall('[0-9]+',view.get("bounds")))
+        shell('input','swipe',(x+r)//2,b-65,(x+r)//2,y+65,220)
+        time.sleep(1)
+    raise RuntimeError('No calendar row for '+str(day))
+
+def check_month(today):
+    tap("Plán na 31 dní",scroll=True)
+    find("31 dní • plán podle směn")
+    for day in (today,today+timedelta(days=30)):
+        open_date(day)
+        title = f"{day.day}. {day.month}. {day.year} • "
+        tree,_ = find(title+"Pohyb")
+        collect('movement-'+str(day),tree)
+        tap("Jídla")
+        tree,_ = find(title+"Jídla")
+        menu = collect('meals-'+str(day),tree)
+        assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
+        for meal in ["Snídaně","Oběd","Svačina","Večeře"]:
+            assert re.search(meal+r' • .+ ≈ [1-9]\d* kcal',menu), menu
+        assert menu.count(" g • S ")>=4 and menu.count(" g • T ")>=4, menu
+        print("PASS calendar detail, goal and 4 meals with macros",day,flush=True)
+        tap("Zpět")
+    tap("Zavřít")
+
 def check():
     today=Path('today').read_text().strip()
     assert today==shell('date','+%F')
@@ -60,6 +101,7 @@ def check():
         return
 
     find("Aktivní regenerace")
+    check_month(date.fromisoformat(today))
     tree,_=find("Dnešní pohyb",scroll=True)
     collect("today",tree)
     tap("Statistiky")
