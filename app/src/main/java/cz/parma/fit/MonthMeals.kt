@@ -27,7 +27,7 @@ private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<Str
     val verified=intake+bad.associateWith { null }
     // A corrupt saved plan must not become a fabricated recipe or an automatic overwrite.
     val draft = try {
-        WeekPlan(today,inputs,verified[today],schedule,true,workout,horizon=count,datedIntake=verified,hasProfile=true,
+        WeekPlan(today,inputs,verified[today],schedule,true,workout,horizon=count,datedIntake=verified,hasProfile=true,avoidDishes={profileOn(it,settings)?.avoidedDishes.orEmpty()},
             excluded={ profileOn(it,settings)?.blocked })
     } catch (_: IllegalArgumentException) {
         days.forEach { issues?.put(it,"Nelze načíst uložený jídelníček. Ověř zálohu.") }

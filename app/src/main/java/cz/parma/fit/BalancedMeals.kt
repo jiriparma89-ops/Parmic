@@ -95,7 +95,8 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
         saved?.let { options.add(it.dish) }
         val blocked = profile.blocked
         val liked = profile.preferred
-        val candidates = options.filter { dish -> dish.grams.keys.none { it in blocked } }.flatMap { dish ->
+        val avoided=profile.avoidedDishes
+        val candidates = options.filter { dish -> dish !in avoided && dish.grams.keys.none { it in blocked } }.flatMap { dish ->
             val custom = saved?.takeIf { it.dish == dish }
             val variants = if (custom != null) listOf(custom) else portions.getValue(dish)
             val repeat = earlier.takeLast(12).count { it.dish==dish }

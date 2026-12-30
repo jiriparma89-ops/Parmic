@@ -40,8 +40,32 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
         "lískový ořech","lískové ořechy","mandle","kešu","arašídy","arašíd","pistácie","pekanové ořechy",
         "para ořechy","makadamové ořechy","jahoda","jahody","kiwi","hruška","hrušky","broskev","broskve",
         "pomeranč","pomeranče","švestka","švestky","třešně","sezam")) put(term(name),emptySet())
-    names(PantryItem.LENTILS,"čočka","čočku")
+    names(PantryItem.LENTILS,"čočka","čočku","čočky","čočce")
+    // Only whole aliases. No mixed fruit products or unspecified bread.
+    for(name in listOf(
+        "ananas","ananasu","ananasem","ananasy","ananasů","ananasům","ananasech",
+        "ananasovník","ananasovník chocholatý","pineapple","ananasový džus","ananasová šťáva",
+        "ananasový koncentrát","sušený ananas","kompotovaný ananas","bromelain","bromelin",
+        "meruňka","meruňky","meruňku","meruňce","meruňkou","meruněk","meruňkám","meruňkách","meruňkami",
+        "meruňka obecná","marhule","marhuľa","marhuľu","apricot","apricots",
+        "meruňkové jádro","meruňková jádra","meruňkový olej","meruňkový džem","meruňkové pyré",
+        "meruňkový nektar","sušené meruňky","meruňková šťáva","meruňkový kompot",
+        "máku","mákem","maková semínka","makový olej","ořechů","ořechy stromové",
+        "mandlí","mandlová mouka","mandlový olej","buráky","arašídové máslo","arašídů",
+        "jahod","jahodu","broskví","broskev obecná","hrušku","sezamu","tahini"
+    )) put(term(name),emptySet())
+    for(name in listOf("syrovátka","kasein","mléka","mléčné bílkoviny","sušené mléko"))
+        put(term(name),setOf(PantryItem.YOGURT,PantryItem.COTTAGE))
+    for(name in listOf("vajec","vaječný žloutek","vaječná bílkovina","bílek","žloutek"))
+        put(term(name),setOf(PantryItem.EGG))
 }
+
+private val hummusNames=setOf("humus","hummus","humusu","hummusu","humusem","hummusem","houmous","hummous","cizrnovy dip","cizrnova pomazanka")
+private val hummusDishes=setOf(Dinner.CHICKPEA_DIP,Dinner.CARROT_DIP,Dinner.SAVORY_TOAST,
+    Dinner.CHICKPEA_POTATO_BOX,Dinner.SWEET_SPREAD)
+private fun String.terms()=split(',', ';','\n').map { it.trim() }.filter { it.isNotEmpty() }
+internal val CoreProfile.avoidedDishes:Set<Dinner> get()=
+    if(foodRules.avoid.terms().any { term(it) in hummusNames }) hummusDishes else emptySet()
 
 internal data class Restrictions(val items:Set<PantryItem>,val unknown:List<String>) {
     val blocked get()=if(unknown.isEmpty()) items else PantryItem.entries.toSet()
@@ -56,7 +80,7 @@ internal fun restrictions(text:String):Restrictions {
     val blocked=mutableSetOf<PantryItem>()
     val unknown=mutableListOf<String>()
     for(value in text.split(',', ';','\n').map { it.trim() }.filter { it.isNotEmpty() }) {
-        val key=term(value).removePrefix("alergie na ").removePrefix("bez ")
+        val key=term(value).removePrefix("alergie na ").removePrefix("intolerance na ").removePrefix("bez ")
         val mapped=ingredients[key]
         if(mapped==null) unknown.add(value) else blocked.addAll(mapped)
     }
@@ -108,7 +132,7 @@ internal fun FoodRules.summary(other:String):String=buildString {
     if(avoid.isNotBlank()) appendLine("Nechutná mi • $avoid")
     if(prefer.isNotBlank()) appendLine("Preferuji • $prefer")
     if(limits.unknown.isNotEmpty()) appendLine(limits.notice())
-    val taste=restrictions(listOf(avoid,prefer).joinToString(","))
+    val taste=restrictions((avoid.terms().filterNot { term(it) in hummusNames }+prefer.terms()).joinToString(","))
     if(taste.unknown.isNotEmpty()) appendLine("Mimo katalog chutí • "+taste.unknown.joinToString())
     append(labelCheck)
 }

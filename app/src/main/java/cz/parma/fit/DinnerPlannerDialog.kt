@@ -44,7 +44,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
-        horizon=31, datedIntake=dated,hasProfile=true, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
+        horizon=31, datedIntake=dated,hasProfile=true,avoidDishes={profileOn(it,goals)?.avoidedDishes.orEmpty()}, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }

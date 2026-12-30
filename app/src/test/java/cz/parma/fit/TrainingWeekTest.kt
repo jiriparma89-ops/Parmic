@@ -22,7 +22,7 @@ class TrainingWeekTest {
         assertTrue(rows[2].plan.title.contains("Po noční"))
         assertEquals(CoachMode.BIKE,rows[3].plan.mode)
         assertEquals(Mix(10,4,1),rows[4].plan.mix)
-        assertTrue(rows[5].plan.steps.isEmpty())
+        assertTrue(rows[5].plan.steps.isNotEmpty() && rows[5].plan.easy)
         assertEquals(CoachMode.WALK,rows[6].plan.mode)
         assertEquals(before,prefs)
     }
@@ -49,6 +49,6 @@ class TrainingWeekTest {
         val done = GuidedPlan("Dokončeno",emptyList(),"")
         val after = trainingWeek(today,done,prefs,true)
         assertSame(done,after.first().plan)
-        assertTrue(after[2].plan.steps.isEmpty())
+        assertTrue(after[2].plan.steps.isNotEmpty() && after[2].plan.easy)
     }
 }

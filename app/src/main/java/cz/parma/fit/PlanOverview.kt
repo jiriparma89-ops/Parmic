@@ -75,8 +75,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
     val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count,issues)
     return sessions.map { training ->
         val date=training.day
-        val allowed=profileOn(date,settings)?.blocked
-        val choices=meals[date].orEmpty().filterValues { it.allowedFor(allowed) }
+        val person=profileOn(date,settings)
+        val choices=meals[date].orEmpty().filterValues { it.allowedFor(person?.blocked,person?.avoidedDishes.orEmpty()) }
         val previous=shifts?.optString(date.minusDays(1).toString())
         val times=mealTimes(training.shift,previous)
         val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
