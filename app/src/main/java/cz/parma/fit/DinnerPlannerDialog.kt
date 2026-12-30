@@ -35,23 +35,23 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
         AlertDialog.Builder(this).setTitle("Návrhy pozastaveny").setMessage(profile.foodNotice()+" Uprav omezení v osobním profilu.").setPositiveButton("Zavřít",null).show()
         return
     }
-    val dated = MealIntake.period((0L..29L).map(today::plusDays),goals["foods"])
+    val dated = MealIntake.period((0L..30L).map(today::plusDays),goals["foods"])
     val intake = dated[today]
     val rawShifts = checkedShifts(goals["shifts"])
-    val shifts = (-1L..29L).map { today.plusDays(it) }.associateWith {
+    val shifts = (-1L..30L).map { today.plusDays(it) }.associateWith {
         rawShifts?.optString(it.toString()).orEmpty()
     }
     val workout = workoutMeal(today, java.time.Instant.now(), java.time.ZoneId.systemDefault(), shifts[today],
         diaryPrefs("guided_session_v1", Activity.MODE_PRIVATE).all, activity, intake, goals["foods"])
     val plan = runCatching { WeekPlan(today, prefs.all, intake, shifts, withSnack = true, workout = workout,
-        horizon=30, datedIntake=dated,hasProfile=true, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
+        horizon=31, datedIntake=dated,hasProfile=true, excluded={ profileOn(it,goals)?.blocked }) }.getOrNull() ?: run {
         Toast.makeText(this, "Plán nelze načíst. Uložená data zůstala zachována.", Toast.LENGTH_LONG).show()
         return
     }
     // Auto-fill the editable preview only. Until explicit save, even a conflicting
     // old plan remains intact in storage and can be reopened after a profile change.
-    val length = if(month) 30 else plan.length
-    plan.length = 30
+    val length = if(month) 31 else plan.length
+    plan.length = 31
     plan.automaticMeals(goals,training).forEach { (date,proposals) ->
         val budget=DailyGoal.on(date,goals)?.kcal
         if (budget != null) {
@@ -188,7 +188,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {
             AlertDialog.Builder(this).setTitle("Kolik dní od dneška?")
-                .setItems((1..30).map { it.toString() }.toTypedArray()) { _, index ->
+                .setItems((1..31).map { it.toString() }.toTypedArray()) { _, index ->
                     plan.length = index + 1
                     if (day !in plan.days) day = today
                     render()

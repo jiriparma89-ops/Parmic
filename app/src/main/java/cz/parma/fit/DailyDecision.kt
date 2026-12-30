@@ -16,7 +16,7 @@ internal fun plannedTrainingText(today:LocalDate, from:LocalDate, until:LocalDat
         if(visible.isEmpty()) append(when {
             until<=today -> "Minulé období • viz zaznamenané aktivity."
             loading -> "Přepočítávám plán…"
-            else -> "Pro toto období otevři výhled v plánu na 30 dní."
+            else -> "Pro toto období otevři výhled v plánu na 31 dní."
         })
         for((date,plan) in visible) {
             appendLine("${date.format(fmt)} • ${plan.title}")

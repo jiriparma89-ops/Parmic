@@ -40,6 +40,6 @@ internal fun MainActivity.showProgram(openPlan:()->Unit) {
         appendLine("\nPostup závisí na zvládnutých sestavách a spánku. Směna, koleno a aktuální únava mají přednost. Další týdny jsou předběžné.")
     }
     AlertDialog.Builder(this).setTitle("Týdenní rozbor").setMessage(text)
-        .setPositiveButton("Plán na 30 dní"){_,_-> openPlan() }
+        .setPositiveButton("Plán na 31 dní"){_,_-> openPlan() }
         .setNegativeButton("Zavřít",null).show()
 }

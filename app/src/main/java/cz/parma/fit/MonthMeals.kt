@@ -25,8 +25,8 @@ private fun projections(today:LocalDate, settings:Map<String,*>, kitchen:Map<Str
 internal fun monthMeals(today:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
     workout:WorkoutMeal?=null, intake:Map<LocalDate,MealIntake?> =
         MealIntake.period((0L..29L).map(today::plusDays),settings["foods"]),
-    training:Map<LocalDate,Int> = emptyMap()) =
-    projections(today,settings,kitchen,30,workout,intake,training)
+    training:Map<LocalDate,Int> = emptyMap(),count:Int=30) =
+    projections(today,settings,kitchen,count,workout,intake,training)
 
 internal fun plannedMeals(day:LocalDate, settings:Map<String,*>, kitchen:Map<String,*>,
     workout:WorkoutMeal?=null, minutes:Int=0) = projections(day,settings,kitchen,1,workout,MealIntake.period(listOf(day),settings["foods"]),mapOf(day to minutes)).getValue(day)
