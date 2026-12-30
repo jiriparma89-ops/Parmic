@@ -48,7 +48,11 @@ class SharedMenuTest {
             meals to missing
         }
         assertNotEquals(results[0].first[start],results[1].first[start])
-        assertEquals(Dinner.POTATO_BOX,results[1].first.getValue(start).getValue(MealSlot.LUNCH).dish)
+        // The new baked chickpea box is a valid portable lunch too.
+        val lunch=results[1].first.getValue(start).getValue(MealSlot.LUNCH)
+        assertEquals(Dinner.CHICKPEA_CRUMBLE,lunch.dish)
+        assertTrue("přenes v chladu" in lunch.dish.method)
+        assertTrue(lunch.perPlate.values.sum()<=580)
         assertEquals(Dinner.POTATO_BOX,results[2].first.getValue(start).getValue(MealSlot.DINNER).dish)
         assertNotEquals(results[2].second,results[3].second)
         assertTrue(results[3].second.values.sum() < results[2].second.values.sum())
