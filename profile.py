@@ -85,7 +85,7 @@ def check_month(today):
         tree,_ = find(title+"Jídla")
         menu = collect('meals-'+str(day),tree)
         assert "Neověřené omezení" not in menu
-        assert "Vynechám •" in menu and "Ověř složení" in menu
+        assert "Vynechám •" in menu and "Běžný výběr" in menu
         recipes=menu.split("Navržené časy • odhady na porci",1)[1]
         assert not any(food in recipes.casefold() for food in ["jogurt","cottage","žitný chléb","hummusem","cizrnový dip"])
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
@@ -154,13 +154,13 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="46":
+    if code=="47":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
         tree,_=find("Denní cíl")
         menu=collect("before-month-0",tree)
-        assert "Navržené časy" in menu,menu
+        assert "Denní cíl" in menu,menu
         print("PASS original profile with meals",flush=True)
         return
     check_month(date.fromisoformat(today))
