@@ -51,12 +51,23 @@ class ShiftMonthAuditTest {
                 assertTrue(plan.activeRecovery)
                 assertTrue("neúplná" in result.readiness)
             }
+            if(i==15L) {
+                assertTrue(plan.easy && !plan.activeRecovery)
+                assertEquals(24*60,plan.totalSeconds)
+                assertEquals(6,plan.mix?.strength)
+                assertTrue(plan.steps.any { it.moveId!=null })
+                assertTrue(plan.steps.none { it.cardio==CardioPhase.TEMPO })
+            }
             if(i==2L) assertEquals(1440,plan.totalSeconds)
             if(label=="300" || shifts[day]=="N" || shifts[day.minusDays(1)]=="N") assertTrue(plan.steps.isEmpty())
             assertEquals(30,month.size)
             assertSame(plan,month.first().training.plan)
             assertTrue(month.all { it.meals.size==4 && it.meals.values.sumOf { meal->meal.kcal }<=requireNotNull(it.goal?.kcal) })
             if(i%10 in listOf(3L,6L)) assertEquals(20L,observed[day])
+            java.io.File("build/reports/Day-$i.md").apply {
+                parentFile.mkdirs()
+                writeText(month.first().detail())
+            }
             println("$day|${shifts[day]}|$label|${sport?:"–"}|${plan.totalSeconds/60}|${plan.title}|${result.explanation?:plan.note.lineSequence().first()}".lineSequence().first())
             if(i==0L) java.io.File("build/reports/AdaptMonth.md").apply {
                 parentFile.mkdirs()
