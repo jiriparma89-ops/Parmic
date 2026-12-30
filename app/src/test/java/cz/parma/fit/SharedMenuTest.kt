@@ -57,7 +57,8 @@ class SharedMenuTest {
             assertTrue("chlad" in box.dish.method)
             assertTrue(box.perPlate.values.sum()<=580)
         }
-        assertNotEquals(results[1].first[start],night)
+        assertNotEquals(results[1].first,results[2].first)
+        assertNotEquals(night.getValue(MealSlot.LUNCH).dish,night.getValue(MealSlot.DINNER).dish)
         val remaining=2393-450-night.values.sumOf { it.kcal }
         val bonus=profileOn(start,nights)!!.optionalSnack(night,2393,450)
         assertTrue(remaining-(bonus?.kcal ?: 0) in 0..150)

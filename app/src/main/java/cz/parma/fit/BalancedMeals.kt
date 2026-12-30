@@ -145,7 +145,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 Dinner.BERRY_CREAM,Dinner.BANANA_CUP,Dinner.BANANA_DRINK,Dinner.COTTAGE_APPLE)
             val bonus = when {
                 custom != null -> 300.0
-                paired == dish && repeat == 1 -> 85.0
+                paired == dish && repeat == 1 -> 350.0
                 else -> -repeat*112.0 - frequency*46.0 -
                     (dish.prepMinutes-time).coerceAtLeast(0)*4.0 -
                     (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
@@ -177,7 +177,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             val carbs = state.carbs+b.carbs
             val costs = varietyCost.getValue(b.dish)
             val penalty = state.penalty + cost + state.plates.sumOf {
-                if (it.dish == b.dish) 300 else costs.getValue(it.dish) +
+                if (it.dish == b.dish) 1500 else costs.getValue(it.dish) +
                     (if (it.perPlate.keys.any { food -> food in b.perPlate && food in mains }) 200 else 0)
             }
             // Logged meals may lack macros. Only assess the share proposed here.

@@ -107,7 +107,7 @@ private fun WeekPlan.proposeDay(day: LocalDate, goal: DailyGoal?, earlier: List<
                 { candidate -> if (vary) earlier.count { it.dish == candidate.dish } else 0 },
                 { shoppingList(listOf(it), available).values.sum() },
                 { candidate -> result.values.count { it.dish == candidate.dish } },
-                { limit - it.kcal }
+                { limit - it.kcal }, { it.dish.name }
             )) ?: return null
         result[slot] = choice
         remaining -= choice.kcal
