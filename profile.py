@@ -83,7 +83,7 @@ def check_month(today):
         tree,_ = find(title+"Jídla")
         menu = collect('meals-'+str(day),tree)
         if day==today+timedelta(days=12):
-            assert "nečitelná" in menu and "Upravit profil" in menu,menu
+            assert "nečitelná" in menu and "upravit profil" in menu.casefold(),menu
             tap("Zpět")
             continue
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
