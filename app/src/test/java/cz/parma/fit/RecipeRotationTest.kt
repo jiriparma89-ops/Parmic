@@ -25,7 +25,7 @@ class RecipeRotationTest {
     }
 
     @Test fun rotationDoesNotOptIntoNewIngredients() {
-        val basic = month(person)
+        val basic = month(person.copy(noExtras=true))
         assertTrue(basic.distinct().size >= 18)
         assertTrue(basic.any { it in setOf(Dinner.CHICKPEA_CRUMBLE,Dinner.COLD_SOUP,Dinner.OAT_WRAP,
             Dinner.BANANA_DRINK,Dinner.OAT_CRISPS,Dinner.TOMATO_STEW) })

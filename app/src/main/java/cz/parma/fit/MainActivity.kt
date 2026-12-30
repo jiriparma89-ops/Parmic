@@ -317,6 +317,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Jídelníček a nákup") { openMeals() }
+        button("Kuchařka podle profilu") { openRecipeBook() }
         screen=design.pages[3]
         button("Přehled pohybu") { sports.show(selectedDate,stats=true) }
         button("Osobní pokrok • 7, 28 a 90 dní") { showProgressReport() }

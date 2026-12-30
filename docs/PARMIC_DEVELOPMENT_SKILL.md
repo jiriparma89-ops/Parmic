@@ -170,3 +170,6 @@ Při aktualizaci zachovat text i typ všech omezení. Ověřit diakritiku, celé
 
 ### Výživa po 0.8.17
 Kontroluj celý týden včetně směn, výměn a nákupu. Ověř gastronomické poměry, běžnou velikost jedné porce, dávku do krabiček a denní makra. Náhrada nesmí růst na dvojnásobek kvůli volnému rozpočtu. Doplňková svačina je samostatný návrh mimo nákup, dokud ji uživatel nepřidá. Stará volba potravin zůstává beze změny. Nový profil vyžaduje kontrolu omezení před uložením. U těstovin prověř pšenici, lepek, složení i stopy.
+
+### Kuchařka po 0.8.18
+Ověř alespoň 100 různých aktivních receptů bez výluk. Detail uvádí stav suroviny při vážení, porci, dávku a zdroj. Porovnej součet chybějících zásob s košíkem po odečtení starších porcí a spotřebě zásob. Směna může využít stejné jídlo připravené na dva dny. Nový explicitně prázdný výběr se ukládá zvlášť. Staré profily bez položek neměly údaj o důvodu prázdného seznamu. Používají běžnou nabídku se všemi výslovnými omezeními. Neprázdný seznam zůstává uzavřený.

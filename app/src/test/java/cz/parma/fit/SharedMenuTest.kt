@@ -7,7 +7,7 @@ import org.junit.Test
 class SharedMenuTest {
     private val start = LocalDate.of(2027,1,1)
     private val next = start.plusDays(1)
-    private val profile = CoreProfile(95.0,85.0,start.plusDays(200),40,180,true,1,60,setOf(PantryItem.EGG))
+    private val profile = CoreProfile(95.0,85.0,start.plusDays(200),40,180,true,1,60,setOf(PantryItem.EGG),noExtras=true)
     private val diary = """[{"day":"$start","time":"06:35","meal":"Snídaně","kcal":450},{"day":"$next","time":"02:05","meal":"Svačina","kcal":210}]"""
     private val base = mapOf("profile.$start" to profile.encode(),"dailyGoal.$start" to "LOSE:1900",
         "foods" to diary,"shifts" to """{"$start":"R","$next":"SD"}""")
