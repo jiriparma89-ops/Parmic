@@ -159,3 +159,6 @@ Porovnat dvě různé dokončené kombinace za 14 dní, nejnovější v posledn�
 
 ### Kontrola aktualizace z Preview 0.8.14
 Kontrolovat původní uložený profil a číslo sestavení. Porovnat dnešek s výhledem po hodinové sestavě, ranní směnu, staré záznamy 8+4, opakovaný import chůze a ručně omezenou výdrž. Chůze sama nedokládá intervaly ani sílu. Neznámé složení nebo nevyřešenou alergii nikdy neobcházet. Při prázdném menu rozlišit nečitelný deník, chybu zásob, poškozenou porci, omezení, nedostatek rozpočtu a již zaznamenaná jídla. Uložená data neměnit. Vydání ověřit na syntetickém profilu odděleně od fyzického telefonu.
+
+### Katalog a měsíční regenerace po 0.8.15
+Při aktualizaci zachovat text i typ všech omezení. Ověřit diakritiku, celé výrazy, pády a odvozené názvy. Neznámé zdravotní omezení musí zastavit automatický výběr. Při rozšiřování katalogu surovin ověřit i termíny, které dosud neměly přímý zdroj. Nepoužívat neověřené směsi. Neoblíbenou úpravu jídla vyhodnocovat odděleně od suroviny a zachovat ochranu při náhradách a nákupu. Ověřit 31 dní, návaznost výdrže, spánku, energie a skutečné zátěže. Pouhý počet dvou aktivních dní není důvod k odpočinku.

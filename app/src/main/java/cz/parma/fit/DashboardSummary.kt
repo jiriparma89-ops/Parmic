@@ -34,13 +34,13 @@ internal fun sleepLine(sleep: CoachSleep?, loading: Boolean): String = when {
 }
 
 // Show only the user's saved plan. A suggested recipe is not a recorded meal.
-internal fun nextMealLine(day: LocalDate, logged: Set<String>, settings: Map<String,*>, excluded:Set<PantryItem>?=emptySet()) : String {
+internal fun nextMealLine(day: LocalDate, logged: Set<String>, settings: Map<String,*>, excluded:Set<PantryItem>?=emptySet(),avoided:Set<Dinner> = emptySet()) : String {
     val pending = MealSlot.entries.filterNot { it.label in logged }
     if (pending.isEmpty()) return "Jídlo • všechny čtyři části dne zapsány"
     for (slot in pending) {
         val raw = settings[slot.key(day)] as? String ?: continue
         val batch = DinnerBatch.decode(raw) ?: return "Jídlo • zkontroluj uložený plán"
-        if(!batch.allowedFor(excluded)) continue
+        if(!batch.allowedFor(excluded,avoided)) continue
         return "${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal"
     }
     return "Jídlo • ${logged.size} druhů jídel zapsáno • bez dalšího plánu"

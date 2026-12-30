@@ -218,3 +218,6 @@ EnduranceTest kontroluje postup po skutečných dokončeních, omezení, cíl, r
 
 ### Návaznost výhledu na skutečná data po #127
 Prioritou je oprava prázdných jídel a automatického volna. Future97Test a ProfileUpgrade97Test rozlišují odpočinek, uvolnění, chůzi a překážky v plánování jídel. Pro ověření konkrétního telefonu zjistit verzi z dialogu Proč tento plán a místní důvod prázdného dne. Osobní snímky ani uživatelský deník do repozitáře nepatří.
+
+### Oprava rozpoznání omezení a zátěže
+RestrictionCatalogTest ověřuje modelový profil, bezpečnost známých a neznámých výrazů, výměny, nákup podle gramáží a rozdílné zatížení po lehkých dnech. U aktualizace porovnat uložený text, výsledek staré verze a nového kandidáta. Stav konkrétního telefonu vést odděleně od emulátoru.

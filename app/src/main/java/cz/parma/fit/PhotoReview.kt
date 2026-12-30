@@ -92,9 +92,10 @@ internal fun ComponentActivity.reviewFoodPhoto(uri: Uri, prefill: (PhotoPortion)
                 appendLine(portion.description)
                 appendLine("≈ ${portion.kcal} kcal • bílkoviny ${portion.protein} g • sacharidy ${portion.carbs} g • tuky ${portion.fat} g")
                 appendLine("USDA FoodData Central. Pouze zadané suroviny včetně oleje, pokud byl zadán. Do deníku lze přenést název, kcal a bílkoviny.")
-                val excluded=profileOn(java.time.LocalDate.now(),diaryPrefs("parma_fit",0).all)?.blocked
+                val person=profileOn(java.time.LocalDate.now(),diaryPrefs("parma_fit",0).all)
+                val excluded=person?.blocked
                 if(excluded!=null) appendLine("\nDalší nápady z místních receptů na jednu porci. Zkontroluj alergeny.")
-                for (batch in portion.recipes().filter { it.allowedFor(excluded) }) {
+                for (batch in portion.recipes().filter { it.allowedFor(excluded,person?.avoidedDishes.orEmpty()) }) {
                     appendLine("\n${batch.dish.label} • ≈ ${batch.kcal} kcal")
                     appendLine(batch.perPlate.entries.joinToString { (item,g) -> "${item.label} $g g" })
                     val missing = shoppingList(listOf(batch), amounts)

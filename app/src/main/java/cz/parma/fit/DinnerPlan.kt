@@ -291,5 +291,5 @@ internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
 
 
 // No assumption that an incomplete profile means “no allergies”.
-internal fun DinnerBatch.allowedFor(excluded: Set<PantryItem>?): Boolean =
-    excluded != null && perPlate.keys.none { it in excluded }
+internal fun DinnerBatch.allowedFor(excluded: Set<PantryItem>?, avoided:Set<Dinner> = emptySet()): Boolean =
+    excluded != null && dish !in avoided && perPlate.keys.none { it in excluded }

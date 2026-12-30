@@ -28,7 +28,7 @@ internal fun shiftOffers(now: LocalDateTime, prefs: Map<String,*>, kitchen: Map<
     val rows = runCatching { JSONArray(prefs["foods"] as? String ?: "[]") }.getOrNull()
         ?: return ShiftOffers(null,null)
     fun old(slot: MealSlot): DinnerBatch? =
-        (kitchen[slot.key(yesterday)] as? String)?.let { DinnerBatch.decode(it) }?.takeIf { profile==null || it.allowedFor(profile.blocked) }
+        (kitchen[slot.key(yesterday)] as? String)?.let { DinnerBatch.decode(it) }?.takeIf { profile==null || it.allowedFor(profile.blocked,profile.avoidedDishes) }
     val priority = if (previous in setOf("N","N2")) listOf(MealSlot.DINNER, MealSlot.SNACK, MealSlot.LUNCH)
         else listOf(MealSlot.LUNCH, MealSlot.SNACK, MealSlot.DINNER)
     val repeat = priority.filterNot { it in current.recorded }.firstNotNullOfOrNull { slot ->

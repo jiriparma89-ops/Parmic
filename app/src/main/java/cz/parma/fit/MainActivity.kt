@@ -1580,7 +1580,7 @@ class MainActivity : ComponentActivity() {
         }
         design.energy(diaryTotal(todayIntake).takeIf { todayIntake.isNotEmpty() })
         nextFood = if (profileOn(today,settings)==null) "Nastav profil a omezení" else if (null in todayIntake) "Jídlo • neúplný deník" else nextMealLine(today,loggedMeals,
-            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,profileOn(today,settings)?.blocked)
+            diaryPrefs("dinnerPlanV1",MODE_PRIVATE).all,profileOn(today,settings)?.blocked,profileOn(today,settings)?.avoidedDishes.orEmpty())
         goalSummary.text=DailyGoal.on(today,settings)?.summaryForDay(todayIntake)
             ?: "Cíl není nastaven. Můžeš si zvolit i cíl bez počítání kalorií."
         updateDashboardSummary()

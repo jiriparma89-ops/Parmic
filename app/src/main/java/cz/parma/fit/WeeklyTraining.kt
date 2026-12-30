@@ -28,6 +28,8 @@ internal class WeeklyTraining(private val today:LocalDate, private val completed
         }
     }
 
+    fun priorMinutes(day:LocalDate,days:Int)=(1..days).sumOf { minutes[day.minusDays(it.toLong())] ?: 0 }
+
     fun reserve(day:LocalDate, plan:GuidedPlan) {
         // A watch import and the guided timer may describe the same workout.
         minutes[day] = maxOf(minutes[day] ?: 0,plan.totalSeconds / 60)
