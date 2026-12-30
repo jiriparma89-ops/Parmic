@@ -69,7 +69,8 @@ class AdaptiveDayTest {
         assertEquals(original,recommend(listOf(first,second,timer(18,hour=15))).plan)
         assertEquals(original,recommend(listOf(first,timer(18,original.copy(focus=null)))).plan)
         val adjusted = recommend(listOf(first,second))
-        assertEquals(480,adjusted.plan.totalSeconds)
+        assertEquals(720,adjusted.plan.totalSeconds)
+        assertTrue(adjusted.plan.activeRecovery)
         assertTrue(adjusted.explanation.orEmpty().contains("podobné sestavě"))
         assertEquals(original,started.plan)
     }

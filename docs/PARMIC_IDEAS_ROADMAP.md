@@ -206,3 +206,6 @@ Větev cloud/activity91 integruje kalendář, přehled jídel a synchronizované
 
 ### Historie aktivit a aktivní výdej
 Implementováno v kandidátovi Preview 0.8.12. Filtry, detail se vzorky tepu a osobním pásmem, souhrny den/týden/měsíc a vazba na cíl. Ověření ActivityHistoryTest a ActivityPulseTest používá modelová data. Na telefonu ověřit dostupnost jednotlivých měření od Garminu v Health Connect, opakovaný import a shodu s hodinkami.
+
+### Návraty k osmi minutám
+Oprava po 0.8.12 ve větvi cloud/adapt93. Kritéria zahrnují rozlišení mezery v měření, omezené výdrže, krátkého i děleného spánku, předchozí zátěže, bolesti a vyžádaného zkrácení. Ověřit i stávající profil na emulátoru, sledovat zvlášť skutečné přenosy z telefonu.

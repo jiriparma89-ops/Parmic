@@ -26,6 +26,9 @@ class TrainingWindowPlanTest {
             assertTrue("Zklidnění" in short.steps.last().title)
             assertEquals(short,GuidedSession.decode(GuidedSession.start(short,day,0L).encode())?.plan)
             if (limit < 12) {
+                assertEquals(limit*60,short.totalSeconds)
+                val log=mapOf("completed.$day" to "STRENGTH:$limit")
+                assertEquals(limit,recentCompletions(day.plusDays(1),log::get).single().minutes)
                 assertNull(short.target)
                 assertEquals(CoachMode.STRENGTH,short.mode)
             } else {
@@ -34,7 +37,10 @@ class TrainingWindowPlanTest {
             }
         }
         assertTrue(lifePlan(CoachResult(plan),Movement(),null,true,false,30).plan.steps.isEmpty())
-        assertNull(lifePlan(CoachResult(plan),Movement(13000),null,false,false,30).plan.mix)
+        val reduced=lifePlan(CoachResult(plan),Movement(13000),null,false,false,30).plan
+        assertTrue(reduced.activeRecovery)
+        assertEquals(1200,reduced.totalSeconds)
+        assertFalse(reduced.steps.any { it.moveId!=null })
     }
 
     @Test fun shiftAndBedtimeUseTheSameStartForDisplayAndBudget() {

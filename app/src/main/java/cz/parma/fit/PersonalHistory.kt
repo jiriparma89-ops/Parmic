@@ -105,17 +105,17 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
         ?: history.deviation(day,types,movement,sport,if(timed.plan.activeRecovery) null else night)
         ?: return timed
     if (timed.plan.activeRecovery) return timed.copy(
-        plan=GuidedPlan("Úplný odpočinek",emptyList(),reason),explanation=reason,readiness="")
+        plan=GuidedPlan("Úplný odpočinek",emptyList(),reason),explanation=reason,readiness=timed.reducedReadiness())
     val mode = timed.plan.mode
     if (history.caution(day,types,false)==null && history.caution(day,types)!=null &&
         mode in setOf(CoachMode.WALK,CoachMode.BIKE) && timed.plan.totalSeconds>=720) {
         val note="$reason $REST_TIP"
         val gentle=recoveryPlan(mode,0,note,minOf(16,timed.plan.totalSeconds/60))
-        return timed.copy(plan=gentle,explanation=note,historyReason=null,readiness="")
+        return timed.copy(plan=gentle,explanation=note,historyReason=null,readiness=timed.reducedReadiness())
     }
-    val plan = timed.plan.easyHour() ?: GuidedPlan("${timed.plan.title.substringBefore(" • ")} • ${mode.title} 8 min",
-        guidedSteps(mode,2,"velmi lehce"),timed.plan.note,mode,target=timed.plan.target)
-    return timed.copy(plan=plan,readiness="",historyReason=null,explanation="$reason Dnes jen velmi lehce.")
+    val limit=if(history.caution(day,types,false)!=null) 12 else 16
+    val plan = timed.plan.easyHour() ?: timed.plan.unload(limit,reason)
+    return timed.copy(plan=plan,readiness=timed.reducedReadiness(),historyReason=null,explanation="$reason Dnes jen velmi lehce.")
 }
 
 internal fun PersonalHistory.weekWarning(day:LocalDate,settings:Map<String,*>)=caution(day,DayTypes(settings))

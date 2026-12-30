@@ -124,7 +124,8 @@ internal fun dailyAdvice(
         else -> null
     }
     val mainMinutes = when {
-        reduce != null -> 2
+        recovery.shorter || mainOverride == 2 -> 2
+        reduce != null -> 4
         mainOverride != null -> mainOverride
         goal == GoalKind.FITNESS && shift in setOf("D", "V") -> if (shortenHistory) 4 else 6
         else -> 4
@@ -241,12 +242,19 @@ internal fun coachForToday(
     }
     val change = if (manual == null && activity?.records.isNullOrEmpty() && adjust == null)
         progression(day, basePlan, completed, shift, goal, recovery) else null
+    val hardFeedback=change!=null && completed.firstOrNull()?.rating==Effort.HARD
     val single = when {
         change == null -> basePlan
         change.minutes == 0 -> GuidedPlan("Regenerační den • odpočinek", emptyList(),
             change.reason+" Při bolesti kolene zátěž vynech.")
+        hardFeedback && !recovery.shorter -> {
+            // Reduce active work even for a previously difficult ten-minute timer.
+            val steps=guidedSteps(sport,2,"velmi lehce")+
+                GuidedStep("Uvolnění vsedě",120,"Po zastavení se posaď, uvolni ramena a dýchej volně.")
+            GuidedPlan("Uvolnění • ${sport.title} 10 min",steps,change.reason,sport,activeRecovery=true)
+        }
         else -> dailyAdvice(now, shift, previous, goal, baseline, skipped, false, recovery,
-            today = day, lighten = change.minutes == 8, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
+            today = day, mainOverride = change.minutes - 6, selectedMode = sport, range = range)
     }
     val last = completed.firstOrNull()
     val dailyLimit = single.totalSeconds / 60
@@ -267,7 +275,7 @@ internal fun coachForToday(
         previous.isNotBlank() && baseline?.activityKnown == true && !baseline.hasActivity &&
         (baseline.sleep?.upperMinutes ?: -1) >= 420 && !nearBed && !evening &&
         !recovery.shorter && !recovery.lowEnergy && warning == null && (lighterHour || load?.adjustment != WeekAdjustment.LIGHT) &&
-        !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
+        !hardFeedback && !(last != null && last.day >= day.minusDays(7) && (last.rating == Effort.HARD ||
             (!legacy && last.mix == null && last.minutes < 10)))
     val limited = capacity != null && capacity < 12 && single.totalSeconds > capacity * 60
     val afterFull = actual.firstOrNull()?.let { it.day == day.minusDays(1) && it.minutes == 60 &&
@@ -278,7 +286,7 @@ internal fun coachForToday(
         baseline?.activityKnown == true && !baseline.hasActivity && (baseline.sleep?.upperMinutes ?: 0) >= 420 &&
         !nearBed && !evening && !recovery.shorter && !recovery.lowEnergy &&
         (activity?.history?.minutes?.get(day.minusDays(1)) ?: 0) <= 60
-    val adapted = if (automatic && single.steps.isNotEmpty() && !skipped && !recovery.shorter &&
+    val sleepAdjusted = if (automatic && single.steps.isNotEmpty() && !skipped && !recovery.shorter &&
         !nearBed && !evening && previous.isNotBlank() && shift in setOf("D","V","SD","R","R2") &&
         activity?.activityKnown == true && activity.records.isEmpty() && !activity.hasActivity &&
         profile?.paused != true && profile?.rapidChange != true && !sensitive && !repeatedHigh &&
@@ -286,6 +294,37 @@ internal fun coachForToday(
         sleepSession(day,activity,shift,capacity,observed?.minutes?.get(day.minusDays(1)),
             recovery.lowEnergy,sport,choice,debt,activity.sleepSignals.disrupted==true ||
                 activity.sleepSignals.irregular==true) else null
+    val cautious = if (automatic && single.steps.isNotEmpty() &&
+        !recovery.shorter && !nearBed && !evening && !sensitive && !repeatedHigh &&
+        !recovery.lowEnergy && activity?.sleepSignals?.disrupted!=true && activity?.sleepSignals?.irregular!=true &&
+        activity?.excessiveLoad!=true && profile?.rapidChange!=true &&
+        activity?.records.isNullOrEmpty() && activity?.hasActivity!=true &&
+        choice?.kind!=TrainingLoad.REST && last?.rating!=Effort.HARD &&
+        activity?.coachSleep(day)?.upperMinutes?.let { it < 420 } != true)
+        cautiousSession(capacity,sport,shift,previous,activity,choice,
+            observed?.minutes?.get(day.minusDays(1)),week,combine || safeAfterFull) else null
+    // Only redistribute an already limited budget. Two recorded nights, a
+    // normal response and a free day are required even for seated strength.
+    val balanced = cautious?.takeIf {
+        full && choice?.kind in setOf(TrainingLoad.LIGHT,TrainingLoad.TEMPO) &&
+            shift in setOf("V","D") && previous.isNotBlank() &&
+            profile?.phase!=TrainingPhase.RECOVERY && warning==null &&
+            activity?.activityKnown==true && activity.coachSleep(day)?.upperMinutes?.let { it>=420 }==true &&
+            activity.history?.sleep?.get(day.minusDays(1))?.let { it>=420 }==true &&
+            it.totalSeconds>=18*60 && (1L..7L).none { age ->
+                val date=day.minusDays(age)
+                decision("response.$date.knee")=="PAIN" || decision("response.$date") in setOf("TIRED","LOW") ||
+                    decision("response.$date.energy")=="LOW" || decision("effort.$date")=="HARD"
+            }
+    }?.let {
+        val duration=it.totalSeconds/60
+        val strength=if(duration>=22) 6 else 4
+        val mix=Mix(duration-strength,strength,1-(last?.mix?.variant ?: 1))
+        mixedPlan("Lehce",sport,mix,true,
+            "Po dvou záznamech spánku v délce aspoň 7 h zařazuji $strength min cviků vsedě včetně pauz. "+
+                "Kvůli zátěži z předchozích dnů zůstává celkem $duration min bez intervalů.")
+    }
+    val adapted=sleepAdjusted ?: balanced ?: cautious
     val proposed = adapted ?: if (choice?.kind == TrainingLoad.REST && single.steps.isNotEmpty()) {
         GuidedPlan("Úplný odpočinek",emptyList(),choice.note)
     } else if (choice?.kind == TrainingLoad.RECOVERY && (combine || safeAfterFull)) {
@@ -307,10 +346,10 @@ internal fun coachForToday(
             if (choice != null) "$note\n${choice.note}" else note)
     } else single
     val routine = if (proposed.mix == null || proposed.activeRecovery) proposed else adaptRoutine(proposed,day,decision,profile?.phase)
-    val strained = (combine || safeAfterFull) && !routine.activeRecovery && activity != null &&
+    val strained = (combine || safeAfterFull || balanced!=null) && !routine.activeRecovery && activity != null &&
         repeatedStrain(routine,day,zone,activity.confirmedWindows,activity.history,decision)
-    val personalized = if (strained) dailyAdvice(now, shift, previous, goal, baseline, skipped,
-        false, recovery, today = day, lighten = true, selectedMode = sport, range = range) else routine
+    val personalized = if (strained) routine.unload(12,
+        "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio.") else routine
     val estimate = if (personalized.mix?.strength == 20)
         "\n" + personalized.energyEstimate(profile?.currentKg) else ""
     val tip = if (debt!=null && REST_TIP !in personalized.note) "\n$REST_TIP" else ""
@@ -318,10 +357,9 @@ internal fun coachForToday(
     val result = reconcileToday(measured, day, zone, sport, activity, recovery, targets, decision)
     val reason = if (result.plan.steps != personalized.steps ||
         (personalized.steps.isEmpty() && proposed.mix != null)) null else
-        if (adapted!=null) adapted.note.substringBefore(" Pohyb zcela")
-        else if (proposed.activeRecovery) choice?.reason
+        if (strained) personalized.note else if (adapted!=null) adapted.note.substringBefore(" Pohyb zcela")
+        else if (proposed.activeRecovery) change?.reason ?: choice?.reason
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
-        else if (strained) "Po podobné sestavě se opakoval krátký spánek nebo potíže. Dnes jen lehké kardio."
         else if (proposed.mix != null) when {
             legacy && proposed.mix.total == 60 -> "V profilu máš potvrzených 60 minut. Krátká sestava (${last?.minutes} min) se počítá do zátěže, neurčuje strop."
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +

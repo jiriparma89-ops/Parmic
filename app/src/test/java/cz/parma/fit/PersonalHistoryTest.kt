@@ -26,7 +26,7 @@ class PersonalHistoryTest {
     @Test fun comparisonExpandsByShiftAndNeverTreatsGardenAsOrdinaryLeave() {
         val history = PersonalHistory(today, steps=series(5000,1,5,45,2,3,4,8))
         val light = plan(history)
-        assertEquals(480,light.plan.totalSeconds)
+        assertEquals(960,light.plan.totalSeconds)
         assertTrue("90 dní" in light.explanation.orEmpty())
         assertEquals(original,plan(history,diary + ("heavy.${today.minusDays(1)}" to true)))
         assertTrue("28 dní" in plan(history.copy(steps=history.steps+series(5200,9))).explanation.orEmpty())
@@ -36,7 +36,7 @@ class PersonalHistoryTest {
     @Test fun chronicDeficitAndOverloadNeverNormalizeOrUndoRest() {
         val short = PersonalHistory(today,sleep=series(360,1,2,3,4,5))
         assertEquals(960,plan(short).plan.totalSeconds)
-        assertEquals(480,plan(PersonalHistory(today,steps=series(19000,2,3,4))).plan.totalSeconds)
+        assertEquals(720,plan(PersonalHistory(today,steps=series(19000,2,3,4))).plan.totalSeconds)
         val rest = CoachResult(GuidedPlan("Odpočívej",emptyList(),""))
         assertEquals(rest,personalPlan(rest,today,short,Movement(),null,null,diary))
         assertEquals(original,plan(PersonalHistory(today)))

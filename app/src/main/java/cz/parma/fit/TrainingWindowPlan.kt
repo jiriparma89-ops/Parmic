@@ -39,7 +39,7 @@ internal fun compactSession(plan: GuidedPlan, remaining: Int): GuidedPlan? {
     val position = pair.first().position
     val combined = cardio >= 8
     val shortened = if (combined) mix.copy(cardio=cardio,strength=strength) else null
-    val rounds = if (combined) strength-2 else 2
+    val rounds = if (combined) strength-2 else remaining-6
     val steps = buildList {
         if (combined) addAll(mixedSteps(mode,cardio,strength,mix.variant,true).take(3))
         val transition = plan.steps[plan.intervalIndex(mix.cardio * 60)]
@@ -54,7 +54,7 @@ internal fun compactSession(plan: GuidedPlan, remaining: Int): GuidedPlan? {
         add(if (combined) plan.steps.last() else plan.steps.last().copy(title="3 · Zklidnění",seconds=180))
     }
     val title = if (combined) "$start • ${if (mode == CoachMode.BIKE) "Kolo" else "Pás"} $cardio min + kalistenika $position $strength min"
-        else "$start • kalistenika $position 8 min"
+        else "$start • kalistenika $position $remaining min"
     return GuidedPlan(title,steps,"Velmi lehce • 20 s pohybu, 40 s pauzy. Při bolesti či únavě skonči.",
         if (combined) mode else CoachMode.STRENGTH,shortened,plan.focus,true,
         if (combined) plan.target else null)

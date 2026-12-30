@@ -19,7 +19,7 @@ class EveningCoachTest {
     @Test fun freeEveningKeepsOneRunnablePlanWithoutSettings() {
         for (time in listOf("20:00","21:30","23:55")) {
             val light = plan(now=LocalTime.parse(time), data=null)
-            assertEquals(480, light.totalSeconds)
+            assertEquals(600, light.totalSeconds)
             assertEquals(3, light.steps.size)
             assertTrue(light.note.contains("není zadaný"))
             assertTrue(light.steps[1].description.contains("velmi lehce"))
@@ -32,8 +32,8 @@ class EveningCoachTest {
     @Test fun timeBeforeBedMattersInsteadOfClockHour() {
         val now = day.atTime(evening)
         assertEquals(720, plan(bedtime=now.plusMinutes(91)).totalSeconds)
-        assertEquals(480, plan(bedtime=now.plusMinutes(90)).totalSeconds)
-        assertEquals(480, plan(bedtime=now.plusMinutes(31)).totalSeconds)
+        assertEquals(600, plan(bedtime=now.plusMinutes(90)).totalSeconds)
+        assertEquals(600, plan(bedtime=now.plusMinutes(31)).totalSeconds)
         assertTrue(plan(bedtime=now.plusMinutes(30)).steps.isEmpty())
         assertTrue(plan("R", now=LocalTime.NOON, bedtime=day.atTime(19,20)).steps.isEmpty())
         assertEquals(plan(), plan(bedtime=now.minusDays(1)))
@@ -44,7 +44,7 @@ class EveningCoachTest {
         val bed = nextBedtime(day.atTime(night), LocalTime.of(0, 10))
         assertEquals(day.plusDays(1).atTime(0,10), bed)
         assertTrue(plan(now=night, bedtime=bed).steps.isEmpty())
-        assertEquals(480, plan(now=night, bedtime=bed.plusMinutes(35)).totalSeconds)
+        assertEquals(600, plan(now=night, bedtime=bed.plusMinutes(35)).totalSeconds)
         assertEquals(day.atTime(23,45), nextBedtime(day.atTime(23,45,20), night))
     }
 

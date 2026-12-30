@@ -25,7 +25,7 @@ class CoachProgressionTest {
         val log = entry(1,10,Effort.RIGHT)
         assertEquals(720, plan(log).plan.totalSeconds)
         assertEquals(720, plan(entry(1,10,Effort.EASY)).plan.totalSeconds)
-        assertEquals(480, plan(entry(1,10,Effort.HARD)).plan.totalSeconds)
+        assertEquals(600, plan(entry(1,10,Effort.HARD)).plan.totalSeconds)
         assertEquals(960, plan(mapOf("effort.${day.minusDays(1)}" to "HARD")).plan.totalSeconds)
         assertEquals(960, plan(entry(0,8,Effort.HARD)).plan.totalSeconds)
         val history = CoachHistory(mapOf(day.minusDays(1) to 10L),emptyMap())
@@ -41,14 +41,14 @@ class CoachProgressionTest {
         assertTrue("dvě minuty" in extended.historyReason.orEmpty())
         assertEquals(840, plan(entry(1,12,Effort.EASY)).plan.totalSeconds)
         assertEquals(840, plan(easy,goal=null).plan.totalSeconds)
-        assertEquals(480, plan(easy, data=null).plan.totalSeconds)
+        assertEquals(600, plan(easy, data=null).plan.totalSeconds)
         assertEquals(720, plan(easy, shift="R").plan.totalSeconds)
         assertEquals(0, plan(easy, previous="N").plan.totalSeconds)
         assertEquals(0, plan(easy, shift="N").plan.totalSeconds)
         assertEquals(0, plan(easy, state=CoachRecovery(pain=true)).plan.totalSeconds)
         assertEquals(0, plan(easy, state=CoachRecovery(tired=true)).plan.totalSeconds)
         assertEquals(0, plan(entry(1,8,Effort.HARD)).plan.totalSeconds)
-        assertEquals(480, plan(entry(2,8,Effort.HARD)).plan.totalSeconds)
+        assertEquals(600, plan(entry(2,8,Effort.HARD)).plan.totalSeconds)
     }
 
     @Test fun fourWeekWindowUsesOlderEvidenceWithoutCountingDuplicatesOrMissingDays() {
@@ -72,7 +72,7 @@ class CoachProgressionTest {
     @Test fun updatedFeedbackCannotRewriteActiveSessionAndOlderSnapshotsStillLoad() {
         val original = plan(entry(1,10,Effort.RIGHT)).plan
         val snapshot = GuidedSession.start(original,day,1000L).encode()
-        assertEquals(480,plan(entry(1,10,Effort.HARD)).plan.totalSeconds)
+        assertEquals(600,plan(entry(1,10,Effort.HARD)).plan.totalSeconds)
         assertEquals(original, GuidedSession.decode(snapshot)!!.plan)
         val legacy = JSONObject(snapshot).apply { remove("mode") }
         assertEquals(original.copy(mode=null), GuidedSession.decode(legacy.toString())!!.plan)
