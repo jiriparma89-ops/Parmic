@@ -1,7 +1,7 @@
 set -euo pipefail
 pkg=cz.parma.fit.preview
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
-old=43
+old=44
 adb install old.apk
 dir=shared_prefs
 adb shell run-as "$pkg" mkdir -p "$dir"
@@ -35,16 +35,16 @@ sh.text=json.dumps({**json.loads(sh.text),**{str(today+datetime.timedelta(days=i
 item=tree.find(".//string[@name='foods']")
 rows=json.loads(item.text)
 item.text=json.dumps(rows+[dict(rows[0],day=str(today-datetime.timedelta(days=i)),kcal=600,meal=slot) for i in range(1,22) for slot in ["Snídaně","Oběd","Svačina","Večeře"]])
-ET.SubElement(tree.getroot(),'string',name='profile.'+str(today-datetime.timedelta(days=21))).text='3|95.0|85.0|'+str(today+datetime.timedelta(days=179))+'|40|180|true|1|60|||LOSE|false|RICE||CHICKEN,OIL,COTTAGE,SEEDS|'
+ET.SubElement(tree.getroot(),'string',name='profile.'+str(today-datetime.timedelta(days=21))).text='4|95.0|85.0|'+str(today+datetime.timedelta(days=179))+'|40|180|true|1|60|||LOSE|false|RICE||CHICKEN,OIL,COTTAGE,SEEDS,CARROT|'+json.dumps(['','apricot, sezam','laktóza','houmous',''])
 tree.write("parma_fit.xml")
 plan=ET.Element("map")
-ET.SubElement(plan,"string",name="LUNCH."+str(today+datetime.timedelta(days=12))).text="broken"
+ET.SubElement(plan,"string",name="monthDays").text="31"
 ET.ElementTree(plan).write("dinnerPlanV1.xml")
 PY2
 for name in parma_fit parmic_manual_weight_kg guided_session_v1 dinnerPlanV1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
 for perm in READ_SLEEP READ_STEPS READ_HEART_RATE READ_EXERCISE READ_DISTANCE READ_ACTIVE_CALORIES_BURNED; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
-for code in "$old" 44; do
- if [ "$code" = 44 ]; then adb install -r dist/Parmic-Preview.apk; fi
+for code in "$old" 45; do
+ if [ "$code" = 45 ]; then adb install -r dist/Parmic-Preview.apk; fi
  adb shell dumpsys package "$pkg" > package$code
  grep "versionCode=$code " package$code
  grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|DISTANCE|ACTIVE_CALORIES_BURNED): granted=' package$code | sed 's@, flags=.*@@' | sort > permissions$code || true
@@ -60,12 +60,12 @@ for code in "$old" 44; do
   adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
  done
 done
-cmp permissions$old permissions44
+cmp permissions$old permissions45
 python3 - "$old" <<'PY'
 import sys,xml.etree.ElementTree as ET
 for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1','dinnerPlanV1']:
  def fields(s): return {x.get('name'):x.text for x in ET.parse(name+s+'.xml').getroot()}
  for key,value in fields('').items():
-  assert value==fields('44')[key]==fields(sys.argv[1])[key]
+  assert value==fields('45')[key]==fields(sys.argv[1])[key]
   print(key,'PASS')
 PY

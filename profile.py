@@ -78,21 +78,30 @@ def check_month(today):
         open_date(day)
         title = f"{day.day}. {day.month}. {day.year} • "
         tree,_ = find(title+"Pohyb")
-        collect('movement-'+str(day),tree)
+        movement=collect('movement-'+str(day),tree)
+        if day==today+timedelta(days=30):
+            assert '40 min' in movement and '20 min' in movement and 'Zahřátí' in movement, movement
         tap("Jídla")
         tree,_ = find(title+"Jídla")
         menu = collect('meals-'+str(day),tree)
-        if day==today+timedelta(days=12):
-            assert "nečitelná" in menu and "upravit profil" in menu.casefold(),menu
-            tap("Zpět")
-            continue
+        assert "Neověřené omezení" not in menu
+        assert not any(food in menu.casefold() for food in ["jogurt","cottage","žitný chléb","hummusem","cizrnový dip"])
         assert re.search(r'Denní cíl [1-9]\d+ kcal',menu), menu
         for meal in ["Snídaně","Oběd","Svačina","Večeře"]:
             assert re.search(meal+r' • .+ ≈ [1-9]\d* kcal',menu), menu
         assert menu.count(" g • S ")>=4 and menu.count(" g • T ")>=4, menu
         print("PASS calendar detail, goal and 4 meals with macros",day,flush=True)
         tap("Zpět")
-    tap("Zavřít")
+    tap("Jídla a nákup")
+    find("Počet dní • 31",scroll=True)
+    _,point=find("Nákup na celé období",scroll=True)
+    shell("input","tap",*point)
+    tree,_=find("Košík platí")
+    cart=collect("cart",tree)
+    assert re.search(r"• [1-9]\d* g",cart) and "jogurt" not in cart.casefold() and "cottage" not in cart.casefold()
+    print("PASS 31 day shopping cart",flush=True)
+    tap("Hotovo")
+    tap("Zrušit")
 
 def check():
     today=Path('today').read_text().strip()
@@ -101,14 +110,14 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="43":
+    if code=="44":
         tap("Plán na 31 dní",scroll=True)
-        find("Bez dalších návrhů jídel")
+        find("Neověřené omezení")
         for delta in [0,30]:
             open_date(date.fromisoformat(today)+timedelta(days=delta))
             find("• Pohyb")
             tap("Jídla")
-            tree,_=find("Bez návrhu.")
+            tree,_=find("Neověřené omezení")
             collect("before-month-"+str(delta),tree)
             tap("Zpět")
         print("PASS reproduced missing meals on released APK",flush=True)
