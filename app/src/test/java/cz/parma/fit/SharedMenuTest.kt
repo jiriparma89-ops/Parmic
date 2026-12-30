@@ -53,7 +53,10 @@ class SharedMenuTest {
         assertEquals(Dinner.CHICKPEA_CRUMBLE,lunch.dish)
         assertTrue("přenes v chladu" in lunch.dish.method)
         assertTrue(lunch.perPlate.values.sum()<=580)
-        assertEquals(Dinner.POTATO_BOX,results[2].first.getValue(start).getValue(MealSlot.DINNER).dish)
+        val night = results[2].first.getValue(start)
+        assertEquals(lunch.dish,night.getValue(MealSlot.DINNER).dish)
+        assertNotEquals(lunch.dish,night.getValue(MealSlot.LUNCH).dish)
+        assertTrue(2393-450-night.values.sumOf { it.kcal } in 0..150)
         assertNotEquals(results[2].second,results[3].second)
         assertTrue(results[3].second.values.sum() < results[2].second.values.sum())
     }

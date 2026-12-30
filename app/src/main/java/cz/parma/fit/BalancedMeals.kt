@@ -79,7 +79,11 @@ private fun MealSlot.massLimit() = when(this) {
 }
 
 internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
-    minutes:Int, previous:Map<MealSlot,DinnerBatch>):Map<MealSlot,DinnerBatch> {
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>):Map<MealSlot,DinnerBatch> =
+    selectDay(date,settings,earlier,minutes,previous,closeGap=false)
+
+private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>, closeGap:Boolean):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
     val goal = energyPlan(date,settings) ?: return emptyMap()
     val eaten = intake(date) ?: return emptyMap()
@@ -159,7 +163,12 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
                 if (it.dish == b.dish) 180 else costs.getValue(it.dish)
             }
             // Logged meals may lack macros. Only assess the share proposed here.
-            val score = penalty + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
+            val shortfall = when {
+                !closeGap -> 0.0
+                cumulative==total -> (remaining-energy-60).coerceAtLeast(0)*6.0
+                else -> (target-energy-60).coerceAtLeast(0.0)*1.5
+            }
+            val score = shortfall + penalty + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
                 abs(goal.carbs*share-carbs)*0.8
             next.add(Combination(state.plates+b,energy,protein,fat,carbs,penalty,score))
@@ -186,6 +195,12 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
             result[slot] = updated
             break
         }
+    }
+    // A rotation preference must not silently add a second large deficit.
+    // Retry once within the same limits, leaving logged and saved meals alone.
+    if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
+        val closer = selectDay(date,settings,earlier,minutes,previous,closeGap=true)
+        if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > best.kcal) return closer
     }
     return result
 }
