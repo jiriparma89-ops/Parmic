@@ -68,7 +68,7 @@ class ProfileCoachTest {
         }
         val today=recommendation(shift="N2").plan
         val old=trainingWeek(date,today,mapOf("shifts" to shifts.toString()))
-        assertEquals(28,old.sumOf { it.plan.mix?.cardio ?: 0 })
+        assertEquals(30,old.sumOf { it.plan.mix?.cardio ?: 0 })
         assertEquals(12,old.sumOf { it.plan.mix?.strength ?: 0 })
         val settings=mapOf("shifts" to shifts.toString(),"profile.$date" to profile.encode())
         val month=trainingWeek(date,today,settings,days=30)

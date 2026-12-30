@@ -14,7 +14,7 @@ internal data class MealIntake(val kcal: Int, val recorded: Set<MealSlot>) {
         fun period(days: List<LocalDate>, raw: Any?, withSnack: Boolean = true): Map<LocalDate, MealIntake?> {
             val rows = runCatching {
                 val array = JSONArray((raw ?: "[]") as String)
-                (0 until array.length()).groupBy { LocalDate.parse(array.getJSONObject(it).getString("day")) }
+                (0 until array.length()).groupBy { LocalDate.parse(array.getJSONObject(it).getString("day").trim()) }
                     .mapValues { (_, indices) -> indices.map { array.getJSONObject(it) } }
             }.getOrNull() ?: return days.associateWith { null }
             return days.associateWith { day ->

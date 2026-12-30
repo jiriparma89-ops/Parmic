@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
-    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?) {
+    val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.") {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -24,7 +24,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
             "${times[slot] ?: slot.label}  ${portion.dish.label}"
         }
         return "${training.day.format(fmt)}  •  $label  •  $kcal\n${plan.title}\n"+
-            menu.ifEmpty { "Bez dalších návrhů jídel" }
+            menu.ifEmpty { mealProblem }
     }
 
     val recovery get()=when {
@@ -55,7 +55,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
             appendLine(batch.dish.method)
         }
         if (meals.isNotEmpty()) appendLine("Návrhy celkem • B ${meals.values.sumOf { it.protein }} g • S ${meals.values.sumOf { it.carbs }} g • T ${meals.values.sumOf { it.fat }} g")
-        if(meals.isEmpty()) appendLine("Bez návrhu. Ověř zapsaná jídla, zbývající rozpočet a omezení.")
+        if(meals.isEmpty()) appendLine(mealProblem)
         else appendLine("\nDohromady ≈ ${meals.values.sumOf { it.kcal }} kcal. Návrhy nemusí vyčerpat celý rozpočet. Ověř složení na obalech.")
     }
 
@@ -63,15 +63,16 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
 }
 
 internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String,*>,guided:Map<String,*>,
-    kitchen:Map<String,*>,recent:WorkoutMeal?,observed:Map<LocalDate,Long> = emptyMap(), offset:Int=0,count:Int=30,history:CoachHistory?=null):List<PlanDate> {
+    kitchen:Map<String,*>,recent:WorkoutMeal?,observed:Map<LocalDate,Long> = emptyMap(), offset:Int=0,count:Int=30,history:CoachHistory?=null,garmin:GarminBaseline?=null):List<PlanDate> {
     require(count in 30..31 && offset in 0..1830)
     val first=day.plusDays(offset.toLong())
     require(profileOn(day,settings)!=null)
     val shifts=checkedShifts(settings["shifts"])
     val intake=MealIntake.period((0L until count.toLong()).map(first::plusDays),settings["foods"])
-    val sessions=trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=count+offset,observed=observed,skip=offset,history=history)
+    val sessions=trainingWeek(day,current,guided+settings,guided["done"]==day.toString(),days=count+offset,observed=observed,skip=offset,history=history,garmin=garmin)
     val stock=if(offset==0) kitchen else kitchen.filterKeys { key -> PantryItem.entries.none { it.name==key } }
-    val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count)
+    val issues=mutableMapOf<LocalDate,String>()
+    val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count,issues)
     return sessions.map { training ->
         val date=training.day
         val allowed=profileOn(date,settings)?.blocked
@@ -81,7 +82,8 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
         val ordered=choices.entries.sortedBy { times[it.key] }.associate { it.toPair() }
         PlanDate(training,DailyGoal.on(date,settings),ordered,times,
             energyPlan(date,settings)?.reason.orEmpty() + (if(offset==0) "" else " V dalším období už nepočítám s dnešními zásobami."),previous in setOf("N","N2"),
-            profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal)
+            profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal,
+            if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "")
     }
 }
 
@@ -114,6 +116,11 @@ internal fun MainActivity.openMonth(plan:List<PlanDate>, next:(()->Unit)?=null, 
                         if(current()) showDay(!food) else {
                             list.dismiss()
                             Toast.makeText(this,"Otevři aktuální plán.",Toast.LENGTH_LONG).show()
+                        }
+                    }.apply {
+                        if(food && row.meals.isEmpty()) setNeutralButton("Upravit profil"){_,_->
+                            list.dismiss()
+                            configure()
                         }
                     }.setNegativeButton("Zpět",null).show()
             }

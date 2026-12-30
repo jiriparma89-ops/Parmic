@@ -67,7 +67,7 @@ internal fun historyCheck(version: Long, diary: Map<String, *>?, weights: Map<St
     fun count(key: String) = diary?.let {
         runCatching {
             val array = parse(it[key] ?: "[]") as JSONArray
-            require((0 until array.length()).all { i -> date(array.getJSONObject(i).getString("day")) })
+            require((0 until array.length()).all { i -> date(array.getJSONObject(i).getString("day").let { if(key=="foods") it.trim() else it }) })
             array.length()
         }.getOrNull()
     }

@@ -14,7 +14,7 @@ internal fun dailyIntakes(today: LocalDate, settings: Map<String, *>, days: Long
     val rows = mutableMapOf<LocalDate, MutableList<Double?>>()
     for (i in 0 until meals.length()) {
         val meal = meals.getJSONObject(i)
-        val day = LocalDate.parse(meal.getString("day"))
+        val day = LocalDate.parse(meal.getString("day").trim())
         if (day >= today.minusDays(days) && day < today)
             rows.getOrPut(day) { mutableListOf() }.add(mealNumber(meal.optString("kcal")))
     }
