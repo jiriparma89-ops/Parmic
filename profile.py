@@ -96,11 +96,13 @@ def check():
     tree,_=find("Začít trénink",exact=True,attempts=8)
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
-    if code=="41":
-        find("spinning 8 min")
-        return
-
     find("Aktivní regenerace")
+    if code=="43":
+        tap("Plán na 31 dní",scroll=True)
+        tree,_=find("Bez dalších návrhů jídel")
+        collect("before-month",tree)
+        print("PASS reproduced missing meals on released APK",flush=True)
+        return
     check_month(date.fromisoformat(today))
     tree,_=find("Dnešní pohyb",scroll=True)
     collect("today",tree)

@@ -1,7 +1,7 @@
-name: Signed Preview 41 to 43 • existing profile
+name: Signed Preview 43 to 44 • existing profile
 on:
   push:
-    branches: [cloud/upgrade96]
+    branches: [cloud/upgrade97]
 permissions:
   actions: read
   contents: read
@@ -18,11 +18,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52687723743 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52687723743 --jq '.head_sha + ":" + .conclusion')" = "d986ef6323d7c74c93fd3a49c17b16598d9d10d8:success"
-          gh run download 52687723743 -n Parmic-Preview-0.8.14-43-d986ef6323d7c74c93fd3a49c17b16598d9d10d8 -D dist
-          gh release download preview-v0.8.12 -p Parmic-Preview.apk -O old.apk
-          echo '3edfce5d4bb00bf36f5b09305381e84f26d25fddfd9aeb50295367f3f37babd3  old.apk' | sha256sum -c -
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/RUN97 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/RUN97 --jq '.head_sha + ":" + .conclusion')" = "SOURCE97:success"
+          gh run download RUN97 -n Parmic-Preview-0.8.15-44-SOURCE97 -D dist
+          gh release download preview-v0.8.14 -p Parmic-Preview.apk -O old.apk
+          echo 'd482469e965fa7d06602c13401af38b5ff954c68f1c2db31d713d480d371c3ee  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
@@ -31,7 +31,7 @@ jobs:
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
           "$bt/aapt" dump badging dist/Parmic-Preview.apk > badging
-          grep -F "package: name='cz.parma.fit.preview' versionCode='43' versionName='0.8.14-preview'" badging
+          grep -F "package: name='cz.parma.fit.preview' versionCode='44' versionName='0.8.15-preview'" badging
           diff -u old.apk.perm dist/Parmic-Preview.apk.perm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
