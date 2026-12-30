@@ -19,7 +19,8 @@ internal fun recentCompletions(day: LocalDate, read: (String) -> String?): List<
             ?: return@mapNotNull null
         val mix = Mix.parse(read("mix.$date"))
         val minutes = raw.substringAfter(':').toIntOrNull()?.takeIf {
-            if (mix == null) it in setOf(8,10,12,14) else it == mix.total && mode != CoachMode.STRENGTH
+            if (mix == null) it in setOf(8,10,12,14) || mode==CoachMode.STRENGTH && it in setOf(9,11)
+            else it == mix.total && mode != CoachMode.STRENGTH
         }
             ?: return@mapNotNull null
         val rating = read("effort.$date")
@@ -47,7 +48,8 @@ internal fun progression(
             Progression(0, "Minule bylo cvičení příliš těžké, dnes raději odpočívej.")
         else Progression(minOf(normal,10), "Minule bylo cvičení příliš těžké. Dnes jen uvolnění bez rychlých úseků.")
     }
-    if (last.mix != null) return null
+    // A short timed circuit counts as load, not a prescription for odd-length guided sets.
+    if (last.mix != null || last.minutes % 2 != 0) return null
     // Never override a light fallback, a different exercise or a manually chosen mode.
     if (normal <= 8 || state.mode != CoachMode.AUTO || mode != last.mode) return null
     val recent = last.day >= day.minusDays(7)

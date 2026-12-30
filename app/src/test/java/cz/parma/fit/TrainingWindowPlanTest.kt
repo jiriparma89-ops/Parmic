@@ -26,6 +26,9 @@ class TrainingWindowPlanTest {
             assertTrue("Zklidnění" in short.steps.last().title)
             assertEquals(short,GuidedSession.decode(GuidedSession.start(short,day,0L).encode())?.plan)
             if (limit < 12) {
+                assertEquals(limit*60,short.totalSeconds)
+                val log=mapOf("completed.$day" to "STRENGTH:$limit")
+                assertEquals(limit,recentCompletions(day.plusDays(1),log::get).single().minutes)
                 assertNull(short.target)
                 assertEquals(CoachMode.STRENGTH,short.mode)
             } else {
