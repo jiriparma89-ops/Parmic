@@ -43,6 +43,6 @@ class PresetUpgradeTest {
         assertTrue(recommendation(saved+("effort.$old" to "HARD")).plan.totalSeconds<3600)
         assertTrue(recommendation(saved+("response.${old.plusDays(1)}.knee" to "PAIN")).plan.totalSeconds<3600)
         assertTrue(recommendation(pain=true).plan.steps.isEmpty())
-        assertTrue(recommendation(sleep=300).plan.steps.isEmpty())
+        assertTrue(recommendation(sleep=300).plan.activeRecovery)
     }
 }

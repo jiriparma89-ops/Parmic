@@ -21,11 +21,13 @@ internal fun sleepSession(day:LocalDate, data:CoachActivity, shift:String, capac
     val minutes=data.coachSleep(day)?.upperMinutes ?: return null
     val main=data.sleep?.upperMinutes ?: return null
     if(minutes>=420 && main>=420 && debt==null) return null
-    if(mode !in setOf(CoachMode.WALK,CoachMode.BIKE) || minutes<330 || (capacity?:12)<12) return null
+    if(mode !in setOf(CoachMode.WALK,CoachMode.BIKE) || minutes<270 || (capacity?:12)<12) return null
     val loaded=(previousMinutes ?: 0)>=45
     val longShift=shift in setOf("R","R2")
     val limit=when {
-        lowEnergy || minutes<360 || caution -> 12
+        lowEnergy || minutes<300 || caution || minutes<360 && loaded -> 12
+        minutes<360 && debt!=null -> if(longShift) 14 else 16
+        minutes<360 -> 12
         debt!=null || loaded -> 16
         minutes<390 || longShift -> 18
         minutes<420 -> 22
@@ -37,6 +39,7 @@ internal fun sleepSession(day:LocalDate, data:CoachActivity, shift:String, capac
     val why=buildList {
         add(if(minutes>main) "Dělený spánek • hlavní $main min, celkem započteno nejvýše $minutes min."
             else "Spánek pro dnešní plán nejvýše $minutes min.")
+        if(minutes<360) add("Součet je pod 6 h. Necvič při ospalosti.")
         if(lowEnergy) add("Hlásíš málo energie.")
         if(loaded) add("Včera $previousMinutes min pohybu.")
         if(longShift) add("Po dlouhé směně bez intervalů.")
@@ -89,4 +92,24 @@ internal fun GuidedPlan.unload(limit:Int,reason:String):GuidedPlan {
     if(length<8) return GuidedPlan("Odpočinek",emptyList(),reason)
     return GuidedPlan("${title.substringBefore(" • ")} • ${sport.title} $length min",
         guidedSteps(sport,length-6,"velmi lehce"),reason,sport,target=target,activeRecovery=true)
+}
+
+// A night shift is a time constraint. No exercise on duty, between two nights,
+// or immediately after a shift based only on the previous evening's sleep.
+internal fun shiftRecoveryPlan(day:LocalDate,now:java.time.LocalTime,night:Boolean,after:Boolean,
+    data:CoachActivity,mode:CoachMode,capacity:Int,previous:String,shift:String,debt:WeekAdvice?):GuidedPlan? {
+    val sleep=data.coachSleep(day)?.upperMinutes ?: return null
+    if(data.sleep24==null || sleep<300 || previous.isBlank() || night && after) return null
+    val why=when {
+        after && shift in setOf("V","D") && now.hour in 13..18 && (data.afterShiftSleep ?: 0)>=300 ->
+            "Po noční je od 06:00 zaznamenáno nejvýše ${data.afterShiftSleep} min spánku."
+        night && now.hour in 10..16 -> "Před noční do 18:00 ponech čas na odpočinek."
+        else -> return null
+    }
+    if(mode==CoachMode.STRENGTH) return GuidedPlan("Uvolnění vsedě • 10 min",
+        guidedSteps(mode,4,"velmi lehce"),
+        "$why Po předchozích aktivitách se opakoval krátký spánek nebo únava, proto dnes bez kardia. Při ospalosti odpočívej.",
+        mode,activeRecovery=true)
+    val duration=minOf(capacity,if(sleep<360 || debt!=null || after) 12 else 16)
+    return recoveryPlan(mode,0,"$why Jen pokud jsi bdělý a bez potíží. Při ospalosti vynech i uvolnění.",duration)
 }

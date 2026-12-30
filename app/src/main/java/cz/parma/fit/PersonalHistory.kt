@@ -101,7 +101,9 @@ internal fun personalPlan(timed: CoachResult, day: LocalDate, history: PersonalH
     val types = DayTypes(settings)
     val night=activity?.coachSleep(day)?.upperMinutes
     // An active recovery session already accounts for the sleep trend.
-    val reason = history.caution(day,types,!timed.plan.activeRecovery)
+    val sleepAccounted=timed.plan.activeRecovery || (timed.plan.easy && timed.plan.mix!=null &&
+        timed.plan.totalSeconds<=1440 && sleepDebt(day,activity?.history)!=null && night!=null && night>=420)
+    val reason = history.caution(day,types,!sleepAccounted)
         ?: history.deviation(day,types,movement,sport,if(timed.plan.activeRecovery) null else night)
         ?: return timed
     if (timed.plan.activeRecovery) return timed.copy(

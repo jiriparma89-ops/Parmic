@@ -28,6 +28,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
     }
 
     val recovery get()=when {
+        afterNight && training.plan.activeRecovery -> "Po ověřeném spánku jen uvolnění. Při ospalosti odpočívej."
         afterNight -> "Po návratu z noční dej přednost spánku. Odlož další zátěž."
         training.shift in setOf("N","N2") -> "Před noční si vyhraď čas na odpočinek. Po směně naplánuj spánek."
         training.plan.activeRecovery -> "Dnes jen uvolnění. Při únavě odpočívej."

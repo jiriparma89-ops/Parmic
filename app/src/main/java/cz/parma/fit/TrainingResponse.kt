@@ -37,7 +37,7 @@ internal fun sleepDebt(day: LocalDate, history: CoachHistory?): WeekAdvice? {
     val short = recent.count { it < 420 }
     if (short < 4 && month.count { it < 420 } < 14) return null
     if (recent.count { it < 360 } >= 3)
-        return WeekAdvice(WeekAdjustment.REST,"Alespoň tři spánky pod 6 hodin za týden. Dnes odpočívej. $REST_TIP")
+        return WeekAdvice(WeekAdjustment.LIGHT,"Alespoň tři spánky pod 6 hodin za týden. Bez náročných intervalů. $REST_TIP")
     return WeekAdvice(WeekAdjustment.LIGHT,"Za 28 dní spánek pod 7 hodin v ${month.count { it<420 }}/${month.size} zaznamenaných dnech. $REST_TIP")
 }
 

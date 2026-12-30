@@ -37,7 +37,7 @@ class ProfileCoachTest {
         assertTrue(recommendation(recovery=CoachRecovery(pain=true)).plan.steps.isEmpty())
         assertTrue(recommendation(previous="N2").plan.steps.isEmpty())
         assertTrue(recommendation(shift="N").plan.steps.isEmpty())
-        assertTrue(recommendation(good.copy(sleep=CoachSleep(300,"test"))).plan.steps.isEmpty())
+        assertTrue(recommendation(good.copy(sleep=CoachSleep(300,"test"))).plan.activeRecovery)
         assertTrue(recommendation(null).explanation.orEmpty().contains("měření"))
         assertTrue(recommendation(previous="").explanation.orEmpty().contains("směna"))
         assertTrue(recommendation(person=profile.copy(rapidChange=true)).explanation.orEmpty().contains("váhy"))

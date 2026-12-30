@@ -50,7 +50,9 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
     }.coerceAtMost(30.0)
     val total = workout.sum() + shortSleep.sum() + work.sum() + prior
     if (total < 40) return null
-    val rest = total >= 135
+    // Sleep loss and shift timing can describe the same disrupted night.
+    // Require independent exercise load before stopping for the combined score.
+    val rest = total >= 135 && workout.sum() >= 60
     val recent = history?.minutes?.get(yesterday)
     val shortNight = history?.sleep?.get(day)?.let { it in 1..419 } == true
     val cycling = history?.yesterdayCycling == true && recent != null && recent >= 30
@@ -66,7 +68,8 @@ internal fun weeklyRecovery(day: LocalDate, history: CoachHistory?, shifts: Map<
         work.sum() >= 40 -> "Kvůli směnám a zátěži z posledních dnů"
         else -> "Kvůli zátěži z posledních sedmi dnů"
     }
-    return if (rest) WeekAdvice(WeekAdjustment.REST, "$reason dnes doporučuji odpočinek.")
+    return if (rest) WeekAdvice(WeekAdjustment.REST,
+            "$reason dnes odpočívej. Za posledních sedm dní je doloženo ${(1L..7L).sumOf { history?.minutes?.get(day.minusDays(it)) ?: 0L }} min pohybu.")
         else if (total >= 60) WeekAdvice(WeekAdjustment.LIGHT, "$reason je dnes plán lehčí.")
         else WeekAdvice(WeekAdjustment.SHORT, "$reason zkracuji hlavní část o dvě minuty.")
 }

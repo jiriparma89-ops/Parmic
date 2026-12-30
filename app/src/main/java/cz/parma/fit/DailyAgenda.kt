@@ -37,8 +37,8 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         running -> "Rozjetý trénink zůstává beze změny."
         done -> "Trénink v Parmicu je hotový. Další nepřidávám."
         atWork -> "Noční běží do 06:00. Po návratu domů dej přednost spánku."
-        afterNight -> "Po noční dej přednost spánku."
-        night -> "Před noční šetři síly, dnes bez dalšího tréninku."
+        afterNight && !result.plan.activeRecovery -> "Po noční dej přednost spánku."
+        night && !result.plan.activeRecovery -> "Před noční šetři síly, dnes bez dalšího tréninku."
         lost -> "Před dalším cvičením ověř dříve načtenou aktivitu."
         result.plan.steps.isEmpty() -> result.plan.title
         available != null && result.plan.totalSeconds > available * 60L -> "Do volného času se plán nevejde. Odpočívej."
@@ -78,7 +78,7 @@ internal fun dailyAgenda(day: LocalDate, now: LocalTime, shift: String, previous
         appendLine()
         appendLine("POHYB A ODPOČINEK")
         appendLine(training)
-        if (!running && !done && !lost && !afterNight && !night) {
+        if (!running && !done && !lost && (result.plan.activeRecovery || !afterNight && !night)) {
             trainingWindow(day,now,shift,result.plan,available)?.let {
                 appendLine(it)
                 val start=day.atTime(trainingStart(shift,now))

@@ -9,15 +9,18 @@ internal fun recoveryWarning(activity: CoachActivity?, state: CoachRecovery, hig
     val disrupted = signals?.disrupted == true
     val shifted = signals?.irregular == true
     val short = activity?.sleep?.upperMinutes?.let { it in 1L..419L } == true
-    val concerns = listOf(disrupted, shifted, state.lowEnergy, highPulse, short).count { it }
+    val concerns = listOfNotNull(
+        "delší bdění".takeIf { disrupted }, "posunutý spánek".takeIf { shifted },
+        "málo energie".takeIf { state.lowEnergy }, "opakovaně zvýšený tep".takeIf { highPulse },
+        "kratší spánek".takeIf { short })
     val reason = when {
         state.lowEnergy -> "Hlásíš málo energie"
         disrupted -> "Spánek přerušilo delší bdění" + signals?.awakeMinutes?.let { " ($it min)" }.orEmpty()
         shifted -> "Čas spánku se posunul proti obvyklému rytmu"
         else -> return null // duration and HR alone are already handled by the coach
     }
-    return if (concerns >= 2) WeekAdvice(WeekAdjustment.REST,
-        "$reason a další údaje také ukazují na slabší regeneraci. Dnes odpočívej.")
+    return if (concerns.size >= 2 && (disrupted || state.lowEnergy || highPulse)) WeekAdvice(WeekAdjustment.REST,
+        "Dnes odpočívej. Důvody • ${concerns.joinToString()}.")
     else WeekAdvice(WeekAdjustment.LIGHT,"$reason, dnes proto jen velmi lehce.")
 }
 

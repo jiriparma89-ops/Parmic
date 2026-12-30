@@ -42,7 +42,8 @@ class DailyDecisionTest {
     }
 
     @Test fun distinctSafetyReasonsAndLocalDiagnostics(){
-        for((r,key) in listOf(advice(sleep(300)) to "pod 6 h",advice(previous="N") to "Po noční",
+        assertTrue(advice(sleep(300)).plan.activeRecovery)
+        for((r,key) in listOf(advice(previous="N") to "Po noční",
             advice(skip=true) to "zvolil",advice(state=CoachRecovery(pain=true)) to "kolene")){
             assertTrue(r.plan.steps.isEmpty())
             assertTrue(key in r.plan.note)

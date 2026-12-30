@@ -56,8 +56,8 @@ internal fun trainingWeek(
         fun pause(title: String) = GuidedPlan(title, emptyList(), "")
         val plan = when {
             offset == 0L -> current ?: pause("Zkontroluj dnešní kartu")
-            previous in setOf("N","N2") -> pause("Po noční • spánek a regenerace")
-            shift in setOf("N","N2") -> pause("Odpočinek před noční")
+            previous in setOf("N","N2") -> pause("Po noční • nejdřív spánek, po synchronizaci ověřím možnost uvolnění")
+            shift in setOf("N","N2") -> pause("Před noční • možnost uvolnění ověřím podle spánku a času do směny")
             reserved == null -> pause("Nelze ověřit uložené tréninky")
             profile != null && settings.heavyDay(day) -> pause("Náročný den • odpočinek")
             profile != null && declared == 60 && shift in setOf("R","R2") &&
