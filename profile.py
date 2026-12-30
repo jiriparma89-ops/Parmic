@@ -100,7 +100,7 @@ def check_month(today):
         if day==today+timedelta(days=30):
             tap("Vyměnit jídlo")
             tree,_=find("Po ostatních jídlech zbývá")
-            collect("alternatives",tree)
+            assert "1 porce •" in collect("alternatives",tree)
             _,point=find("kcal • chybí")
             shell("input","tap",*point)
             time.sleep(1)
@@ -154,13 +154,13 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="45":
+    if code=="46":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
         tree,_=find("Denní cíl")
         menu=collect("before-month-0",tree)
-        assert menu.count(" g • S ")>=4,menu
+        assert "Navržené časy" in menu,menu
         print("PASS original profile with meals",flush=True)
         return
     check_month(date.fromisoformat(today))
