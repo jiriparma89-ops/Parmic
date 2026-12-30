@@ -21,7 +21,7 @@ internal fun pantryBalance(needed: Int, input: String): String {
     }
 }
 
-internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
+internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=null,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
     val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
@@ -61,7 +61,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
     }
     plan.length = length
     val stock = plan.stock
-    var day = today
+    var day = swap?.date?.takeIf { it in plan.days } ?: today
     val fmt = DateTimeFormatter.ofPattern("d. M.")
 
     fun column() = LinearLayout(this).apply {
@@ -179,6 +179,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
     fun groceries(missing: Map<PantryItem,Int>) =
         missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
     val checks = ShoppingChecks()
+    var launchSwap:(()->Unit)?=null
     fun render() {
         body.removeAllViews()
         if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
@@ -305,7 +306,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
                 "${item.label} • $g g na porci • ${g * batch.portions} g celkem"
             })
             body.note(batch.dish.method)
-            body.note("Porce ≈ ${batch.kcal} kcal • bílkoviny ${batch.protein} g • sacharidy ${batch.carbs} g • tuky ${batch.fat} g")
+            body.note("Porce ≈ ${batch.kcal} kcal • ${batch.kilojoules} kJ • bílkoviny ${batch.protein} g • sacharidy ${batch.carbs} g • tuky ${batch.fat} g")
             body.action("Ověřit hodnoty na 100 g") {
                 val reference = batch.perPlate.keys.joinToString("\n\n") { item ->
                     "${item.label} • ${item.energy} kcal\nBílkoviny ${item.protein} g • sacharidy ${item.carbs} g • tuky ${item.fat} g"
@@ -340,7 +341,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
                 }
             }
             body.action("Upravit gramáž a porce") { quantities(index) { render() } }
-            body.action("Vyměnit jídlo") {
+            val replace:()->Unit=action@{
                 val limit = plan.replacementBudget(day,index,goal)
                 val choices = plan.replacementOptions(day,index,goal)
                 if (choices.isEmpty()) {
@@ -365,7 +366,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
                         val change = if (delta > 0) "+$delta" else delta.toString()
                         AlertDialog.Builder(this).setTitle(next.dish.label)
                             .setMessage("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.perPlate.values.sum()} g ≈ ${next.kcal} kcal (změna $change kcal)\n" +
-                                "${next.dish.method}\n\nDokoupit na celé období po výměně\n$shopping")
+                                "${next.recipeText()}\n\n${limit?.let { "Po výměně zbývá ${it-next.kcal} kcal." }.orEmpty()}\nDokoupit na celé období po výměně\n$shopping")
                             .setNegativeButton("Zrušit", null)
                             .setPositiveButton("Vyměnit v návrhu") { _, _ ->
                                 plan[day][index] = next
@@ -373,6 +374,8 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
                             }.show()
                     }.show()
             }
+            body.action("Vyměnit jídlo",replace)
+            if(swap?.date==day && swap.slot==index && swap.batch==batch) launchSwap=replace
             if (day == today) body.action("Uložit plán i zásoby a předvyplnit jednu porci") {
                 if (today == LocalDate.now()) {
                     if (!savePlan()) return@action
@@ -384,4 +387,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,training:Map<LocalDa
     }
     render()
     dialog.show()
+    if(swap!=null) {
+        launchSwap?.invoke() ?: Toast.makeText(this,"Porce se změnila. Zkontroluj aktuální návrh.",Toast.LENGTH_LONG).show()
+    }
 }

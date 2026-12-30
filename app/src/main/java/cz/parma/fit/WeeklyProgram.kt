@@ -78,7 +78,11 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         currentLoad.sum()>=previousLoad.sum()+60 && currentLoad.sum()>previousLoad.sum()*1.35
     val reduced=currentLoad.size>=2 && previousLoad.size>=3 &&
         currentLoad.sum()+60<=previousLoad.sum() && currentLoad.sum()<previousLoad.sum()*0.7
-    val fuelLow=food!=null && food < -150 && sessions.any { !it.recovery }
+    // A recorded walk can be the only workout. Never infer one from steps or
+    // credit calories for it. Ignore incidental short entries on their own.
+    val recorded=week.mapNotNull { history.minutes[it]?.takeIf { minutes -> minutes in 1..1440 } }
+    val fuelLow=food!=null && food < -150 &&
+        (sessions.any { !it.recovery } || recorded.any { it>=30 })
     val outlook=if(older!=null && before!=null && now!=null && start<=days.last() &&
         !rapid && !p.rapidChange && now>p.targetKg && today<p.deadline &&
         older-before in 0.05..(before*0.01) && before-now in 0.05..(now*0.01)) {
@@ -105,10 +109,10 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
     val observation=when {
         atGoal -> "Ověř aktuální váhu a termín cíle."
         rapid || p.rapidChange -> "Rychlá změna váhy. Ověř měření, deficit nezvyšuj."
+        fuelLow -> "Při zaznamenaném pohybu je týdenní příjem podle zápisů pod plánem. Ověř úplnost zápisů a doplň plánované porce. Zatím zvolni."
         lost==null -> "Pro srovnání potřebuju aspoň tři vážení v každém ze dvou týdnů."
         food!=null && food>100 && slow -> "Zapsaný příjem je nad cílem. Zkus nejdřív porce z jídelníčku."
         surge -> "Zaznamenaný objem pohybu výrazně vzrostl. Zvolni a nepřidávej další intervaly."
-        fuelLow -> "Při tréninku zapisuješ výrazně méně energie než plán. Ověř úplnost zápisů a doplň plánované porce."
         reduced -> "V záznamech je méně minut pohybu. Ověř synchronizaci, zatím nezvyšuji zátěž ani deficit."
         less -> "Pohybu ubylo. Pokud se cítíš dobře, vrať se k obvyklé chůzi."
         tired -> "Dej přednost regeneraci před snížením příjmu."
@@ -135,7 +139,10 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         } else if(!atGoal) appendLine("Pro výhled podle váhy potřebuji tři týdenní průměry se souvislým mírným poklesem.")
         fun volume(values:List<Long>)=if(values.isEmpty()) "bez údajů" else "alespoň ${values.sum()} min (${values.size} dní)"
         appendLine("Pohyb z obou zdrojů • ${volume(previousLoad)} → ${volume(currentLoad)}. Za den beru vyšší záznam.")
-        if(food!=null) appendLine("Zapsáno proti cíli v průměru ${food.roundToInt()} kcal/den")
+        if(food!=null) {
+            val budget=week.mapNotNull { plans[it]?.kcal }.average()
+            appendLine("Průměr za den • zapsáno ${(budget+food).roundToInt()} kcal • plán ${budget.roundToInt()} kcal")
+        }
         else appendLine("Příjem • neúplné nebo neověřené zápisy")
         if(movement!=null && oldMovement!=null) appendLine("Kroky/den • ${oldMovement.roundToInt()} → ${movement.roundToInt()}")
         else appendLine("Kroky • málo dní ke srovnání")
@@ -143,7 +150,6 @@ internal fun programReview(today:LocalDate,settings:Map<String,*>,guided:Map<Str
         appendLine("Tréninky v Parmicu • ${workouts.size}×, ${workouts.sumOf { it.minutes }} min")
         val recovery=sessions.filter { it.recovery }
         if(recovery.isNotEmpty()) appendLine("Aktivní regenerace • ${recovery.size}×, ${recovery.sumOf { it.minutes }} min")
-        val recorded=week.mapNotNull { history.minutes[it] }
         if(recorded.isNotEmpty()) appendLine("Health Connect • ${recorded.sum()} min v ${recorded.size} dnech se záznamy. K Parmicu je nepřičítám.")
         appendLine("Spánek • "+if(nights.isEmpty()) "bez měření" else "${nights.size} nocí, průměr ${nights.average().roundToInt()} min")
         if(warning!=null) appendLine(warning)

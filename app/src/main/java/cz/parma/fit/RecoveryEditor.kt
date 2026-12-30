@@ -48,9 +48,18 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
     val shorter = flag("Zkrátit nejvýše na 8 minut", current.shorter)
     val pain = flag("Dnes mě bolí koleno", current.pain)
     val lowEnergy = flag("Mám dnes málo energie", current.lowEnergy)
-    val tired = flag("Jsem unavený nebo nevyspalý", current.tired)
+    val fatigue = Spinner(this).apply {
+        adapter = ArrayAdapter(this@editRecovery, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Bez únavy", "Mírná únava • jen lehce", "Výrazná únava nebo ospalost • odpočinek"))
+        setSelection(when {
+            current.tired -> 2 // Never downgrade the legacy checkbox on upgrade.
+            prefs.getString("response.$day.fatigue", null) == "MILD" -> 1
+            else -> 0
+        })
+        content.addView(this)
+    }
     content.addView(TextView(this).apply {
-        text = "Při bolesti nebo únavě dnes navrhnu odpočinek. Pro chůzi a kolo můžeš uložit různá ověřená rozmezí tepu i na další dny. Neznámé rozmezí nech prázdné. Tep nedoháněj."
+        text = "Při bolesti nebo výrazné únavě dnes navrhnu odpočinek. Pro chůzi a kolo můžeš uložit různá ověřená rozmezí tepu i na další dny. Neznámé rozmezí nech prázdné. Tep nedoháněj."
     })
     var bedtime = current.bedtime?.takeIf { it >= LocalDateTime.now().minusHours(1) }
     val format = DateTimeFormatter.ofPattern("d. M. HH:mm")
@@ -106,12 +115,14 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
         if (LocalDate.now() != day) {
             Toast.makeText(this, "Začal nový den. Otevři nastavení znovu.", Toast.LENGTH_LONG).show()
         } else {
+            val tired = fatigue.selectedItemPosition == 2
             prefs.edit()
+                .putString("response.$day.fatigue", if (fatigue.selectedItemPosition == 1) "MILD" else null)
                 .putString("coachBikeLow",bikeFrom).putString("coachBikeHigh",bikeTo)
                 .putString("response.$day.knee", if (pain.isChecked) "PAIN" else null)
                 .putString("response.$day.energy", if (lowEnergy.isChecked) "LOW" else null)
                 .putString("response.$day", when {
-                    tired.isChecked -> "TIRED"
+                    tired -> "TIRED"
                     lowEnergy.isChecked -> "LOW"
                     else -> null
                 })
@@ -120,7 +131,7 @@ internal fun Context.editRecovery(prefs: SharedPreferences, refresh: () -> Unit)
                 .putString("coachShortDay", if (shorter.isChecked) day.toString() else null)
                 .putString("coachLowEnergyDay", if (lowEnergy.isChecked) day.toString() else null)
                 .putString("coachPainDay", if (pain.isChecked) day.toString() else null)
-                .putString("coachFatigueDay", if (tired.isChecked) day.toString() else null)
+                .putString("coachFatigueDay", if (tired) day.toString() else null)
                 .putString("coachLow", from).putString("coachHigh", to).apply()
         }
         dialog.dismiss()

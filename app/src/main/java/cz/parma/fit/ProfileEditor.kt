@@ -188,7 +188,7 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     body.addView(TextView(this).apply {
         text="Nové suroviny povol až po kontrole složení a stop alergenů. Výluky a neoblíbené suroviny mají přednost."
     })
-    val extras=selectFoods("Povolit nové suroviny",extraFoods.toList(),original?.enabledExtras.orEmpty())
+    val extras=selectFoods("Maso, ryby a další suroviny • zkontrolovat",extraFoods.toList(),original?.enabledExtras.orEmpty())
     val favorites=selectFoods("Oblíbené potraviny",items,original?.favorites.orEmpty())
     val dislikes=selectFoods("Neoblíbené • vynechat",items,original?.dislikes.orEmpty())
     body.addView(confirmation)
@@ -197,17 +197,27 @@ internal fun MainActivity.editProfile(saved:()->Unit) {
     })
     val dialog=AlertDialog.Builder(this).setTitle("Osobní profil")
         .setView(ScrollView(this).apply { addView(body) })
-        .setNegativeButton("Zrušit",null).setPositiveButton("Uložit profil",null)
+        .setNegativeButton("Zrušit",null).setPositiveButton("Uložit",null)
     fun store(p:CoreProfile){
         val edit=settings.edit().putString("profile.$today",p.encode())
         (p.manual ?: oldBudget)?.let { edit.putString("lastManualKcal",it.toString()) }
         edit.remove("profileTrend.${today.plusDays(1)}").remove("budgetAdjustment.${today.plusDays(1)}").apply()
         saved()
     }
-    if(original!=null && !original.paused) dialog.setNeutralButton("Pozastavit"){_,_->
-        if(today==LocalDate.now()) store(original.copy(paused=true))
-    }
-    val shown=dialog.show()
+    lateinit var shown:AlertDialog
+    if(original!=null && !original.paused) body.addView(Button(this).apply {
+        text="Pozastavit plán"
+        setOnClickListener {
+            AlertDialog.Builder(this@editProfile).setMessage("Pozastavit plán bez uložení rozepsaných změn?")
+                .setNegativeButton("Zrušit",null).setPositiveButton("Pozastavit"){_,_->
+                    if(today==LocalDate.now()) {
+                        shown.dismiss()
+                        store(original.copy(paused=true))
+                    }
+                }.show()
+        }
+    })
+    shown=dialog.show()
     shown.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         fun warn(msg:String){Toast.makeText(this,msg,Toast.LENGTH_LONG).show()}
         if(today!=LocalDate.now()) return@setOnClickListener warn("Změnil se den. Otevři profil znovu.")

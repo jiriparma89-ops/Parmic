@@ -37,7 +37,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         else -> "Po cvičení zkontroluj únavu a koleno. Při bolesti nepokračuj."
     }
 
-    fun menu()=buildString {
+    fun menuHeader()=buildString {
         appendLine(goal?.kcal?.let { "Denní cíl $it kcal" } ?: "Bez rozpočtu")
         appendLine(budgetReason)
         goal?.kcal?.let { target ->
@@ -48,12 +48,18 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         if (training.plan.mealTrainingMinutes >= 20 && MealSlot.SNACK in meals)
             appendLine("Tréninkový den • větší díl příjmu připadá na svačinu. Výdej nepřičítám.")
         appendLine("Navržené časy • odhady na porci")
+    }
+
+    fun menu()=buildString {
+        append(menuHeader())
         for((slot,batch) in meals) {
             appendLine("\n${times[slot] ?: ""} ${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
-            appendLine(batch.perPlate.entries.joinToString { (item,g) -> "${item.label} $g g" })
-            appendLine("B ${batch.protein} g • S ${batch.carbs} g • T ${batch.fat} g")
-            appendLine(batch.dish.method)
+            appendLine(batch.recipeText())
         }
+        append(menuFooter())
+    }
+
+    fun menuFooter()=buildString {
         if (meals.isNotEmpty()) appendLine("Návrhy celkem • B ${meals.values.sumOf { it.protein }} g • S ${meals.values.sumOf { it.carbs }} g • T ${meals.values.sumOf { it.fat }} g")
         if(meals.isEmpty()) appendLine(mealProblem)
         else appendLine("\nDohromady ≈ ${meals.values.sumOf { it.kcal }} kcal. Návrhy nemusí vyčerpat celý rozpočet. Ověř složení na obalech.")
@@ -110,8 +116,12 @@ internal fun MainActivity.openMonth(plan:List<PlanDate>, next:(()->Unit)?=null, 
             val row=plan[index]
             fun showDay(food:Boolean){
                 val date=row.training.day.format(DateTimeFormatter.ofPattern("d. M. yyyy"))
-                AlertDialog.Builder(this).setTitle(date+if(food) " • Jídla" else " • Pohyb")
-                    .setMessage(if(food) row.menu() else row.training.plan.summary+"\n\n"+row.recovery)
+                lateinit var opened:AlertDialog
+                opened=AlertDialog.Builder(this).setTitle(date+if(food) " • Jídla" else " • Pohyb")
+                    .apply {
+                        if(food) setView(mealList(row,current){opened.dismiss();list.dismiss()})
+                        else setMessage(row.training.plan.summary+"\n\n"+row.recovery)
+                    }
                     .setPositiveButton(if(food) "Pohyb" else "Jídla"){_,_->
                         if(current()) showDay(!food) else {
                             list.dismiss()

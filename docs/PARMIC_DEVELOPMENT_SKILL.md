@@ -162,3 +162,8 @@ Kontrolovat původní uložený profil a číslo sestavení. Porovnat dnešek s 
 
 ### Katalog a měsíční regenerace po 0.8.15
 Při aktualizaci zachovat text i typ všech omezení. Ověřit diakritiku, celé výrazy, pády a odvozené názvy. Neznámé zdravotní omezení musí zastavit automatický výběr. Při rozšiřování katalogu surovin ověřit i termíny, které dosud neměly přímý zdroj. Nepoužívat neověřené směsi. Neoblíbenou úpravu jídla vyhodnocovat odděleně od suroviny a zachovat ochranu při náhradách a nákupu. Ověřit 31 dní, návaznost výdrže, spánku, energie a skutečné zátěže. Pouhý počet dvou aktivních dní není důvod k odpočinku.
+
+### Společná kontrola po 0.8.16
+- Na stejném dni ověř cestu kalendář → jídlo → recept → výměna. Zkontroluj rozdíl energie a nový košík ještě před uložením. Zrušení návrhu nesmí změnit historii.
+- Porovnej 31 dní bez dalších surovin a s výslovně povolenými surovinami. Pestrost sleduj podle receptů i zdrojů bílkovin. Při veřejném testu použij výhradně náhradní profil.
+- Rozliš mírnou a výraznou únavu i starší záznam bez stupně. Týdenní příjem prověř také u pohybu zaznamenaného pouze v Health Connect.
