@@ -114,6 +114,8 @@ def check_month(today):
             time.sleep(1)
             tree,_=find("Po výměně zbývá")
             preview=collect("swap",tree)
+            find("Důvod výměny")
+            find("Vyměnit v návrhu")
             assert "Dokoupit na celé období" in preview and "kJ" in preview
             tap("Vyměnit v návrhu")
             print("PASS draft substitution with energy and shopping",flush=True)
