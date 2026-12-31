@@ -8,7 +8,7 @@ import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
     val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.", val snack:DinnerBatch?=null,
-    val shortages:Map<MealSlot,Map<PantryItem,Int>> = emptyMap(), val prep:LunchPrep?=null, val prepShortage:Map<PantryItem,Int>?=null, val nutrition:EnergyPlan?=null) {
+    val shortages:Map<MealSlot,Map<PantryItem,Int>> = emptyMap(), val prep:LunchPrep?=null, val prepShortage:Map<PantryItem,Int>?=null, val nutrition:EnergyPlan?=null, val learning:String="") {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -64,6 +64,14 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         if (meals.isNotEmpty()) appendLine("Návrhy celkem • B ${meals.values.sumOf { it.protein }} g • S ${meals.values.sumOf { it.carbs }} g • T ${meals.values.sumOf { it.fat }} g")
         if (meals.isNotEmpty() && nutrition!=null) {
             appendLine("Denní odhad cíle • bílkoviny ${nutrition.protein} g • sacharidy ${nutrition.carbs} g • tuky ${nutrition.fat} g")
+            if (learning.isNotEmpty()) appendLine("Při výběru zohledňuji hodnocení • $learning")
+            if (recordedKcal==0 && meals.size==MealSlot.entries.size) {
+                fun diff(n:Int)=if(n>0) "+$n" else n.toString()
+                val b=meals.values.sumOf { it.protein }-nutrition.protein
+                val s=meals.values.sumOf { it.carbs }-nutrition.carbs
+                val t=meals.values.sumOf { it.fat }-nutrition.fat
+                appendLine("Proti cíli • B ${diff(b)} g • S ${diff(s)} g • T ${diff(t)} g. Porce vybírám z povolených receptů v mezích rozpočtu, bez násobení všech surovin.")
+            }
             if (recordedKcal!=0 || meals.size!=MealSlot.entries.size)
                 appendLine("Součet živin zahrnuje jen navržené porce. Zapsaná jídla do něj nepočítám.")
         }
@@ -116,7 +124,7 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
             profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal,
             if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "",
             person?.optionalSnack(choices,DailyGoal.on(date,settings)?.kcal,intake[date]?.kcal),
-            ordered.mapValues { pantry.reserve(date,it.value) },preps[date],nutrition=nutrition)
+            ordered.mapValues { pantry.reserve(date,it.value) },preps[date],nutrition=nutrition, learning=opinionScores(settings[mealFeedbackKey],date).entries.take(3).joinToString(" • ") { (dish,mark)-> "${dish.label} (${mark.second}× ${mark.first.label})" })
     }
     val byDate=rows.associateBy { it.training.day }
     return rows.map { row ->

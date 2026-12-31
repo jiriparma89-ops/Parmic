@@ -29,3 +29,6 @@ Podklady pro bezpečnost potravin poskytuje britská Food Standards Agency v ná
 
 ## Revize 2 • porovnání celého menu
 Při výraznější odchylce porovnej více posledních kombinací před úpravou přílohy. Zohledni energetickou hodnotu odchylky v živinách a nároky směny. Alternativa nesmí přidat opakování mimo plánované obědy ani ztratit přes 40 kcal vůči prvnímu návrhu v tomto kroku. Práh je volba plánovače. U neúplného dne neuzavírej bilanci živin z odhadu energie. Ověř v LunchPrepTest.
+
+## Revize 3 • společné přehodnocení dvojic
+U dvou úplných budoucích dnů se stejnou krabičkou sleduj i četnost stejného druhu ryby napříč jídly v předchozích šestnácti porcích a v nové dvojici. Při třetí porci nebo vyšší odchylce energie a živin zkus jeden jiný oběd vhodný k uložení a přepočítej oba dny včetně zásob a tréninků. Srovnej obě celá menu. Každý den musí zůstat pod vlastním rozpočtem a nesmí oproti původnímu návrhu ztratit přes 40 kcal. Jde o výběrová pravidla pro pestrost, nikoli zdravotní limity. Vynech dnešek, uložené volby, rozpracovaný deník a přechod na jiný profil. Zkontroluj PairedMenuReviewTest a výstup včetně nákupního seznamu.

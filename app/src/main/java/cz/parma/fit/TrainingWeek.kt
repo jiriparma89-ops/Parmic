@@ -128,7 +128,7 @@ internal fun trainingWeek(
                         targetOnly -> 60
                         learned!=null -> learned.total
                         knownHourAfterPreset(today,declared,completed,null,::read) -> 60
-                        completed.isNotEmpty() -> nextMix(today,"V",10,completed,history,false,declared,::read).total
+                        completed.isNotEmpty() -> nextMix(today,"V",10,completed,history,false,declared,::read,mode).total
                         declared != null -> declared
                         else -> capacity?.total ?: 14
                     }

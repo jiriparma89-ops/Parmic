@@ -429,9 +429,9 @@ internal fun coachForToday(
         val earned=proof?.takeIf { it.total <= (capacity ?: 60) && !safeAfterFull &&
             !lighterHour && !legacy && week==null && shift in setOf("V","D") &&
             profile?.phase!=TrainingPhase.RECOVERY && (observed?.minutes?.get(day.minusDays(1)) ?: 0)<45 }
-            ?.progressed(!mild,capacity ?: 60)
+            ?.let { it.progressed(!mild && !repeatedMild(day,sport,it,decision),capacity ?: 60) }
         val mix = earned ?: if (legacy && week == null || lighterHour || safeAfterFull) Mix(40,20,1-(last?.mix?.variant ?: 1)) else seed?.let { Mix(it.cardio,4,0) }
-            ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision)
+            ?: nextMix(day,shift,dailyLimit,completed,activity?.history,week != null,capacity,decision,sport)
         val easy = mild || profile?.phase in setOf(TrainingPhase.BASE,TrainingPhase.RECOVERY) || choice?.kind == TrainingLoad.LIGHT || longShift || week != null || mix.total < 22 || mix.total > (last?.minutes ?: 0) ||
             mix.total == 60 && (shift == "SD" || !readyForTempo(day,completed))
         val note = if (earned!=null) "Podle dvou dokončených sestav a následné regenerace dnes ${mix.total} min. "+single.note
@@ -460,13 +460,16 @@ internal fun coachForToday(
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (proposed.mix != null) when {
             REPEATED_MILD in personalized.note -> REPEATED_MILD
+            EASE_BUILDUP in personalized.note -> EASE_BUILDUP
             legacy && proposed.mix.total == 60 -> "V profilu máš potvrzených 60 minut. Krátká sestava (${last?.minutes} min) se počítá do zátěže, neurčuje strop."
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +
                 " Nechávám zvládnutou hodinu s velmi lehkým tempem a delšími pauzami."
             proposed.mix.total == 60 && !personalized.easy && profile?.phase == TrainingPhase.STRENGTH ->
                 "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
-                else "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
+                else if (personalized.steps.any { it.cardio==CardioPhase.TEMPO })
+                    "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
+                else "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost."
             proof!=null && proposed.note.startsWith("Podle dvou") -> proposed.note.substringBefore(". ")+"."
             capacity != null && proposed.mix.total == capacity -> "Výdrž v profilu je $capacity minut. Pokud už bezpečně zvládáš více, uprav výdrž v profilu."
             longShift -> "Po dlouhé směně jen krátce a velmi lehce."

@@ -18,6 +18,7 @@ internal fun DinnerBatch.recipeText()=buildString {
     val grams = perPlate.values.sum()
     appendLine("Na porci ≈ $kcal kcal • $kilojoules kJ")
     appendLine("Bílkoviny $protein g • tuky $fat g • sacharidy $carbs g")
+    appendLine(fiberTenths?.let { "Vláknina ≈ ${it/10},${it%10} g" } ?: "Vláknina • chybí údaje")
     appendLine()
     if (portions == 1) appendLine("1 porce • $grams g surovin")
     else {
@@ -76,6 +77,7 @@ internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->
                             openMeals(month=true,swap=MealSelection(row.training.day,slot,meal))
                         } else Toast.makeText(context,"Otevři aktuální plán.",Toast.LENGTH_LONG).show()
                     }
+                dialog.setNeutralButton("Hodnotit"){_,_-> context.rateMeal(meal.dish) }
                 dialog.show()
             }
         })

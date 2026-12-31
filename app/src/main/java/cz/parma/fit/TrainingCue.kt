@@ -40,6 +40,10 @@ private fun GuidedPlan.intervalAdvice(step: GuidedStep, left: Int): String {
         return if (technique.isNotBlank() && !technique.startsWith("Volitelně") && technique.length <= 90)
             "$brief ${technique.trimEnd('.')}." else brief
     }
+    if (left >= 30 && step.cardio == CardioPhase.TEMPO)
+        return "$brief Pokud nezvládáš celé věty, zpomal. Při bolesti zastav."
+    if (left >= 30 && step.cardio == CardioPhase.COOL)
+        return if (mode == CoachMode.BIKE) "Uber odpor. $brief" else "Sniž sklon na nulu. $brief"
     if (step.cardio != CardioPhase.WARM && step.cardio != CardioPhase.STEADY) return brief
     val knee = if (step.cardio == CardioPhase.WARM) "Při bolesti kolene zastav." else ""
     if (left < 30) return listOf(knee,brief).joinToString(" ").trim()
@@ -49,7 +53,12 @@ private fun GuidedPlan.intervalAdvice(step: GuidedStep, left: Int): String {
         "otáček za minutu" in it || "km/h" in it
     }?.trimEnd('.')?.replace("–"," až ")?.replace("km/h","kilometry za hodinu")
         ?.replace("0 %","nula procent")
+    // The four easy technique segments share a pace but have different
+    // posture cues. Speak the actual sentence saved with this interval.
+    val focus = if (step.title.startsWith("Technika •") && step.cardio == CardioPhase.STEADY)
+        step.description.split(". ").getOrNull(1)?.takeIf { it.length in 5..65 }?.let { " $it." }.orEmpty()
+    else ""
     return if (step.cardio == CardioPhase.WARM)
         listOfNotNull(knee,brief,pace?.let { "$it." }).joinToString(" ")
-    else if (pace != null) "$brief $pace." else brief
+    else if (pace != null) "$brief $pace.$focus" else brief
 }
