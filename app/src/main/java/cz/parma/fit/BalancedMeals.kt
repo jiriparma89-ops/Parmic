@@ -126,6 +126,7 @@ internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlie
 private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
     minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean, otherThan:Dinner?=null):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
+    val opinions=opinionScores(settings[mealFeedbackKey],date)
     val goal = energyPlan(date,settings) ?: return emptyMap()
     val eaten = intake(date) ?: return emptyMap()
     val remaining = goal.kcal - eaten.kcal
@@ -207,7 +208,9 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                         abs(b.kcal-snackTarget)*2.0 + abs(b.carbs-45)*1.5 + abs(b.protein-16)*2
                     }
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
-                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply)
+                    val learned = if(custom!=null || fixed!=null) 0 else opinions[dish]?.mealBonus(b,
+                        b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions }) ?: 0
+                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned)
                 }.sortedBy { it.second }.take(4)
         }
         if (candidates.isEmpty()) continue

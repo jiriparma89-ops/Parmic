@@ -159,6 +159,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
     }
 
     val body = column()
+    val pendingRatings=mutableMapOf<Pair<LocalDate,MealSlot>,Opinion>()
     fun savePlan():Boolean {
         val current=diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all
         if (today != LocalDate.now() || plan.days.any {
@@ -178,6 +179,15 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         }
         plan.savedMeals().forEach { (key,value) -> editor.putString(key,value) }
         editor.apply()
+        if(pendingRatings.isNotEmpty()){
+            val log=diaryPrefs("parma_fit",Activity.MODE_PRIVATE)
+            var raw=log.all[mealFeedbackKey] as? String ?: ""
+            pendingRatings.forEach { (key,value) ->
+                if(key.first in plan.days && plan[key.first][key.second]?.dish?.let { it!=value.dish }==true)
+                    raw=recordOpinion(raw,value)
+            }
+            log.edit().putString(mealFeedbackKey,raw).apply()
+        }
         onSave()
         return true
     }
@@ -194,6 +204,8 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         if (day == today && workout != null && DailyGoal.on(day,goals)?.kcal != null)
             body.note(workout.note).textSize = 17f
         body.note(profileOn(day,goals)?.foodNotice() ?: "Profil není ověřený.")
+        if(opinions(diaryPrefs("parma_fit",Activity.MODE_PRIVATE).all[mealFeedbackKey]).isNotEmpty())
+            body.action("Moje hodnocení jídel"){ reviewMeals() }
         if (plan.blocked.isNotEmpty()) body.note("Původní jídla s vyloučenou surovinou v návrhu vynechávám. Uložením potvrdíš možné náhrady.")
         body.note("Tři jídla a svačina. Počítám jednu porci každého jídla, nákup zahrnuje všechny porce. Plán nemění deník ani zásoby. Zkontroluj alergeny.")
         body.action("Počet dní • ${plan.length}") {
@@ -381,11 +393,20 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                         val shopping = groceries(plan.missingAfterSwap(day, index, next))
                         val delta = next.kcal - batch.kcal
                         val change = if (delta > 0) "+$delta" else delta.toString()
+                        val reason=Spinner(this).apply {
+                            adapter=ArrayAdapter(this@showDinnerPlanner,android.R.layout.simple_spinner_dropdown_item,
+                                listOf("Důvod výměny • bez hodnocení")+MealReason.entries.map { it.label })
+                        }
                         AlertDialog.Builder(this).setTitle(next.dish.label)
+                            .setView(reason)
                             .setMessage("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.swapAmounts(shortage)}\nZměna na porci • $change kcal\n" +
                                 "${next.recipeText()}\n\n${limit?.let { "Po výměně zbývá ${it-next.kcal} kcal." }.orEmpty()}\nDokoupit na celé období po výměně\n$shopping")
                             .setNegativeButton("Zrušit", null)
                             .setPositiveButton("Vyměnit v návrhu") { _, _ ->
+                                pendingRatings.remove(day to index)
+                                MealReason.entries.getOrNull(reason.selectedItemPosition-1)?.let {
+                                    pendingRatings[day to index]=Opinion(today,batch.dish,it)
+                                }
                                 plan[day][index] = next
                                 render()
                             }.show()

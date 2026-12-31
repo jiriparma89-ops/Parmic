@@ -76,6 +76,7 @@ internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->
                             openMeals(month=true,swap=MealSelection(row.training.day,slot,meal))
                         } else Toast.makeText(context,"Otevři aktuální plán.",Toast.LENGTH_LONG).show()
                     }
+                dialog.setNeutralButton("Hodnotit"){_,_-> context.rateMeal(meal.dish) }
                 dialog.show()
             }
         })

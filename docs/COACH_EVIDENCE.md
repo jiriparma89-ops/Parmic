@@ -16,3 +16,6 @@ Kontrola veřejných doporučení vývojářem. Nejde o individuální lékařsk
 
 ## Porovnání jídel • revize 2
 Při kontrole 31. 12. 2026 jsme porovnali články NZIP o [tucích](https://www.nzip.cz/clanek/1416-tuky-lipidy-mastne-kyseliny), [bílkovinách](https://www.nzip.cz/clanek/1415-bilkoviny-proteiny) a [sacharidech](https://www.nzip.cz/clanek/1414-sacharidy-a-vlaknina). Pro pořadí návrhů používá aplikace stejné orientační váhy 9/4/4 kcal na gram jako při výpočtu cíle. Nemění tím energii uložených jídel. Porovnání až 96 variant a jeho prahy jsou technická volba Parmicu. Doporučení o tempu řeči jsme znovu ověřili v CDC a NHS. Otáčky a rychlost přebírá hlas z návrhu konkrétní fáze, nejde o měření hodinek.
+
+### Revize 31. 12. 2026 • lokální preference
+[NICE NG246](https://www.nice.org.uk/guidance/ng246/chapter/Physical-activity-and-diet) doporučuje přizpůsobit výběr chutím, okolnostem i rodinným financím. [WHO](https://www.who.int/news-room/fact-sheets/detail/healthy-diet) a [NHS Eatwell](https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/the-eatwell-guide/) zdůrazňují pestrost uvnitř skupin i mezi nimi. Kontrolováno na veřejných stránkách. Vlastní interpretace v MealFeedback a BalancedMeals. Žádný z těchto zdrojů nestanoví koeficienty skóre, hranici dvou reakcí ani dobu platnosti. Bez stahování osobních dat či importu textů a fotografií.
