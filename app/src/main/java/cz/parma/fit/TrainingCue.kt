@@ -20,10 +20,36 @@ internal fun trainingCue(session: GuidedSession, now: Long): TrainingCue? {
                 pause -> "Konec. Pauza $seconds"
                 else -> "${step.spoken()}. $seconds"
             }
-            val tip = if(left>=14 && step.description.isNotBlank()) session.plan.spokenAdvice(step) else ""
+            val tip = if (pause || left < 14 || step.description.isBlank()) "" else session.plan.intervalAdvice(step,left)
             return TrainingCue(index, left, if(tip.isBlank()) speech else "$speech $tip")
         }
         elapsed -= step.seconds
     }
     return TrainingCue(steps.size,0,"Konec tréninku. Potvrď dokončení.")
+}
+
+// Read the frozen interval, including substitutions. Never resolve a newer
+// exercise from the catalogue while a saved session is in progress.
+private fun GuidedPlan.intervalAdvice(step: GuidedStep, left: Int): String {
+    val brief = spokenAdvice(step)
+    if (left < 20) return brief
+    if (step.moveId != null) {
+        // A timed move starts with its rep limit. Add one complete technique
+        // sentence, keeping optional band setup out of short work intervals.
+        val technique = step.description.removePrefix(brief).trim().substringBefore(". ")
+        return if (technique.isNotBlank() && !technique.startsWith("Volitelně") && technique.length <= 90)
+            "$brief ${technique.trimEnd('.')}." else brief
+    }
+    if (step.cardio != CardioPhase.WARM && step.cardio != CardioPhase.STEADY) return brief
+    val knee = if (step.cardio == CardioPhase.WARM) "Při bolesti kolene zastav." else ""
+    if (left < 30) return listOf(knee,brief).joinToString(" ").trim()
+    // Announce only a speed already prescribed for this exact phase. Keep
+    // the existing talk-test and heart-rate ceiling even in a light session.
+    val pace = step.description.split(". ").firstOrNull {
+        "otáček za minutu" in it || "km/h" in it
+    }?.trimEnd('.')?.replace("–"," až ")?.replace("km/h","kilometry za hodinu")
+        ?.replace("0 %","nula procent")
+    return if (step.cardio == CardioPhase.WARM)
+        listOfNotNull(knee,brief,pace?.let { "$it." }).joinToString(" ")
+    else if (pace != null) "$brief $pace." else brief
 }
