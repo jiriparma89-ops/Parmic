@@ -128,6 +128,10 @@ def check_month(today):
                 assert "Celá dávka • 2 ×" in plate and "48 hodin" in plate
                 print("PASS double batch and storage",day,flush=True)
             tap("Zpět")
+            tree,_=find("Denní odhad cíle",scroll=True)
+            macros=collect("balance-"+str(day),tree)
+            assert "sacharidy" in macros and "tuky" in macros and "Návrhy celkem" in macros
+            print("PASS daily nutrition targets",day,flush=True)
             tap("Zpět")
     tap("Jídla a nákup")
     find("Počet dní • 31",scroll=True)
@@ -169,7 +173,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="48":
+    if code=="49":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
