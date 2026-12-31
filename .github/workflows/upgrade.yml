@@ -1,7 +1,7 @@
 name: Signed Preview 48 to 49 • existing profile
 on:
   push:
-    branches: [cloud/upgrade103]
+    branches: [cloud/upgrade107]
 permissions:
   actions: read
   contents: read
@@ -18,9 +18,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905224854 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905224854 --jq '.head_sha + ":" + .conclusion')" = "6d269133f4108666dc3ba10289f8b031de9ea5bc:success"
-          gh run download 52905224854 -n Parmic-Preview-0.8.20-49-6d269133f4108666dc3ba10289f8b031de9ea5bc -D dist
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905716811 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905716811 --jq '.head_sha + ":" + .conclusion')" = "b0bd51c40a61e17803fafdab541609f6e1cd1a94:success"
+          gh run download 52905716811 -n Parmic-Preview-0.8.20-49-b0bd51c40a61e17803fafdab541609f6e1cd1a94 -D dist
           gh release download preview-v0.8.19 -p Parmic-Preview.apk -O old.apk
           echo 'bbe025fff50a19c2b1b5e7b73888a8690cec4783d2b96e02daebba6eb191d8a7  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
