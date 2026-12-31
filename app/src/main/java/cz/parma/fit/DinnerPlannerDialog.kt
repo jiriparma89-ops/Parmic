@@ -397,10 +397,15 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                             adapter=ArrayAdapter(this@showDinnerPlanner,android.R.layout.simple_spinner_dropdown_item,
                                 listOf("Důvod výměny • bez hodnocení")+MealReason.entries.map { it.label })
                         }
+                        // A separate custom view and a long AlertDialog message
+                        // can push the confirmation buttons outside the viewport.
+                        val detail=column()
+                        detail.note("Hodnocení původního jídla • ${batch.dish.label}\nVolitelné. Uloží se až s plánem.")
+                        detail.addView(reason)
+                        detail.note("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.swapAmounts(shortage)}\nZměna na porci • $change kcal\n" +
+                            "${limit?.let { "Po výměně zbývá ${it-next.kcal} kcal." }.orEmpty()}\n\n${next.recipeText()}\n\nDokoupit na celé období po výměně\n$shopping").textSize=16f
                         AlertDialog.Builder(this).setTitle(next.dish.label)
-                            .setView(reason)
-                            .setMessage("Počet porcí • ${next.portions}\n${portionNote(next)} • ${next.swapAmounts(shortage)}\nZměna na porci • $change kcal\n" +
-                                "${next.recipeText()}\n\n${limit?.let { "Po výměně zbývá ${it-next.kcal} kcal." }.orEmpty()}\nDokoupit na celé období po výměně\n$shopping")
+                            .setView(ScrollView(this).apply { addView(detail) })
                             .setNegativeButton("Zrušit", null)
                             .setPositiveButton("Vyměnit v návrhu") { _, _ ->
                                 pendingRatings.remove(day to index)
