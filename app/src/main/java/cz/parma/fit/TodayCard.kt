@@ -174,12 +174,15 @@ internal class TodayCard(
         })
         addView(strip)
     }.also { addView(it) }
+    private val muscleView=Athlete(context,dark).apply { visibility=GONE }
+    private var shownExercise:String?=null
     private val guide = MoveGuide(context)
     private val clock = textLine(16)
     private val movement = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0,dp(6),0,dp(6))
-        addView(guide, LayoutParams(dp(96),dp(94)).apply { marginEnd = dp(8) })
+        addView(muscleView, LayoutParams(dp(44),dp(94)))
+        addView(guide, LayoutParams(dp(86),dp(94)).apply { marginEnd = dp(8) })
         addView(clock, LayoutParams(0,LayoutParams.WRAP_CONTENT,1f))
     }.also { addView(it) }
     private val upcoming = line(15, accent)
@@ -418,7 +421,15 @@ internal class TodayCard(
         val current = session?.plan?.current(elapsed)
         keepScreenOn = current != null && !session.paused
         discard.visibility = if (session != null && current == null) VISIBLE else GONE
-        guide.showMove(current?.first?.moveId)
+        val move=current?.first?.moveId
+        guide.showMove(move)
+        if(move!=shownExercise){
+            shownExercise=move
+            val exercise=moves.firstOrNull { it.id==move }
+            muscleView.active=exercise?.let { muscleMap(it.id) }.orEmpty()
+            muscleView.contentDescription=exercise?.muscle
+            muscleView.visibility=if(muscleView.active.isEmpty()) GONE else VISIBLE
+        }
         timer.visibility = if (current != null) VISIBLE else GONE
         heart.visibility = timer.visibility
         gymButton.visibility = timer.visibility

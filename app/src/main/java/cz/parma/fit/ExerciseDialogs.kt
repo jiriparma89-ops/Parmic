@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.widget.Toast
+import android.widget.*
 
 internal fun Context.coachSettings(prefs: SharedPreferences, active: Boolean, changed: () -> Unit) {
     val keys = listOf("voice","tones","buzz","standing","lying","tabata","mutePulse")
@@ -46,10 +46,26 @@ internal fun Context.moveLibrary(prefs: SharedPreferences, only: Set<String>? = 
     AlertDialog.Builder(this).setTitle(if (only == null) "Knihovna • ${rows.size} cviků" else "Hodnocení cviků")
         .setItems(rows.toTypedArray()) { _,i ->
             val m = list[i]
-            AlertDialog.Builder(this).setTitle(m.name)
-                .setMessage("${m.position} • ${m.muscle} • ${m.difficulty}\nKoleno • ${m.knee}\n" +
+            val density=resources.displayMetrics.density
+            val dark=resources.configuration.uiMode and 48 == 32
+            val panel=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                val padding=(density*18).toInt()
+                setPadding(padding,0,padding,padding)
+            }
+            panel.addView(LinearLayout(this).apply {
+                addView(Athlete(context,dark).apply { active=muscleMap(m.id); contentDescription=m.muscle },
+                    LinearLayout.LayoutParams(0,-1,1f))
+                addView(MoveGuide(context).apply { showMove(m.id) },LinearLayout.LayoutParams(0,-1,2f))
+            },LinearLayout.LayoutParams(-1,(density*174).toInt()))
+            panel.addView(TextView(this).apply {
+                textSize=16f
+                text="\nZaměření • ${m.muscle}\n"+("${m.position} • ${m.muscle} • ${m.difficulty}\nKoleno • ${m.knee}\n" +
                     (if (!m.safe) "Pouze pro informaci, do plánu se nezařadí.\n" else "") +
                     "\n${m.how}\n\nLehčí varianta\n${m.easier}\n\nPři bolesti přestaň. Externí video může ukazovat náročnější variantu. Dodrž polohu podle Parmicu, bez činek a gumy.")
+            })
+            AlertDialog.Builder(this).setTitle(m.name)
+                .setView(ScrollView(this).apply { addView(panel) })
                 .setPositiveButton("Hodnotit") { _,_ ->
                     AlertDialog.Builder(this).setTitle(m.name).setItems(labels) { _,n ->
                         prefs.edit().putString("rating.${m.id}",ratings.getOrNull(n)).apply()
