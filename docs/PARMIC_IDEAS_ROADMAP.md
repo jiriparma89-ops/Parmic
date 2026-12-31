@@ -238,3 +238,6 @@ Prioritou je méně vaření při dodržení denních cílů. Před přijetím o
 V každém kole porovnej na stejném profilu nákup a počet jídel podle hlavní suroviny i skutečnou náročnost hodinové sestavy. Zkontroluj, zda se při hledání vyšší energie neztratilo střídání bílkovin. Při opakované mírné únavě ověř pracovní intervaly, pauzy a omezení. Viz [zdroje a hranice doporučení](COACH_EVIDENCE.md).
 
 Návrh k posouzení v rámci zpětné vazby #23 • odlišit při výměně „dnes nemám čas“ od „nechutná mi“. Kratší recept nabídnout při další podobné směně jen se souhlasem. Střední náročnost. Rizikem je zaměnit dočasné rozhodnutí za trvalé omezení. Ověřit možnost vrácení volby, žádné automatické zásahy do zdravotních omezení a lokální uložení.
+
+### Kontrola párování a hlasových pokynů po 0.8.20
+Při srovnání týdnů kontrolovat sacharidy a tuky každý den, stejnou porci ve dvojicích a čitelnost odhadů. U lehkého tréninku zkoušet i pozdní příchod hlasu, techniku cviku a pokyn při bolesti. Fyzický poslech vyžaduje český hlas na telefonu.

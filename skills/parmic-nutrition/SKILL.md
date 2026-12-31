@@ -26,3 +26,6 @@ Podklady pro bezpečnost potravin poskytuje britská Food Standards Agency v ná
 - Spusť regresní testy a vygeneruj sedm dní ze skutečného katalogu se směnami, odpočinkem a tréninkem. Ukaž názvy jídel, denní cíle a součty v kcal a gramech makroživin, porci, společnou dávku a nákup.
 - Prověř změnu cíle a omezení mezi dny, prošlé zásoby, uložený oběd, výměnu jedné porce a lichý konec týdne. Zkontroluj, že se nekopíruje celé menu.
 - Do veřejných testů a PR patří výhradně modelové údaje. Soukromé záznamy, snímky a zdravotní údaje nepublikuj. Odděl kontrolu výpočtu, emulátor, vydané APK a zkušenost uživatele s chutí a proveditelností jídel.
+
+## Revize 2 • porovnání celého menu
+Při výraznější odchylce porovnej více posledních kombinací před úpravou přílohy. Zohledni energetickou hodnotu odchylky v živinách a nároky směny. Alternativa nesmí přidat opakování mimo plánované obědy ani ztratit přes 40 kcal vůči prvnímu návrhu v tomto kroku. Práh je volba plánovače. U neúplného dne neuzavírej bilanci živin z odhadu energie. Ověř v LunchPrepTest.

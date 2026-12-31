@@ -25,6 +25,10 @@ class LunchPrepTest {
             assertTrue("$day $kcal",kcal in target.kcal*9/10..target.kcal)
             assertTrue(plates.all { it.portions==1 && it.perPlate.values.sum()<=580 })
             assertTrue(plates.sumOf { it.protein }>=target.protein*3/4)
+            // This complete fixture used to return a 331 g carbohydrate day.
+            // These are regression bounds on this menu, not dietary limits.
+            assertTrue(plates.sumOf { it.carbs }<=target.carbs*115/100)
+            assertTrue(plates.sumOf { it.fat }>=target.fat*3/4)
             slots.mapValues { it.value.dish }
         }
         assertEquals(7,menus.distinct().size)
@@ -65,6 +69,14 @@ class LunchPrepTest {
             intake=mapOf(first to MealIntake(0,emptySet()),tomorrow to recorded),count=2)
         assertTrue(smaller.getValue(tomorrow).values.sumOf { it.kcal }<=178)
         assertTrue(lunchPreps(dates.take(2)){smaller.getValue(it)[lunch]}.isEmpty())
+    }
+
+    @Test fun partialDayNeverClaimsCompleteMacros() {
+        val row=combinedMonth(first,null,settings,emptyMap<String,String>(),emptyMap<String,String>(),null).first()
+        assertTrue("Denní odhad cíle • bílkoviny 118 g" in row.menuFooter())
+        val partial=row.copy(recordedKcal=450,meals=row.meals-MealSlot.BREAKFAST)
+        assertTrue("jen navržené porce" in partial.menuFooter())
+        assertFalse("jen navržené porce" in row.menuFooter())
     }
 
     @Test fun singleAndSwappedPortionsDoNotCreateAnotherBatch() {
