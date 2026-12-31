@@ -113,6 +113,15 @@ def check_month(today):
             tap("Plán na 31 dní",scroll=True)
         else:
             tap("Zpět")
+            _,lunch=find("Oběd •",scroll=True)
+            shell("input","tap",*lunch)
+            time.sleep(1)
+            tree,_=find("Na porci ≈")
+            plate=collect("lunch-"+str(day),tree)
+            if "Uvař 2 porce" in plate:
+                assert "Celá dávka • 2 ×" in plate and "48 hodin" in plate
+                print("PASS double batch and storage",day,flush=True)
+            tap("Zpět")
             tap("Zpět")
     tap("Jídla a nákup")
     find("Počet dní • 31",scroll=True)
@@ -154,7 +163,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="47":
+    if code=="48":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
