@@ -97,7 +97,7 @@ class WeeklyProgramTest {
         val running=mixedPlan("Rozjetý",CoachMode.WALK,Mix(40,20,1),true,"")
         val rows=combinedMonth(today,running,s,guided,empty,null)
         assertSame(running,rows.first().training.plan)
-        assertTrue(rows.take(7).any { it.training.plan.steps.any { step-> step.title.startsWith("Tempo") } })
+        assertTrue(rows.take(7).any { it.training.plan.steps.any { step-> step.cardio==CardioPhase.TEMPO } })
         assertTrue(rows.drop(7).take(7).any { it.training.plan.steps.any { step-> step.moveId!=null && step.seconds==25 } })
         assertTrue(rows.drop(14).take(7).all { it.training.plan.easy })
         assertNull(profileOn(today.plusDays(7),s)?.phase)

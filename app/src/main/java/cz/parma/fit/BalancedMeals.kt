@@ -191,11 +191,11 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             // packed portion, then prefer poultry, lean pork and white fish.
             val premium = main==PantryItem.SALMON || main==PantryItem.BEEF
             val economy = when {
-                fixed!=null || custom!=null || main==null || available.getValue(main)>=dish.grams.getValue(main) -> 0
+                allowance==null || fixed!=null || custom!=null || main==null || available.getValue(main)>=dish.grams.getValue(main) -> 0
                 premium && repeats>=2 -> 360
                 premium && repeats==1 && slot==MealSlot.LUNCH && dish.canPackTwice() -> 190
-                allowance!=null && premium -> 85
-                allowance!=null && main in affordableProteins && repeats==0 -> -65
+                premium -> 85
+                main in affordableProteins && repeats==0 -> -65
                 else -> 0
             }
             val repeatedSide = (slot==MealSlot.LUNCH || slot==MealSlot.BREAKFAST) && fixed==null && yesterday!=null &&
