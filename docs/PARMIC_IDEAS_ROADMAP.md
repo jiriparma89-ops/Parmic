@@ -242,3 +242,4 @@ Návrh k posouzení v rámci zpětné vazby #23 • odlišit při výměně „d
 ### Kontrola párování a hlasových pokynů po 0.8.20
 Při srovnání týdnů kontrolovat sacharidy a tuky každý den, stejnou porci ve dvojicích a čitelnost odhadů. U lehkého tréninku zkoušet i pozdní příchod hlasu, techniku cviku a pokyn při bolesti. Fyzický poslech vyžaduje český hlas na telefonu.
 Po 0.8.21 • důvody výměn schváleny. Sleduj změnu celého menu, zrušený návrh a reset. Návrh k posouzení • nabídnout přímé vrácení chybného hodnocení před přepočtem. Malá pracnost, riziko nejasného stavu uloženého menu. Ověřit shodu návrhu po vrácení.
+Námět k posouzení • zadat cenu balení a zváženou výtěžnost po vaření. Přínosem je snazší zadání ceny za kg hotového jídla. Malý rozsah. Ověřit záporné vstupy, gramy a rozdíl mezi účtenkou a spotřebou.

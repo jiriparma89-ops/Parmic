@@ -279,6 +279,30 @@ internal fun exercisePose(id: String): List<Stroke> {
             arrow(43,33,24,27)
             arrow(81,38,104,45)
         }
+        "seated-external-rotation" -> {
+            seated()
+            body(45,34,45,53)
+            body(75,34,75,53)
+            active(45,53,23,48)
+            active(75,53,97,48)
+            arrow(43,65,30,62,20,55)
+            arrow(77,65,90,62,100,55)
+        }
+        "seated-chin-glide" -> {
+            seatedProfile()
+            body(44,34,49,53,69,57)
+            active(44,32,44,27,51,24)
+            arrow(79,24,58,24)
+        }
+        "seated-neck-side" -> {
+            support(34,104,34,73,86,73,86,104)
+            body(38,63,45,34,75,34,82,63)
+            body(60,34,60,65)
+            body(37,103,46,103,46,73,53,66,67,66,74,73,74,103,83,103)
+            active(60,34,54,24)
+            head(51,17)
+            arrow(38,10,32,16,30,24)
+        }
         "heel-dig" -> {
             lying()
             bentLeg()

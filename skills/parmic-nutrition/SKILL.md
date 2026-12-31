@@ -32,3 +32,6 @@ Při výraznější odchylce porovnej více posledních kombinací před úpravo
 
 ## Revize 3 • společné přehodnocení dvojic
 U dvou úplných budoucích dnů se stejnou krabičkou sleduj i četnost stejného druhu ryby napříč jídly v předchozích šestnácti porcích a v nové dvojici. Při třetí porci nebo vyšší odchylce energie a živin zkus jeden jiný oběd vhodný k uložení a přepočítej oba dny včetně zásob a tréninků. Srovnej obě celá menu. Každý den musí zůstat pod vlastním rozpočtem a nesmí oproti původnímu návrhu ztratit přes 40 kcal. Jde o výběrová pravidla pro pestrost, nikoli zdravotní limity. Vynech dnešek, uložené volby, rozpracovaný deník a přechod na jiný profil. Zkontroluj PairedMenuReviewTest a výstup včetně nákupního seznamu.
+
+## Revize 3 • cena a použitelnost
+Zobrazuj orientační náklad na dostupné porce. Cena v Kč/kg se týká stejného stavu jako hmotnost receptu. Modelové vstupy v Grocery.kt jsou scénář pro porovnání, nikoliv ceník obchodu. Při zadaném limitu ověř cenu, rozdíl a pestrost v blocích od počátku plánu. Sleduj využití zásob pouze do expirace a neobnovuj je se začátkem dalšího týdne. Zkontroluj i nereálný limit, zdravotní omezení, povolené náhrady a porce pro dva dny. Při překročení limitu přiznej rozdíl. Doporučený příjem se nemá odvozovat od ceny.

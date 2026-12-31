@@ -53,6 +53,15 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     }
     private val symbol=txt("",26,accent,true).apply{gravity=Gravity.CENTER}
     private val date=txt("",14,soft)
+    private val bodyValues=List(6){ txt("—",16,ink,true) }
+    private fun bodyColumn(indices:List<Int>)=stack().apply {
+        val labels=listOf("Hmotnost","Cíl","Do cíle","Kroky","Sport","Spánek")
+        for(i in indices){
+            addView(txt(labels[i],12,soft).apply { setPadding(0,dp(6),0,0) })
+            addView(bodyValues[i])
+        }
+    }
+    private val bodyStatus=txt("",14,accent,true)
     private val level=txt("",21,accent,true)
     private val why=txt("",14)
     val load=txt("",15,accent,true)
@@ -154,6 +163,18 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
                 minHeight=dp(48);gravity=Gravity.CENTER;setOnClickListener{fieldMode(false)}
             })
             field.visibility=if(host.getSharedPreferences("appearance",0).getBoolean("field",false)) View.VISIBLE else View.GONE
+            addView(stack().apply {
+                background=box()
+                setPadding(dp(14),dp(12),dp(14),dp(12))
+                addView(txt("TĚLO A REGENERACE",12,accent,true))
+                addView(stack(true).apply {
+                    addView(bodyColumn(listOf(0,1,2)),weighted())
+                    addView(Athlete(host,dark),LinearLayout.LayoutParams(dp(82),dp(182)))
+                    addView(bodyColumn(listOf(3,4,5)),weighted())
+                })
+                addView(bodyStatus)
+                setOnClickListener{ host.selectDay(LocalDate.now());go(3) }
+            },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
             addView(stack(true).apply {
                 background=box();setPadding(dp(12),dp(12),dp(12),dp(12))
                 addView(FrameLayout(host).apply{addView(dial); addView(symbol)},LinearLayout.LayoutParams(dp(82),dp(82)))
@@ -237,6 +258,20 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         metrics[0].text=m.steps?.let{"%,d".format(Locale.FRANCE,it)}?:"—"
         metrics[1].text=sleep?.let{"%d:%02d".format(it/60,it%60)}?:"—"
         if(index==1) days.visibility=if(trainer.isRunning) View.GONE else View.VISIBLE
+        val today=LocalDate.now()
+        val settings=host.diaryPrefs("parma_fit",0).all
+        val p=profileOn(today,settings)
+        val last=weightHistory(host.diaryPrefs("parmic_manual_weight_kg",0).all,today).entries
+            .firstOrNull { it.key >= (effective("profile.",today,settings) ?: LocalDate.MIN) }
+        val kg=last?.value ?: p?.currentKg
+        fun weight(v:Double)="%.1f kg".format(Locale.forLanguageTag("cs-CZ"),v)
+        bodyValues[0].text=kg?.let { weight(it)+"\n"+(last?.key?.format(DateTimeFormatter.ofPattern("d. M.")) ?: "profil") } ?: "—"
+        bodyValues[1].text=p?.targetKg?.let(::weight) ?: "—"
+        bodyValues[2].text=if(kg==null || p==null) "—" else if((kg-p.targetKg)*(p.currentKg-p.targetKg)<=0 && p.currentKg!=p.targetKg) "Splněno" else weight(kotlin.math.abs(kg-p.targetKg))
+        bodyValues[3].text=metrics[0].text
+        bodyValues[4].text=sport?.let { "$it min" } ?: "—"
+        bodyValues[5].text=if(sleep==null) "—" else "≤ "+metrics[1].text
+        bodyStatus.text="Připravenost • $grade   ›"
         load.text=loadBand(m,sport,hard)
         timeline.removeAllViews()
         timeline.background=box()

@@ -133,6 +133,22 @@ internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodM
 }
 
 
+// A seven-day window starts on the first day of the plan. Carry pantry
+// consumption across weeks, but never charge last week's shopping twice.
+internal fun WeekPlan.groceryAllowance(date:LocalDate, draft:Map<LocalDate,Map<MealSlot,DinnerBatch>>,
+    settings:Map<String,*>):Double? {
+    val limit=groceryGoal(settings) ?: return null
+    val offset=((date.toEpochDay()-days.first().toEpochDay())%7).toInt()
+    val from=date.minusDays(offset.toLong())
+    val pantry=PantryAllocation(stock,expires)
+    var spent=0.0
+    for((day,menu) in draft.toSortedMap()) if(day<date) for(batch in menu.values) {
+        val missing=pantry.reserve(day,batch)
+        if(day>=from) spent+=groceryCost(missing,settings)
+    }
+    return (limit-spent).coerceAtLeast(0.0)/(7-offset)
+}
+
 // One projection for the agenda, plan editor and monthly coaching calendar.
 // An empty day is an unavailable proposal, never a zero calorie prescription.
 internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalDate,Int> = emptyMap()):Map<LocalDate,Map<MealSlot,DinnerBatch>> {
@@ -146,7 +162,7 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
         fun choose(settings:Map<String,*>,candidate:DinnerBatch?):Map<MealSlot,DinnerBatch> {
             val box=candidate?.takeIf { lunch in slots && existing(date,lunch)==null &&
                 permits(date,it) && options(lunch,date).any { candidate -> candidate.dish==it.dish } }
-            fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed)
+            fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed,groceryAllowance(date,draft,settings))
             val paired=box?.let { day(it) }
             return if(paired==null) day(null) else {
                 val left=(energyPlan(date,settings)?.kcal ?: 0)-(intake(date)?.kcal ?: 0)
@@ -167,7 +183,7 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
         if (carry!=null && meals[lunch]==carry) {
             val first=date.minusDays(1)
             val prior=reserved.dropLast(previous.size)
-            refinePair(first,previous,meals,baseline,training,prior,draft[first.minusDays(1)].orEmpty())?.let { (a,b) ->
+            refinePair(first,previous,meals,baseline,training,prior,draft[first.minusDays(1)].orEmpty(),draft)?.let { (a,b) ->
                 draft[first]=a
                 reserved.subList(prior.size,reserved.size).clear()
                 reserved.addAll(a.values)
