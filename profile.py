@@ -102,6 +102,8 @@ def check_month(today):
         recipe=collect("recipe-"+str(day),tree)
         assert all(word in recipe for word in ("kJ","Bílkoviny","tuky","sacharidy","1. "," g")),recipe
         find("Vyměnit jídlo")
+        assert "Vláknina" in recipe
+        find("Hodnotit")
         print("PASS calendar detail, goal and recipe",day,flush=True)
         if day==today+timedelta(days=30):
             tap("Vyměnit jídlo")
@@ -157,6 +159,14 @@ def check():
         # UIAutomator waits for idle and cannot dump a ticking countdown.
         # Use the verified button position on this Pixel 5 emulator only.
         started=state("running")
+        shell("input","keyevent","223")
+        time.sleep(12)
+        assert "mWakefulness=Asleep" in shell("dumpsys","power") or "mWakefulness=Dozing" in shell("dumpsys","power")
+        shell("input","keyevent","224")
+        shell("wm","dismiss-keyguard")
+        again=state("wake")
+        assert again["since"]==started["since"] and again["steps"]==started["steps"]
+        print("PASS screen off and wake with unchanged running session",flush=True)
         assert started["since"]>=0 and len(started["steps"])>1
         shell("input","tap",540,925)
         pause=state("paused")
@@ -173,7 +183,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="49":
+    if code=="50":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
