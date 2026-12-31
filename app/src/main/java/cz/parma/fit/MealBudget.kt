@@ -138,8 +138,26 @@ internal fun WeekPlan.proposePeriod(goalFor: (LocalDate) -> DailyGoal?): PeriodM
 internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalDate,Int> = emptyMap()):Map<LocalDate,Map<MealSlot,DinnerBatch>> {
     val reserved = mutableListOf<DinnerBatch>()
     var previous = emptyMap<MealSlot,DinnerBatch>()
+    var carry:DinnerBatch?=null
     return days.associateWith { date ->
-        val meals = balancedDay(date,settings,reserved,training[date] ?: 0,previous)
+        val lunch=MealSlot.LUNCH
+        val slots=pending(date)
+        val box=carry?.takeIf { lunch in slots && existing(date,lunch)==null &&
+            permits(date,it) && options(lunch,date).any { candidate -> candidate.dish==it.dish } }
+        fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed)
+        val paired=box?.let { day(it) }
+        val meals=if(paired==null) day(null) else {
+            val left=(energyPlan(date,settings)?.kcal ?: 0)-(intake(date)?.kcal ?: 0)
+            val gap=left-paired.values.sumOf { it.kcal }
+            if(paired.keys!=slots.keys || paired[lunch]!=box || gap<0) day(null)
+            else if(gap>left/12) {
+                val separate=day(null)
+                if(separate.keys==slots.keys && separate.values.sumOf { it.kcal }>left-gap+60) separate else paired
+            } else paired
+        }
+        carry=meals[lunch]?.takeIf { it!=box && it.portions==1 && it.dish.canPackTwice() &&
+            existing(date,lunch)==null }
+
         previous = meals
         reserved.addAll(meals.values)
         meals

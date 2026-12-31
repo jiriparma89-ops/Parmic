@@ -8,7 +8,7 @@ import java.util.Locale
 
 internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val meals:Map<MealSlot,DinnerBatch>,
     val times:Map<MealSlot,java.time.LocalTime>, val budgetReason:String, val afterNight:Boolean, val restrictionNote:String,val recordedKcal:Int?, val mealProblem:String="Ověř jídelníček v profilu.", val snack:DinnerBatch?=null,
-    val shortages:Map<MealSlot,Map<PantryItem,Int>> = emptyMap()) {
+    val shortages:Map<MealSlot,Map<PantryItem,Int>> = emptyMap(), val prep:LunchPrep?=null, val prepShortage:Map<PantryItem,Int>?=null) {
     fun summary():String {
         val plan=training.plan
         val kcal=goal?.kcal?.let { "$it kcal" } ?: "bez rozpočtu"
@@ -55,7 +55,7 @@ internal data class PlanDate(val training:TrainingDay, val goal:DailyGoal?, val 
         append(menuHeader())
         for((slot,batch) in meals) {
             appendLine("\n${times[slot] ?: ""} ${slot.label} • ${batch.dish.label} ≈ ${batch.kcal} kcal")
-            appendLine(batch.recipeText())
+            appendLine(if(slot==MealSlot.LUNCH && prep!=null) prep.detail(training.day) else batch.recipeText())
         }
         append(menuFooter())
     }
@@ -96,8 +96,9 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
     val stock=if(offset==0) kitchen else kitchen.filterKeys { key -> PantryItem.entries.none { it.name==key } }
     val issues=mutableMapOf<LocalDate,String>()
     val meals=monthMeals(first,settings,stock,if(offset==0) recent else null,intake,sessions.associate { it.day to it.plan.mealTrainingMinutes },count,issues)
+    val preps=lunchPreps(meals.keys.toList()) { meals[it]?.get(MealSlot.LUNCH) }
     val pantry=PantryAllocation(PantryItem.entries.associateWith { stock[it.name] as? Int ?: 0 },stockExpiry(stock))
-    return sessions.map { training ->
+    val rows=sessions.map { training ->
         val date=training.day
         val person=profileOn(date,settings)
         val choices=meals[date].orEmpty().filterValues { it.allowedFor(person?.blocked,person?.avoidedDishes.orEmpty()) }
@@ -109,7 +110,19 @@ internal fun combinedMonth(day:LocalDate,current:GuidedPlan?,settings:Map<String
             profileOn(date,settings)?.foodNotice().orEmpty(),intake[date]?.kcal,
             if(ordered.isEmpty()) mealProblem(date,settings,intake[date],issues[date]) else "",
             person?.optionalSnack(choices,DailyGoal.on(date,settings)?.kcal,intake[date]?.kcal),
-            ordered.mapValues { pantry.reserve(date,it.value) })
+            ordered.mapValues { pantry.reserve(date,it.value) },preps[date])
+    }
+    val byDate=rows.associateBy { it.training.day }
+    return rows.map { row ->
+        val prep=row.prep
+        if(prep==null || prep.first!=row.training.day) row else {
+            val lunch=MealSlot.LUNCH
+            val tomorrow=byDate.getValue(prep.first.plusDays(1))
+            val joint=prep.portion.perPlate.keys.associateWith { item ->
+                (row.shortages[lunch]?.get(item) ?: 0)+(tomorrow.shortages[lunch]?.get(item) ?: 0)
+            }.filterValues { it>0 }
+            row.copy(prepShortage=joint)
+        }
     }
 }
 

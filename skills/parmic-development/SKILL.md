@@ -34,3 +34,8 @@ Uveď: co bylo změněno; co funguje dle důkazu; co čeká na test; kde je kód
 3. Denní adaptivní trénink dle cíle, směn, kondice a dostupného tepu.
 4. Regenerace, variabilní cíle a přiměřená kalorická doporučení.
 5. Přehled přínosu a vysvětlitelná doporučení, přístupný přehled nápadů.
+
+## Výživa
+Při změně jídelníčku, zásob či nákupu použij také [skill pro párování jídel a vaření na dva dny](../parmic-nutrition/SKILL.md).
+
+Pro společnou kontrolu použij také [skill trenéra](../parmic-coaching/SKILL.md) a [revizi odborných podkladů](../../docs/COACH_EVIDENCE.md). Před vydáním porovnej na stejných datech trénink i jídelníček.

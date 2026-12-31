@@ -52,6 +52,8 @@ internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->
     fun note(s:String){ body.addView(TextView(context).apply { text=s; textSize=16f }) }
     note(row.menuHeader())
     for((slot,meal) in row.meals){
+        val prep=row.prep?.takeIf { slot==MealSlot.LUNCH }
+        if(prep!=null) note(prep.label(row.training.day))
         body.addView(Button(context).apply {
             isAllCaps=false
             text="${row.times[slot]} ${slot.label} • ${meal.dish.label} ≈ ${meal.kcal} kcal • ${meal.kilojoules} kJ ›"
@@ -60,13 +62,13 @@ internal fun MainActivity.mealList(row:PlanDate, current:()->Boolean, close:()->
                     Toast.makeText(context,"Plán se změnil. Otevři jej znovu.",Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                val shopping=row.shortages[slot]?.let { missing ->
+                val shopping=if(prep!=null && prep.first!=row.training.day) "Obě porce jsou ve společném nákupu." else (if(prep!=null) row.prepShortage else row.shortages[slot])?.let { missing ->
                     if(missing.isEmpty()) "Zapsané zásoby na dávku stačí."
                     else "Na celou dávku po dřívějších jídlech chybí\n"+
                         missing.entries.joinToString("\n") { (food,g) -> "${food.weighedLabel} • $g g" }
                 }.orEmpty()
                 val dialog=AlertDialog.Builder(context).setTitle(meal.dish.label)
-                    .setMessage(meal.recipeText()+"\n"+shopping).setNegativeButton("Zpět",null)
+                    .setMessage((prep?.detail(row.training.day) ?: meal.recipeText())+"\n"+shopping).setNegativeButton("Zpět",null)
                 if(row.training.day in LocalDate.now()..LocalDate.now().plusDays(30))
                     dialog.setPositiveButton("Vyměnit jídlo"){_,_->
                         if(current()){

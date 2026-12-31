@@ -309,8 +309,16 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         }
         body.note("Odhady podle USDA FoodData Central. Olej počítám pouze tam, kde je uveden. Jde o návrh jídel, skutečný příjem najdeš v deníku.")
         val hours = mealTimes(shifts[day], shifts[day.minusDays(1)])
+        val pair=lunchPreps(plan.days) { plan.pending(it)[MealSlot.LUNCH] }[day]
         plan.pending(day).entries.sortedBy { hours[it.key] }.forEach { (index, batch) ->
             body.note("\n${hours[index]} • ${index.label} • ${batch.dish.label} • počet porcí ${batch.portions}").textSize = 18f
+            if(index==MealSlot.LUNCH && pair!=null) {
+                body.note(pair.label(day))
+                body.action("Oběd na dva dny") {
+                    AlertDialog.Builder(this).setTitle(batch.dish.label).setMessage(pair.detail(day))
+                        .setPositiveButton("Zavřít",null).show()
+                }
+            }
             body.note(batch.perPlate.entries.joinToString("\n") { (item,g) ->
                 "${item.label} • $g g na porci • ${g * batch.portions} g celkem"
             })

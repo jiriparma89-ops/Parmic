@@ -23,6 +23,16 @@ private fun timedMove(move: Move, seconds: Int, round: String): GuidedStep {
 internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
     timedMove(move, seconds, title.substringAfterLast(" • "))
 
+// A conservative local planning rule, not evidence that exercise caused fatigue.
+// Only comparable completed 40+20 sessions count. No ratings are inferred from silence.
+internal const val REPEATED_MILD = "Po dvou hodinových sestavách na stejném stroji jsi další den hlásil mírnou únavu. Dnes bez rychlých úseků a s delšími pauzami. Zvol tempo, při kterém můžeš pohodlně mluvit."
+
+private fun repeatedMild(day:LocalDate, mode:CoachMode?, read:(String)->String?):Boolean =
+    recentCompletions(day,read)
+        .filter { !it.recovery && it.mode==mode && it.mix?.strength==20 && it.mix.cardio==40 }
+        .take(3)
+        .count { read("response.${it.day.plusDays(1)}.fatigue")=="MILD" } >= 2
+
 // Only apply to an unstarted mixed proposal. Keep cardio, transition time, and total duration.
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
 internal fun adaptRoutine(plan:GuidedPlan,day:LocalDate,read:(String)->String?)=adaptRoutine(plan,day,read,null)
@@ -42,7 +52,8 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val adverse = recent.filter(::difficult).flatMap(::ids).toSet()
     val useCount = dates.flatMap(::ids).groupingBy { it }.eachCount()
     val kneeConcern = recent.any(::knee)
-    val light = phase==TrainingPhase.BASE || phase==TrainingPhase.RECOVERY || plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
+    val easeAfterFeedback = mix.strength==20 && !kneeConcern && repeatedMild(day,plan.mode,read)
+    val light = easeAfterFeedback || phase==TrainingPhase.BASE || phase==TrainingPhase.RECOVERY || plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
 
     // A single posture for the entire block avoids timed chair/floor transfers.
     // Prefer movements in the next focus. If restricted, fill from the same posture.
@@ -120,7 +131,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         else -> "Lehce, 30 s pohybu a 30 s pauzy."
     }
     val block=phase?.let { "Týden • ${it.label}. " }.orEmpty()
-    val caution = if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
+    val caution = if (easeAfterFeedback) "$REPEATED_MILD " else if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     val style=when {
         mix.strength!=20 -> ""
         technique -> "Technika bez zvyšování intenzity • čtyřikrát šest minut lehce a dvě minuty volně. "
@@ -128,7 +139,8 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         priorStyle=="interval" -> "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost. "
         else -> "Souvislé lehké kardio pro vytrvalost. "
     }
-    val heading=if(intervals) plan.title else plan.title.replace(TrainingLoad.TEMPO.label,"Vytrvalost")
+    val heading=if(easeAfterFeedback) plan.title.replace(TrainingLoad.TEMPO.label,TrainingLoad.LIGHT.label)
+        else if(intervals) plan.title else plan.title.replace(TrainingLoad.TEMPO.label,"Vytrvalost")
     return plan.copy(title = heading.substringBefore(" + ") + " + ${focusLabels[focus]} $position ${mix.strength} min",
         steps = steps, focus = focus, easy = light, note = "$block$style$caution$format Při bolesti skonči.\n${plan.note}")
 }

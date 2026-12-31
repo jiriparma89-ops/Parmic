@@ -173,3 +173,6 @@ Kontroluj celý týden včetně směn, výměn a nákupu. Ověř gastronomické 
 
 ### Kuchařka po 0.8.18
 Ověř alespoň 100 různých aktivních receptů bez výluk. Detail uvádí stav suroviny při vážení, porci, dávku a zdroj. Porovnej součet chybějících zásob s košíkem po odečtení starších porcí a spotřebě zásob. Směna může využít stejné jídlo připravené na dva dny. Nový explicitně prázdný výběr se ukládá zvlášť. Staré profily bez položek neměly údaj o důvodu prázdného seznamu. Používají běžnou nabídku se všemi výslovnými omezeními. Neprázdný seznam zůstává uzavřený.
+
+### Párování jídel po 0.8.19
+Podle [výživové skill](../skills/parmic-nutrition/SKILL.md) preferuj jeden oběd na dva dny. Při každé změně prověř oba denní rozpočty a makra odděleně, omezení, bezpečné skladování, odlišná ostatní jídla a společný nákup po odečtení zásob. Dolož konkrétní týden včetně posledního samostatného oběda.

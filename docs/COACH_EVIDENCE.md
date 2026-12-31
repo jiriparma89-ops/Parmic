@@ -1,0 +1,15 @@
+# Ověření podkladů pro oba poradce • revize 1, 31. 12. 2026
+
+Kontrola veřejných doporučení vývojářem. Nejde o individuální lékařské posouzení. Při další aktualizaci znovu ověř zdroj, cílovou skupinu a rozpory a uveď, které chování aplikace se změnilo. Webové texty ani zdravotní data uživatele se do služby třetí strany neposílají.
+
+## Zátěž
+
+- [NZIP a ČLS JEP, 13. 12. 2021](https://www.nzip.cz/clanek/732-lecba-obezity-pohybova-aktivita) doporučují postupnou, snesitelnou zátěž při redukci. Uvedené délky jsou orientační. Při omezení kolene má přednost individuální doporučení odborníka.
+- [CDC](https://www.cdc.gov/physical-activity-basics/measuring/index.html) a [NHS pro dospělé 19 až 64 let](https://www.nhs.uk/live-well/exercise/physical-activity-guidelines-for-adults-aged-19-to-64/) se shodují v použití řeči pro orientační posouzení námahy. Při střední intenzitě lze mluvit, zpěv už je obtížný. Na lehký den volíme pohodlnou konverzaci. Z řeči nevyvozuj tep ani diagnózu.
+- Pravidlo dvou reakcí ze tří za 28 dní je místní konzervativní heuristika Parmicu pro návrh lehčí hodiny. Není lékařskou hranicí ani důkazem příčiny únavy. Ověř v RepeatedMildTest i chybějící reakce, jiný stroj a rozjetý časovač.
+
+## Obědy
+
+- [NZIP, 21. 8. 2023](https://www.nzip.cz/clanek/1464-skladovani-potravin-v-chladnicce) rozlišuje teplotní zóny a uložení syrových surovin. Dodrž konkrétní pokyny na obalu a odděl syrové maso od připravených porcí.
+- [FSA o chlazení](https://www.gov.uk/government/publications/how-to-chill-freeze-and-defrost-food-safely/how-to-chill-freeze-and-defrost-food-safely) a [ohřevu](https://www.gov.uk/government/publications/cooking-your-food/cooking-your-food) doporučuje rychlé zchlazení do dvou hodin, zbytky spotřebovat do 48 hodin a ohřívat jen jednou. Automatické páry LunchPrep vynechávají rýži. Kratší limit konkrétní suroviny má vždy přednost.
+- Zkontroluj jednu porci na datum, dvě na vaření a žádnou třetí v nákupu. Ověř denní cíle a změnu směny v LunchPrepTest a SharedMenuTest. Aplikace nemá čidlo teploty ani důkaz, že se včera opravdu vařilo.

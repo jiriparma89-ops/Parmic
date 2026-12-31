@@ -96,7 +96,14 @@ class PhoneMonthTest {
         val changed=month(s+("profile.$later" to profile.copy(manual=null,deadline=start.plusDays(365)).encode()))
         val trend=month(s+("profileTrend.$later" to "95.0|93.0"))
         for(rows in listOf(changed,trend)){
-            assertEquals(before.take(3),rows.take(3))
+            // Tomorrow's lunch can unlink the joint cooking instructions.
+            // Every dated meal, portion, shortage and workout must stay unchanged.
+            assertEquals(before.take(2),rows.take(2))
+            assertEquals(before[2].copy(prep=null,prepShortage=null),rows[2].copy(prep=null,prepShortage=null))
+            if(rows[2].prep?.first==later.minusDays(1)) {
+                assertEquals(rows[2].meals[MealSlot.LUNCH],rows[3].meals[MealSlot.LUNCH])
+                assertEquals(rows[2].prep,rows[3].prep)
+            }
             assertNotEquals(before[3].goal,rows[3].goal)
             assertNotEquals(before[3].meals,rows[3].meals)
             assertSame(today,rows.first().training.plan)
