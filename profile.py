@@ -68,7 +68,7 @@ def open_date(day):
         view = next(n for n in tree if n.get('class')=='android.widget.ListView')
         x,y,r,b = map(int,re.findall('[0-9]+',view.get("bounds")))
         # Scroll slowly, compare dates across New Year and correct overshoot.
-        base=date.fromisoformat(today)
+        base=date.fromisoformat(Path('today').read_text().strip())
         order={f"{dt.day}. {dt.month}.":dt for dt in (base+timedelta(days=i) for i in range(31))}
         visible=[dt for key,dt in order.items() if any(" "+key+"  •" in n.get("text","") for n in tree)]
         lo,hi=y+(b-y)//5,b-(b-y)//5
