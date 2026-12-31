@@ -185,7 +185,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 custom != null -> 300.0
                 fixed != null -> 0.0
                 else -> -repeat*220.0 - frequency*85.0 -
-                    (dish.prepMinutes-time).coerceAtLeast(0)*4.0 -
+                    (dish.prepMinutes-time).coerceAtLeast(0)*(if(packed(date,slot)) 10.0 else 4.0) -
                     (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
             } + (if (dish.grams.keys.any { it in liked }) 35 else 0) +
                 (if(simpleSnack) 100 else 0) - (if(custom==null && fixed==null) rotation else 0) +
@@ -236,7 +236,10 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             next.add(Combination(state.plates+b,energy,protein,fat,carbs,penalty,score))
         }
         if (next.isEmpty()) continue
-        beam = next.sortedBy { it.score }.take(16)
+        val ranked=next.sortedBy { it.score }
+        // Keep alternatives for the evening shift until dinner is scored.
+        beam = if(slot==MealSlot.LUNCH) (ranked.take(16)+ranked.distinctBy { it.plates.last().dish }.take(10)).distinct()
+            else ranked.take(16)
         planned.add(slot)
     }
     val best = beam.first()
