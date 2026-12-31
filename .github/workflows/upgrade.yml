@@ -1,7 +1,7 @@
 name: Signed Preview 50 to 51 • existing profile
 on:
   push:
-    branches: [cloud/upgrade109]
+    branches: [cloud/opinion109]
 permissions:
   actions: read
   contents: read
