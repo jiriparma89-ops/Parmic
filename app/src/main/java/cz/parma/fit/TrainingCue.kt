@@ -21,7 +21,20 @@ internal fun trainingCue(session: GuidedSession, now: Long): TrainingCue? {
                 else -> "${step.spoken()}. $seconds"
             }
             val tip = if (pause || left < 14 || step.description.isBlank()) "" else session.plan.intervalAdvice(step,left)
-            return TrainingCue(index, left, if(tip.isBlank()) speech else "$speech $tip")
+            // The interval cursor jumps on skip. Announce the upcoming ordinal
+            // rather than claiming that all preceding exercises were completed.
+            val progress=if(pause && left>=20 && steps.getOrNull(index+1)?.moveId!=null) {
+                val total=steps.count { it.moveId!=null }
+                val ordinal=1+steps.take(index).count { it.moveId!=null }
+                val remaining=steps.drop(index+1).sumOf { it.seconds }+left
+                val minutes=remaining/60
+                if(total>=6 && ordinal in setOf(7,13,total)) {
+                    val time=if(minutes>=2) " Do konce asi $minutes min." else ""
+                    " Následuje cvik $ordinal z $total.$time"
+                } else ""
+            } else ""
+            val message=if(tip.isBlank()) speech else "$speech $tip"
+            return TrainingCue(index,left,message+progress)
         }
         elapsed -= step.seconds
     }

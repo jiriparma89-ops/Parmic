@@ -101,9 +101,12 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val intervals = !light && phase!=TrainingPhase.STRENGTH && priorStyle!="interval"
     // A second low-intensity pattern varies both devices without authorising hard intervals.
     val technique = light && next >= 2 && phase != TrainingPhase.RECOVERY && !kneeConcern && priorStyle!="interval"
+    // Vary the length, never the prescribed speed or the upper heart limit.
+    // The projected circuit can rotate the pattern but cannot unlock intervals.
+    val wave = intervals && mix.strength==20 && next>=2
     val steps = buildList {
         if (mix.strength == 20 && plan.mode!=null) {
-            addAll(hourCardio(plan.mode,intervals,technique))
+            addAll(hourCardio(plan.mode,intervals,technique,wave))
         } else if ((phase!=null || easeAfterFeedback) && plan.mode!=null) {
             addAll(mixedSteps(plan.mode,mix.cardio,mix.strength,mix.variant,true).take(3))
         } else addAll(plan.steps.take(3))
@@ -139,6 +142,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val style=when {
         mix.strength!=20 -> ""
         technique -> "Technika bez zvyšování intenzity • čtyřikrát šest minut lehce a dvě minuty volně. "
+        wave -> WAVE_NOTE
         intervals -> "Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. "
         priorStyle=="interval" -> "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost. "
         else -> "Souvislé lehké kardio pro vytrvalost. "
@@ -164,5 +168,5 @@ internal fun GuidedPlan.easyHour(): GuidedPlan? {
         }
     }
     return copy(steps=slow + circuit,easy=true,title=title.replace(TrainingLoad.TEMPO.label,TrainingLoad.LIGHT.label),
-        note=note.replace("Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. ","Souvislé lehké kardio pro vytrvalost. ").replace("Síla • 25 s pohybu a 35 s pauzy.","Lehká varianta • 20 s pohybu a 40 s pauzy.").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
+        note=note.replace(WAVE_NOTE,"Souvislé lehké kardio pro vytrvalost. ").replace("Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. ","Souvislé lehké kardio pro vytrvalost. ").replace("Síla • 25 s pohybu a 35 s pauzy.","Lehká varianta • 20 s pohybu a 40 s pauzy.").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }
