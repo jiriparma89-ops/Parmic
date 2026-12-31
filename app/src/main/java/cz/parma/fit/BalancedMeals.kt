@@ -298,6 +298,21 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             break
         }
     }
+    // When sides have reached their practical limit, the remaining quarter
+    // of a 200 g cottage tub can round out a cold snack. Never change a
+    // saved portion, a cooked recipe, or a meal with incomplete intake.
+    val snack=result[MealSlot.SNACK]
+    val cottage=snack?.perPlate?.get(PantryItem.COTTAGE)
+    if (snack!=null && cottage!=null && cottage<=150 && existing(date,MealSlot.SNACK)==null &&
+        planned.size==4 && eaten.kcal==0 && snack.portions==1 &&
+        snack.dish in setOf(Dinner.COTTAGE_APPLE,Dinner.BANANA_COTTAGE,Dinner.BERRY_CREAM) &&
+        snack.perPlate.values.sum()+50<=MealSlot.SNACK.massLimit() &&
+        result.values.sumOf { it.fat }+2<=goal.fat &&
+        result.values.sumOf { it.protein }<goal.protein*1.15) {
+        val rounded=snack.copy(perPlate=snack.perPlate+(PantryItem.COTTAGE to cottage+50))
+        if (rounded.kcal-snack.kcal in 1..(remaining-result.values.sumOf { it.kcal }))
+            result[MealSlot.SNACK]=rounded
+    }
     // A rotation preference must not silently add a second large deficit.
     // Retry once within the same limits, leaving logged and saved meals alone.
     if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
