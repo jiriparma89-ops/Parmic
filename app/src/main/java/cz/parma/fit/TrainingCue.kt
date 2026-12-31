@@ -58,7 +58,7 @@ private fun GuidedPlan.intervalAdvice(step: GuidedStep, left: Int): String {
     val focus = if (step.title.startsWith("Technika •") && step.cardio == CardioPhase.STEADY)
         step.description.split(". ").getOrNull(1)?.takeIf { it.length in 5..65 }?.let { " $it." }.orEmpty()
     else ""
-    return if (step.cardio == CardioPhase.WARM
+    return if (step.cardio == CardioPhase.WARM)
         listOfNotNull(knee,brief,pace?.let { "$it." }).joinToString(" ")
     else if (pace != null) "$brief $pace.$focus" else brief
 }
