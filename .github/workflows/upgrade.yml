@@ -1,7 +1,7 @@
 name: Signed Preview 48 to 49 • existing profile
 on:
   push:
-    branches: [cloud/upgrade102]
+    branches: [cloud/upgrade103]
 permissions:
   actions: read
   contents: read
@@ -18,15 +18,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52904571782 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52904571782 --jq '.head_sha + ":" + .conclusion')" = "88fbbbae2de46166fa4fea2906f38694eb9b4efe:success"
-          gh run download 52904571782 -n Parmic-Preview-0.8.20-49-88fbbbae2de46166fa4fea2906f38694eb9b4efe -D dist
+          for i in {1..40}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905224854 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/52905224854 --jq '.head_sha + ":" + .conclusion')" = "6d269133f4108666dc3ba10289f8b031de9ea5bc:success"
+          gh run download 52905224854 -n Parmic-Preview-0.8.20-49-6d269133f4108666dc3ba10289f8b031de9ea5bc -D dist
           gh release download preview-v0.8.19 -p Parmic-Preview.apk -O old.apk
           echo 'bbe025fff50a19c2b1b5e7b73888a8690cec4783d2b96e02daebba6eb191d8a7  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
-          for name in LunchPrepKt RecipeBookKt MealDetailKt EnduranceKt ActivityHistoryKt ActivityPulseKt SportCenter ActivityMetricsKt OtherActivityKt SleepAdaptationKt CoachProgressionKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
+          for name in LunchPrepKt RoutineKt RecipeBookKt MealDetailKt EnduranceKt ActivityHistoryKt ActivityPulseKt SportCenter ActivityMetricsKt OtherActivityKt SleepAdaptationKt CoachProgressionKt SleepWindowKt DailyDecisionKt UpdateTransferKt FoodRules TrainingWeekKt MixedTrainingKt DailyCoachKt WeeklyProgramKt BalancedMealsKt; do grep -F -m1 "Lcz/parma/fit/$name;" symbols; done
           echo "::notice title=Verified DEX::$(cut -d' ' -f1 dist/Parmic-Preview.apk.sha256)"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
