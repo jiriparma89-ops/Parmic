@@ -233,3 +233,8 @@ Schváleno pro integraci. Ověřit 31 dní, opakování, gramáže, nákup při 
 
 ### Vaření na dva dny • schváleno po 0.8.19
 Prioritou je méně vaření při dodržení denních cílů. Před přijetím ověř týden skutečných receptů, jednu dávku pro sousední dny, oddělené denní živiny, změny omezení a nákup bez dvojí spotřeby. [Pravidla a ověření](../skills/parmic-nutrition/SKILL.md).
+
+### Vyhodnocení obou poradců po 0.8.19
+V každém kole porovnej na stejném profilu nákup a počet jídel podle hlavní suroviny i skutečnou náročnost hodinové sestavy. Zkontroluj, zda se při hledání vyšší energie neztratilo střídání bílkovin. Při opakované mírné únavě ověř pracovní intervaly, pauzy a omezení. Viz [zdroje a hranice doporučení](COACH_EVIDENCE.md).
+
+Návrh k posouzení v rámci zpětné vazby #23 • odlišit při výměně „dnes nemám čas“ od „nechutná mi“. Kratší recept nabídnout při další podobné směně jen se souhlasem. Střední náročnost. Rizikem je zaměnit dočasné rozhodnutí za trvalé omezení. Ověřit možnost vrácení volby, žádné automatické zásahy do zdravotních omezení a lokální uložení.

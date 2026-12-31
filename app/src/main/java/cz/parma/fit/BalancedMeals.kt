@@ -172,12 +172,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             val main = listOf(PantryItem.TURKEY,PantryItem.COD,PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.CHICKPEAS,
                 PantryItem.LENTILS,PantryItem.EGG).firstOrNull { it in dish.grams }
             val repeats = if(main==null) 0 else earlier.takeLast(24).count { main in it.perPlate }
-            val rotation = if(closeGap) 0 else when(main) {
-                PantryItem.SALMON,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*180
+            // Keep protein rotation even in the second pass that narrows the energy gap.
+            val rotation = when(main) {
+                PantryItem.SALMON,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*360
                 PantryItem.CHICKPEAS, PantryItem.LENTILS -> (repeats-1).coerceAtLeast(0)*130
-                else -> (repeats-3).coerceAtLeast(0)*90
+                else -> (repeats-3).coerceAtLeast(0)*160
             }
-            val repeatedSide = slot==MealSlot.LUNCH && fixed==null && yesterday!=null &&
+            val repeatedSide = (slot==MealSlot.LUNCH || slot==MealSlot.BREAKFAST) && fixed==null && yesterday!=null &&
                 sides.any { (dish.grams[it] ?: 0)>=70 && (yesterday.grams[it] ?: 0)>=70 }
             val simpleSnack = slot==MealSlot.SNACK && dish in setOf(Dinner.BANANA_COTTAGE,
                 Dinner.BERRY_CREAM,Dinner.BANANA_CUP,Dinner.BANANA_DRINK,Dinner.COTTAGE_APPLE)
@@ -189,8 +190,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                     (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
             } + (if (dish.grams.keys.any { it in liked }) 35 else 0) +
                 (if(simpleSnack) 100 else 0) - (if(custom==null && fixed==null) rotation else 0) +
-                (if(slot==MealSlot.LUNCH && dish.canPackTwice() && saved==null && !closeGap) 380 else 0) -
-                (if(repeatedSide) 325 else 0)
+                (if(slot==MealSlot.LUNCH && dish.canPackTwice() && saved==null) (if(closeGap) 170 else 380) else 0) -
+                (if(repeatedSide) (if(slot==MealSlot.BREAKFAST) 120 else 325) else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
                     val b = if (batch.portions==original.portions) batch else batch.copy(portions=original.portions)
