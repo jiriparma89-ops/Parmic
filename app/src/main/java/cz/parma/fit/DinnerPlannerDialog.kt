@@ -33,7 +33,8 @@ internal fun DinnerBatch.swapAmounts(shortage: Int): String {
 internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=null,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
-    val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all
+    val goals = diaryPrefs("parma_fit", Activity.MODE_PRIVATE).all.toMutableMap<String,Any?>()
+    var priceDraft:Map<String,String>?=null
     val profile=profileOn(today,goals)
     if (profile == null) {
         Toast.makeText(this, "Nejdřív v osobním profilu potvrď alergie a potravinová omezení.", Toast.LENGTH_LONG).show()
@@ -179,6 +180,13 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         }
         plan.savedMeals().forEach { (key,value) -> editor.putString(key,value) }
         editor.apply()
+        priceDraft?.let { values ->
+            val editorPrices=diaryPrefs("parma_fit",Activity.MODE_PRIVATE).edit()
+            (listOf("grocery.week")+PantryItem.entries.map { "grocery.${it.name}" }).forEach { key ->
+                editorPrices.putString(key,values[key])
+            }
+            editorPrices.apply()
+        }
         if(pendingRatings.isNotEmpty()){
             val log=diaryPrefs("parma_fit",Activity.MODE_PRIVATE)
             var raw=log.all[mealFeedbackKey] as? String ?: ""
@@ -196,7 +204,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         .setNegativeButton("Zrušit", null)
         .setPositiveButton("Uložit plán a zásoby") { _, _ -> savePlan() }.create()
     fun groceries(missing: Map<PantryItem,Int>) =
-        missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
+        "Odhad ≈ ${Math.round(groceryCost(missing,goals))} Kč • modelové nebo vlastní ceny\n" + missing.entries.joinToString("\n") { (item,g) -> "${item.label} • $g g" }.ifEmpty { "Vše je doma" }
     val checks = ShoppingChecks()
     var launchSwap:(()->Unit)?=null
     fun render() {
@@ -234,7 +242,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                     }.show()
             }
         }
-        if (plan.length > 1) body.action("Navrhnout celé období podle směn") {
+        fun proposePeriod() {
             val changes = plan.automaticMeals(goals,training).filterValues { it.isNotEmpty() }
             val proposal = PeriodMeals(changes,datedShopping(plan.days.associateWith {
                 (changes[it] ?: plan.pending(it)).values.toList()
@@ -256,15 +264,26 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             }
             review.show()
         }
+        body.action("Týdenní rozpočet a ceny") {
+            editGrocery(goals) { values ->
+                priceDraft=values
+                goals.keys.removeAll { it.startsWith("grocery.") }
+                goals.putAll(values)
+                render()
+                proposePeriod()
+            }
+        }
+        if(plan.length>1) body.action("Navrhnout celé období podle směn"){ proposePeriod() }
         body.action("Upravit zásoby") { quantities(null) { render() } }
         if (plan.expires.isNotEmpty()) body.note("Nákup počítá se zásobou jen do zadaného data spotřeby.")
         val missing = plan.missing()
         val picked = checks.reconcile(missing)
+        if(plan.days.any { plan.pending(it).isNotEmpty() }) body.note(plan.costNote(goals))
         if (plan.days.all { plan.pending(it).isEmpty() }) body.note("Bez návrhů jídel • nákup nelze určit.")
         else if (missing.isEmpty()) body.note("Nákup • vše je doma")
         else body.action("Nákup na celé období • v košíku ${picked.size}/${missing.size}") {
             val rows = missing.entries.toList()
-            val labels = rows.map { (item, grams) -> "${item.label} • $grams g" }.toTypedArray()
+            val labels = rows.map { (item, grams) -> "${item.label} • $grams g • ≈ ${Math.round(groceryCost(mapOf(item to grams),goals))} Kč" }.toTypedArray()
             val selected = BooleanArray(rows.size) { rows[it].key in picked }
             AlertDialog.Builder(this).setTitle("Košík platí jen do zavření jídelníčku. Zásoby nezmění.")
                 .setMultiChoiceItems(labels, selected) { _, i, checked ->
@@ -300,7 +319,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             remaining <= 0 -> body.note("Cíl už je naplněn. Porce můžeš upravit ručně.")
             plan.pending(day).isNotEmpty() -> body.action("Navrhnout podle směny a zásob • zbývá $remaining kcal") {
                 val proposal = plan.balancedDay(day,goals,plan.days.takeWhile { it < day }.flatMap { plan.pending(it).values },
-                    training[day] ?: 0,plan.days.lastOrNull { it < day }?.let { plan.pending(it) }.orEmpty()).takeIf { it.isNotEmpty() }
+                    training[day] ?: 0,plan.days.lastOrNull { it < day }?.let { plan.pending(it) }.orEmpty(), allowance=plan.groceryAllowance(day,plan.days.filter { it < day }.associateWith { plan.pending(it) },goals)).takeIf { it.isNotEmpty() }
                 if (proposal == null) {
                     Toast.makeText(this, "Do zůstatku se návrh nevejde. Uprav porce ručně.", Toast.LENGTH_LONG).show()
                 } else {
