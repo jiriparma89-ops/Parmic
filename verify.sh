@@ -74,6 +74,3 @@ for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1','dinnerPl
   assert value==fields('52')[key]==fields(sys.argv[1])[key]
   print(key,'PASS')
 PY
-adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"
-sleep 7
-python3 profile.py timer

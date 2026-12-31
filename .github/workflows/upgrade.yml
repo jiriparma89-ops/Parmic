@@ -1,7 +1,7 @@
 name: Signed Preview 51 to 52 • existing profile
 on:
   push:
-    branches: [cloud/upgrade110]
+    branches: [cloud/body110]
 permissions:
   actions: read
   contents: read
