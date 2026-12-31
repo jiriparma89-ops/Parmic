@@ -11,3 +11,5 @@ description: Kontrola adaptace připravovaného tréninku podle skutečně zvlá
 4. Pro vhodný den prověř zahřátí, hlavní část, zvolnění, přechod a sérii bezpečných cviků s pauzami. Zkontroluj techniku, polohu, vybavení, tempo řeči a rozsah tepu jen podle dostupných individuálních údajů.
 5. Lokální pravidlo v Routine.kt redukuje intenzitu již navržené hodiny, pokud po nejméně dvou ze tří posledních potvrzených sestav 40 + 20 na stejném stroji za posledních 28 dní uživatel následující den uvedl mírnou únavu. Bez rychlých úseků, 20 s cvik a 40 s pauza. Jde o konzervativní volbu aplikace bez klinické validace. Jednorázová reakce nespouští toto pravidlo. Bezpečnostní omezení platí dál.
 6. Porovnej skutečně generované výstupy na pásu a kole s různou historií, volno a směny, chybějící údaje a nepříznivou regeneraci. Ověř fáze, délku, srozumitelnost změny, zachování aktivního časovače a soulad hlasu s plánem. Rozliš JVM, emulátor a fyzické zařízení. Soukromá data nesdílej.
+
+Odborné podklady a hranice doporučení najdeš v [revizi podkladů](../../docs/COACH_EVIDENCE.md).

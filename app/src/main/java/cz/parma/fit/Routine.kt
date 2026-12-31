@@ -25,7 +25,7 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 
 // A conservative local planning rule, not evidence that exercise caused fatigue.
 // Only comparable completed 40+20 sessions count. No ratings are inferred from silence.
-internal const val REPEATED_MILD = "Po dvou hodinových sestavách na stejném stroji jsi další den hlásil mírnou únavu. Dnes bez rychlých úseků a s delšími pauzami."
+internal const val REPEATED_MILD = "Po dvou hodinových sestavách na stejném stroji jsi další den hlásil mírnou únavu. Dnes bez rychlých úseků a s delšími pauzami. Zvol tempo, při kterém můžeš pohodlně mluvit."
 
 private fun repeatedMild(day:LocalDate, mode:CoachMode?, read:(String)->String?):Boolean =
     recentCompletions(day,read)
