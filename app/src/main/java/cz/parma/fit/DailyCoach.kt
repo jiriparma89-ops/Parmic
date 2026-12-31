@@ -459,6 +459,7 @@ internal fun coachForToday(
         else if (proposed.activeRecovery) change?.reason ?: choice?.reason
         else if (limited) "Délku omezuje nedávno zvládnutý čas v profilu ($capacity min)."
         else if (proposed.mix != null) when {
+            REPEATED_MILD in personalized.note -> REPEATED_MILD
             legacy && proposed.mix.total == 60 -> "V profilu máš potvrzených 60 minut. Krátká sestava (${last?.minutes} min) se počítá do zátěže, neurčuje strop."
             lighterHour && proposed.mix.total == 60 -> "Po nedávné zátěži volím lehčí intenzitu." +
                 " Nechávám zvládnutou hodinu s velmi lehkým tempem a delšími pauzami."
