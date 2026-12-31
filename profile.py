@@ -139,6 +139,9 @@ def check_month(today):
             tap("Zpět")
     tap("Jídla a nákup")
     find("Počet dní • 31",scroll=True)
+    find("Týdenní rozpočet a ceny",scroll=True)
+    tree,_=find("Dokoupit za celé období",scroll=True)
+    assert "Kč" in collect("budget",tree)
     _,point=find("Nákup na celé období",scroll=True)
     shell("input","tap",*point)
     tree,_=find("Košík platí")
@@ -185,7 +188,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="50":
+    if code=="51":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
