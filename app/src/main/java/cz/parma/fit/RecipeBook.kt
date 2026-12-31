@@ -5,6 +5,7 @@ import java.time.LocalDate
 
 internal val Dinner.inspiration:String get() {
     val source=when {
+        this==Dinner.MAIN_BEEF_PIE -> "Jíme Jinak • https://www.jimejinak.cz/kategorie/recepty/"
         this==Dinner.MAIN_TURKEY_STRIPS -> "Restart hubnutí • https://restarthubnuti.cz/kategorie/recepty/"
         this==Dinner.MAIN_MUSHROOM_CAPS || this==Dinner.MAIN_RICE_CROQUETTES ->
             "Jíme Jinak • https://www.jimejinak.cz/kategorie/recepty/"

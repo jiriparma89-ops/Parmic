@@ -35,7 +35,9 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     PEPPER("Syrová červená paprika bez jádřince", 31, 1.0, 6.0, 0.3),
     SPINACH("Vařený okapaný špenát", 23, 3.0, 3.8, 0.3),
     ONION("Syrová oloupaná cibule", 40, 1.1, 9.3, 0.1),
-    GARLIC("Syrový oloupaný česnek", 149, 6.4, 33.1, 0.5)
+    GARLIC("Syrový oloupaný česnek", 149, 6.4, 33.1, 0.5),
+    BEEF("Opečené mleté hovězí z masa s 5 % tuku", 193, 29.17, 0.0, 7.58),
+    PORK("Pečená vepřová panenka bez vnějšího tuku", 143, 26.17, 0.0, 3.51)
 }
 
 internal enum class Dinner(val label: String, private val instructions: String, val grams: Map<PantryItem,Int>, private val prep:Int?=null) {
@@ -389,7 +391,31 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.SALMON to 75, PantryItem.COTTAGE to 70, PantryItem.CUCUMBER to 140), 10),
     SN_FROZEN_BERRY("Mražený jogurt s ovocným vírem",
         "Banán oloupej, nakrájej a nech v mrazáku dvě hodiny. Rozmixuj s jogurtem. Omyté borůvky rozmačkej vidličkou a zlehka vmíchej do krému. Podávej ihned.",
-        mapOf(PantryItem.YOGURT to 125, PantryItem.BANANA to 100, PantryItem.BLUEBERRY to 65), 130);
+        mapOf(PantryItem.YOGURT to 125, PantryItem.BANANA to 100, PantryItem.BLUEBERRY to 65), 130),
+    MAIN_BEEF_RAGU("Těstoviny s hovězím ragú a mrkví",
+        "Na oleji nech zesklovatět nadrobno nakrájenou cibuli a přidej jemně nastrouhanou mrkev. Vmíchej nakrájená rajčata a utřený česnek a nech deset minut probublávat. Přidej důkladně propečené mleté maso, promíchej s těstovinami a prohřej, až se z celého pokrmu kouří.",
+        mapOf(PantryItem.PASTA to 185, PantryItem.BEEF to 110, PantryItem.ONION to 30, PantryItem.CARROT to 45, PantryItem.TOMATO to 110, PantryItem.GARLIC to 3, PantryItem.OIL to 9), 20),
+    MAIN_BEEF_PIE("Pastýřský koláč s hovězím a čočkou",
+        "Troubu předehřej na 200 °C. Na polovině oleje opeč cibulku a přidej rajčata na kostičky, vařenou čočku a důkladně propečené mleté hovězí. Směs podlij trochou vody, pět minut podus a přesuň do mělké zapékací misky. Brambory rozmačkej se zbytkem oleje a trochou horké vody, rozetři na maso a vidličkou vytvoř vlnky. Zapeč asi dvacet minut dozlatova a ověř důkladné prohřátí středu.",
+        mapOf(PantryItem.POTATO to 195, PantryItem.BEEF to 110, PantryItem.LENTILS to 85, PantryItem.ONION to 30, PantryItem.TOMATO to 60, PantryItem.OIL to 12), 35),
+    MAIN_PORK_CARROT("Vepřová panenka s dušenou mrkví a bramborami",
+        "Cibuli nakrájej najemno a nech na polovině oleje zesklovatět. Přidej tenká kolečka mrkve, podlij trochou vody a pod pokličkou podus doměkka. Část mrkve rozmačkej do šťávy. Přidej tenké plátky upečené panenky a důkladně prohřej. Brambory opeč na zbytku oleje a podávej s masem a mrkví.",
+        mapOf(PantryItem.PORK to 130, PantryItem.POTATO to 215, PantryItem.CARROT to 100, PantryItem.ONION to 30, PantryItem.OIL to 16), 20),
+    MAIN_PORK_PEPPER("Panenka s česnekovou paprikou a rýží",
+        "Na oleji krátce opeč proužky papriky a půlkolečka cibule. Přidej jemně nasekaný česnek a na nudličky nakrájenou pečenou panenku. Podlij lžící vody, důkladně prohřej a ihned podávej na čerstvě uvařené rýži.",
+        mapOf(PantryItem.PORK to 125, PantryItem.RICE to 200, PantryItem.PEPPER to 100, PantryItem.ONION to 35, PantryItem.GARLIC to 4, PantryItem.OIL to 12), 12),
+    MAIN_COD_PASTA("Treska s těstovinami a brokolicovým pestem",
+        "Prohřátou brokolici rozmixuj s olejem, česnekem a trochou horké vody dohladka. Promíchej s těstovinami. Upečenou tresku rozděl na větší kousky a zkontroluj kosti. Zlehka vmíchej a pod pokličkou důkladně prohřej, až se z celé porce kouří.",
+        mapOf(PantryItem.COD to 130, PantryItem.PASTA to 195, PantryItem.BROCCOLI to 115, PantryItem.GARLIC to 2, PantryItem.OIL to 15), 12),
+    AM_EGG_CREAM("Vajíčková pomazánka na křupavých bramborách",
+        "Uvařené brambory nakrájej na silné plátky a na oleji opeč z obou stran dozlatova. Vejce natvrdo rozmačkej vidličkou s cottage a najemno nasekanou cibulkou. Pomazánku rozděl na brambory a přidej plátky okurky.",
+        mapOf(PantryItem.POTATO to 185, PantryItem.EGG to 100, PantryItem.COTTAGE to 90, PantryItem.ONION to 10, PantryItem.CUCUMBER to 65, PantryItem.OIL to 9), 12),
+    SN_BLUEBERRY_CUPS("Borůvkový pohár s opečenými vločkami",
+        "Vločky opraž na suché pánvi dozlatova a nech vychladnout. Polovinu omytých borůvek rozmačkej do jogurtu. Do sklenice střídej jogurt a celé borůvky. Přenášej v chladu a vločky přisyp až před jídlem.",
+        mapOf(PantryItem.YOGURT to 150, PantryItem.BLUEBERRY to 85, PantryItem.OATS to 40), 8),
+    SN_CHICKEN_DIP("Kuřecí pomazánka s křupavou paprikou",
+        "Vychlazené pečené kuře nasekej nadrobno. Polovinu rozmixuj s jogurtem, olejem a česnekem a zbytek vmíchej do krému. K nabírání nakrájej papriku na široké proužky. Při přepravě uchovej v chladu.",
+        mapOf(PantryItem.CHICKEN to 90, PantryItem.YOGURT to 70, PantryItem.PEPPER to 100, PantryItem.GARLIC to 2, PantryItem.OIL to 7), 7);
 
     // Times assume prepared ingredients, not dry pulses or raw chicken.
     val prepMinutes: Int get() = prep ?: when (this) {
@@ -445,3 +471,8 @@ internal fun suggestDinners(stock: Map<PantryItem,Int>) = listOf(
 // No assumption that an incomplete profile means “no allergies”.
 internal fun DinnerBatch.allowedFor(excluded: Set<PantryItem>?, avoided:Set<Dinner> = emptySet()): Boolean =
     excluded != null && dish !in avoided && perPlate.keys.none { it in excluded }
+
+internal val newMains = listOf(Dinner.MAIN_BEEF_RAGU, Dinner.MAIN_BEEF_PIE, Dinner.MAIN_PORK_CARROT,
+    Dinner.MAIN_PORK_PEPPER, Dinner.MAIN_COD_PASTA)
+internal val newBreakfasts = listOf(Dinner.AM_EGG_CREAM)
+internal val newSnacks = listOf(Dinner.SN_BLUEBERRY_CUPS, Dinner.SN_CHICKEN_DIP)

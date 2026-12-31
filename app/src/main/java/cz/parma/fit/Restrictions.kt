@@ -20,8 +20,11 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.PASTA,"těstoviny","špagety","nudle","pasta")
     names(PantryItem.CHICKEN,"maso","drůbež","drůbeží maso")
     for(word in listOf("vegetarián","vegetariánská strava","vegetariánství","vegetarian"))
-        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.COD,PantryItem.TURKEY))
+        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.COD,PantryItem.TURKEY,PantryItem.PORK,PantryItem.BEEF))
     names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
+    names(PantryItem.PORK,"vepřové","vepřové maso","vepřová panenka","vepřové panenky","vepřové maso libové","pork")
+    names(PantryItem.BEEF,"hovězí","hovězí maso","mleté hovězí","hovězí mleté maso","beef")
+    for(word in listOf("červené maso","savčí maso")) put(term(word),setOf(PantryItem.BEEF,PantryItem.PORK))
     names(PantryItem.COD,"treska","treska obecná","tresku")
     names(PantryItem.TURKEY,"krůta","krůtí","krůtí maso")
     names(PantryItem.PEPPER,"paprika","papriky","červená paprika")
@@ -29,7 +32,8 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.ONION,"cibule","cibuli")
     names(PantryItem.GARLIC,"česnek","česneku")
     for(word in listOf("ryba","ryby","rybí maso","mořské ryby")) put(term(word),setOf(PantryItem.COD,PantryItem.SALMON))
-    for(word in listOf("maso","drůbež","drůbeží maso")) put(term(word),setOf(PantryItem.CHICKEN,PantryItem.TURKEY))
+    put("maso",setOf(PantryItem.CHICKEN,PantryItem.TURKEY,PantryItem.BEEF,PantryItem.PORK))
+    for(word in listOf("drůbež","drůbeží maso")) put(term(word),setOf(PantryItem.CHICKEN,PantryItem.TURKEY))
     names(PantryItem.OIL,"olej")
     names(PantryItem.COTTAGE,"cottage")
     names(PantryItem.SEEDS,"semínka","slunečnice","slunečnicová semínka")
@@ -99,7 +103,7 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-private val kitchenBasics=setOf(PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
+private val kitchenBasics=setOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
     PantryItem.PEPPER,PantryItem.GARLIC,PantryItem.ONION)
 internal val extraFoods = kitchenBasics + setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
     PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.BUCKWHEAT, PantryItem.BLUEBERRY,
