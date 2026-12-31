@@ -172,12 +172,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             val main = listOf(PantryItem.TURKEY,PantryItem.COD,PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.CHICKPEAS,
                 PantryItem.LENTILS,PantryItem.EGG).firstOrNull { it in dish.grams }
             val repeats = if(main==null) 0 else earlier.takeLast(24).count { main in it.perPlate }
-            val rotation = if(closeGap) 0 else when(main) {
-                PantryItem.SALMON,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*180
+            // Keep protein rotation even in the second pass that narrows the energy gap.
+            val rotation = when(main) {
+                PantryItem.SALMON,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*360
                 PantryItem.CHICKPEAS, PantryItem.LENTILS -> (repeats-1).coerceAtLeast(0)*130
-                else -> (repeats-3).coerceAtLeast(0)*90
+                else -> (repeats-3).coerceAtLeast(0)*160
             }
-            val repeatedSide = slot==MealSlot.LUNCH && fixed==null && yesterday!=null &&
+            val repeatedSide = (slot==MealSlot.LUNCH || slot==MealSlot.BREAKFAST) && fixed==null && yesterday!=null &&
                 sides.any { (dish.grams[it] ?: 0)>=70 && (yesterday.grams[it] ?: 0)>=70 }
             val simpleSnack = slot==MealSlot.SNACK && dish in setOf(Dinner.BANANA_COTTAGE,
                 Dinner.BERRY_CREAM,Dinner.BANANA_CUP,Dinner.BANANA_DRINK,Dinner.COTTAGE_APPLE)
@@ -189,8 +190,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                     (yesterday?.let { varietyCost.getValue(dish).getValue(it) } ?: 0)
             } + (if (dish.grams.keys.any { it in liked }) 35 else 0) +
                 (if(simpleSnack) 100 else 0) - (if(custom==null && fixed==null) rotation else 0) +
-                (if(slot==MealSlot.LUNCH && dish.canPackTwice() && saved==null && !closeGap) 380 else 0) -
-                (if(repeatedSide) 325 else 0)
+                (if(slot==MealSlot.LUNCH && dish.canPackTwice() && saved==null) (if(closeGap) 170 else 380) else 0) -
+                (if(repeatedSide) (if(slot==MealSlot.BREAKFAST) 120 else 325) else 0)
             variants.filter { it.perPlate.values.sum() <= slot.massLimit() && it.kcal <= remaining }
                 .map { batch ->
                     val b = if (batch.portions==original.portions) batch else batch.copy(portions=original.portions)
@@ -246,7 +247,23 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     val result = planned.zip(best.plates).toMap().toMutableMap()
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
-    val gap = remaining - best.kcal
+    var gap = remaining - best.kcal
+    // A small spoon of an existing oil can address low fat before adding
+    // more starch. Never change a saved recipe, packed lunch or logged meal.
+    if (gap>=44 && eaten.kcal==0 && best.fat+5<=goal.fat && planned.size==4) {
+        for (slot in listOf(MealSlot.DINNER,MealSlot.BREAKFAST)) {
+            val plate=result[slot] ?: continue
+            val oil=plate.perPlate[PantryItem.OIL] ?: continue
+            if (existing(date,slot)!=null || oil>10 || plate.perPlate.values.sum()+5>slot.massLimit()) continue
+            val adjusted=plate.copy(perPlate=plate.perPlate+(PantryItem.OIL to oil+5))
+            val cost=adjusted.kcal-plate.kcal
+            if (cost in 1..gap) {
+                result[slot]=adjusted
+                gap-=cost
+                break
+            }
+        }
+    }
     if (gap in 5..60) for (slot in planned.asReversed()) {
         val batch = result.getValue(slot)
         if ((slot==MealSlot.LUNCH && box!=null) || existing(date,slot) != null || batch.dish in soups) continue
@@ -266,7 +283,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     // Retry once within the same limits, leaving logged and saved meals alone.
     if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
         val closer = selectDay(date,settings,earlier,minutes,previous,box,closeGap=true)
-        if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > best.kcal) return closer
+        if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > result.values.sumOf { it.kcal }) return closer
     }
     return result
 }
