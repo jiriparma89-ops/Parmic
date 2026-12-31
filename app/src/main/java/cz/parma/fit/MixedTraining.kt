@@ -51,7 +51,7 @@ internal fun knownHourAfterPreset(day:LocalDate, capacity:Int?, completed:List<C
     return completed.filter { it.day >= day.minusDays(7) }.none { c ->
         val next=c.day.plusDays(1)
         c.rating==Effort.HARD || read("response.$next.knee")=="PAIN" ||
-            read("response.$next") in setOf("TIRED","LOW") ||
+            read("response.$next") in setOf("TIRED","LOW") || read("response.$next.energy")=="LOW" ||
             history?.sleep?.get(next)?.let { it < 420 } == true
     }
 }
@@ -59,11 +59,12 @@ internal fun knownHourAfterPreset(day:LocalDate, capacity:Int?, completed:List<C
 // Advance at most one two-minute step after two confirmed sessions at this level.
 // Never use projected days, a timer alone or two copies of a watch workout as evidence.
 internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<Completion>,
-    history: CoachHistory?, reduced: Boolean, capacity: Int?, read: (String) -> String?): Mix {
+    history: CoachHistory?, reduced: Boolean, capacity: Int?, read: (String) -> String?, mode:CoachMode): Mix {
     val recent = completed.filter { it.mix != null && it.day >= day.minusDays(14) }
     fun poor(c: Completion) = c.rating == Effort.HARD ||
         read("response.${c.day.plusDays(1)}.knee") == "PAIN" ||
         read("response.${c.day.plusDays(1)}") in setOf("TIRED","LOW") ||
+        read("response.${c.day.plusDays(1)}.energy")=="LOW" ||
         history?.sleep?.get(c.day.plusDays(1))?.let { it < 420 } == true
     val previous = recent.firstOrNull()
     val next = 1 - (previous?.mix?.variant ?: 1)
@@ -78,16 +79,20 @@ internal fun nextMix(day: LocalDate, shift: String, base: Int, completed: List<C
         it.minutes >= last && !poor(it) &&
             (it.rating != null || history?.sleep?.get(it.day.plusDays(1))?.let { m -> m >= 420 } == true)
     }
+    val hold = previous?.mix?.let { repeatedMild(day,mode,it,read) } == true
     val normal = when {
         previous == null -> initial
         poor(previous) || reduced -> last - 2
         previous.day < day.minusDays(7) -> minOf(initial,last)
-        familiar && shift in setOf("D","V") -> last + 2
+        familiar && !hold && shift in setOf("D","V") -> last + 2
         else -> last
     }
     val legacy = completed.firstOrNull()?.takeIf { it.mix == null && it.day >= day.minusDays(7) }
     val ceiling = capacity?.takeIf { it >= 12 } ?: if (previous?.mix?.total == 60) 60 else 52
     val total = minOf(normal,ceiling,legacy?.let { it.minutes + 2 } ?: ceiling)
+    if (hold && previous?.mix != null && previous.minutes == total &&
+        (shift in setOf("V","D") || total==60 && shift in setOf("R","R2","SD")))
+        return previous.mix.copy(variant=variant)
     // A longer first cardio session from Garmin does not qualify as strength practice.
     val strengthLimit = previous?.mix?.let { it.strength + if (total > last) 2 else 0 } ?: 12
     return capacityMix(total,shift,variant,strengthLimit)

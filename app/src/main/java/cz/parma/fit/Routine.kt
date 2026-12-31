@@ -27,9 +27,13 @@ internal fun GuidedStep.replaceWith(move: Move): GuidedStep =
 // Only comparable completed 40+20 sessions count. No ratings are inferred from silence.
 internal const val REPEATED_MILD = "Po dvou hodinových sestavách na stejném stroji jsi další den hlásil mírnou únavu. Dnes bez rychlých úseků a s delšími pauzami. Zvol tempo, při kterém můžeš pohodlně mluvit."
 
-private fun repeatedMild(day:LocalDate, mode:CoachMode?, read:(String)->String?):Boolean =
+internal const val EASE_BUILDUP = "Po dvou srovnatelných sestavách na stejném stroji jsi další den hlásil mírnou únavu. Dnes délku nezvyšuji. Cvič lehce a mezi cviky odpočívej 40 sekund."
+
+// Also protect people still building up to a full hour. Match both blocks
+// separately, so a long walk or a legacy 48+12 never qualifies as 40+20.
+internal fun repeatedMild(day:LocalDate, mode:CoachMode?, mix:Mix, read:(String)->String?):Boolean =
     recentCompletions(day,read)
-        .filter { !it.recovery && it.mode==mode && it.mix?.strength==20 && it.mix.cardio==40 }
+        .filter { !it.recovery && it.mode==mode && it.mix?.strength==mix.strength && it.mix.cardio==mix.cardio }
         .take(3)
         .count { read("response.${it.day.plusDays(1)}.fatigue")=="MILD" } >= 2
 
@@ -52,7 +56,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val adverse = recent.filter(::difficult).flatMap(::ids).toSet()
     val useCount = dates.flatMap(::ids).groupingBy { it }.eachCount()
     val kneeConcern = recent.any(::knee)
-    val easeAfterFeedback = mix.strength==20 && !kneeConcern && repeatedMild(day,plan.mode,read)
+    val easeAfterFeedback = !kneeConcern && repeatedMild(day,plan.mode,mix,read)
     val light = easeAfterFeedback || phase==TrainingPhase.BASE || phase==TrainingPhase.RECOVERY || plan.easy || kneeConcern || recent.firstOrNull()?.let(::difficult) == true
 
     // A single posture for the entire block avoids timed chair/floor transfers.
@@ -100,7 +104,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val steps = buildList {
         if (mix.strength == 20 && plan.mode!=null) {
             addAll(hourCardio(plan.mode,intervals,technique))
-        } else if (phase!=null && plan.mode!=null) {
+        } else if ((phase!=null || easeAfterFeedback) && plan.mode!=null) {
             addAll(mixedSteps(plan.mode,mix.cardio,mix.strength,mix.variant,true).take(3))
         } else addAll(plan.steps.take(3))
         add(plan.steps[3].copy(description = transition))
@@ -131,7 +135,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         else -> "Lehce, 30 s pohybu a 30 s pauzy."
     }
     val block=phase?.let { "Týden • ${it.label}. " }.orEmpty()
-    val caution = if (easeAfterFeedback) "$REPEATED_MILD " else if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
+    val caution = if (easeAfterFeedback && mix.strength!=20) "$EASE_BUILDUP " else if (easeAfterFeedback) "$REPEATED_MILD " else if (kneeConcern) "Po nedávné sestavě jsi hlásil bolest kolene. Dnes kalistenika vsedě bez tehdejších cviků. " else ""
     val style=when {
         mix.strength!=20 -> ""
         technique -> "Technika bez zvyšování intenzity • čtyřikrát šest minut lehce a dvě minuty volně. "
