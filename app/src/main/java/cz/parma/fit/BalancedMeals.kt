@@ -240,10 +240,24 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val ranked=next.sortedBy { it.score }
         // Keep alternatives for the evening shift until dinner is scored.
         beam = if(slot==MealSlot.LUNCH) (ranked.take(16)+ranked.distinctBy { it.plates.last().dish }.take(10)).distinct()
-            else ranked.take(16)
+            else ranked.take(if(slot==MealSlot.DINNER) 96 else 16)
         planned.add(slot)
     }
-    val best = beam.first()
+    // With no diary entries we can judge the whole day's nutrient balance.
+    // Compare realistic menus within one small energy step of the leading
+    // choice. Keep the existing restrictions, shift, stock and rotation costs.
+    val leader=beam.first()
+    val imbalanced = leader.fat*4 < goal.fat*3 || leader.carbs*10 > goal.carbs*11 ||
+        leader.protein*10 < goal.protein*9
+    fun Combination.repeated()=plates.indices.count { planned[it]!=MealSlot.LUNCH &&
+        plates[it].dish==previous[planned[it]]?.dish }
+    val best=if (!imbalanced || planned.size!=4 || eaten.kcal!=0 || planned.any { existing(date,it)!=null }) leader
+        else beam.filter { it.kcal >= leader.kcal-40 && it.repeated()<=leader.repeated() }.minBy { menu ->
+            menu.score + 2.0 * (
+                9*abs(goal.fat-menu.fat) +
+                4*(goal.protein-menu.protein).coerceAtLeast(0) +
+                4*abs(goal.carbs-menu.carbs))
+        }
     val result = planned.zip(best.plates).toMap().toMutableMap()
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
