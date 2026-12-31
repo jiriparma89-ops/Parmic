@@ -143,32 +143,43 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
     for (date in days) {
         val lunch=MealSlot.LUNCH
         val slots=pending(date)
-        val box=carry?.takeIf { lunch in slots && existing(date,lunch)==null &&
-            permits(date,it) && options(lunch,date).any { candidate -> candidate.dish==it.dish } }
-        fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed)
-        val paired=box?.let { day(it) }
-        var meals=if(paired==null) day(null) else {
-            val left=(energyPlan(date,settings)?.kcal ?: 0)-(intake(date)?.kcal ?: 0)
-            val gap=left-paired.values.sumOf { it.kcal }
-            if(paired.keys!=slots.keys || paired[lunch]!=box || gap<0) day(null)
-            else if(gap>left/12) {
-                val separate=day(null)
-                if(separate.keys==slots.keys && separate.values.sumOf { it.kcal }>left-gap+60) separate else paired
-            } else paired
+        fun choose(settings:Map<String,*>,candidate:DinnerBatch?):Map<MealSlot,DinnerBatch> {
+            val box=candidate?.takeIf { lunch in slots && existing(date,lunch)==null &&
+                permits(date,it) && options(lunch,date).any { candidate -> candidate.dish==it.dish } }
+            fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed)
+            val paired=box?.let { day(it) }
+            return if(paired==null) day(null) else {
+                val left=(energyPlan(date,settings)?.kcal ?: 0)-(intake(date)?.kcal ?: 0)
+                val gap=left-paired.values.sumOf { it.kcal }
+                if(paired.keys!=slots.keys || paired[lunch]!=box || gap<0) day(null)
+                else if(gap>left/12) {
+                    val separate=day(null)
+                    if(separate.keys==slots.keys && separate.values.sumOf { it.kcal }>left-gap+60) separate else paired
+                } else paired
+            }
         }
-        carry=meals[lunch]?.takeIf { it!=box && it.portions==1 && it.dish.canPackTwice() &&
-            existing(date,lunch)==null }
-
-        if (box!=null && meals[lunch]==box) {
+        // Optimize the pair with only the budget known on its first day.
+        // Otherwise adding a later trend would undo yesterday's optimization.
+        // Always recheck today's actual allowance and medical constraints.
+        val updates=listOf("profile.","profileTrend.","budgetAdjustment.","program.").map { it+date }.filter { it in settings }
+        val baseline=if(carry!=null && updates.isNotEmpty()) settings-updates else settings
+        var meals=choose(baseline,carry)
+        if (carry!=null && meals[lunch]==carry) {
             val first=date.minusDays(1)
             val prior=reserved.dropLast(previous.size)
-            refinePair(first,previous,meals,settings,training,prior,draft[first.minusDays(1)].orEmpty())?.let { (a,b) ->
+            refinePair(first,previous,meals,baseline,training,prior,draft[first.minusDays(1)].orEmpty())?.let { (a,b) ->
                 draft[first]=a
                 reserved.subList(prior.size,reserved.size).clear()
                 reserved.addAll(a.values)
+                previous=a
+                carry=a[lunch]
                 meals=b
             }
         }
+        if(baseline!==settings) meals=choose(settings,carry)
+        val used=carry
+        carry=meals[lunch]?.takeIf { it!=used && it.portions==1 && it.dish.canPackTwice() &&
+            existing(date,lunch)==null }
         previous = meals
         reserved.addAll(meals.values)
         draft[date]=meals
