@@ -247,7 +247,23 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     val result = planned.zip(best.plates).toMap().toMutableMap()
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
-    val gap = remaining - best.kcal
+    var gap = remaining - best.kcal
+    // A small spoon of an existing oil can address low fat before adding
+    // more starch. Never change a saved recipe, packed lunch or logged meal.
+    if (gap>=44 && eaten.kcal==0 && best.fat+5<=goal.fat && planned.size==4) {
+        for (slot in listOf(MealSlot.DINNER,MealSlot.BREAKFAST)) {
+            val plate=result[slot] ?: continue
+            val oil=plate.perPlate[PantryItem.OIL] ?: continue
+            if (existing(date,slot)!=null || oil>10 || plate.perPlate.values.sum()+5>slot.massLimit()) continue
+            val adjusted=plate.copy(perPlate=plate.perPlate+(PantryItem.OIL to oil+5))
+            val cost=adjusted.kcal-plate.kcal
+            if (cost in 1..gap) {
+                result[slot]=adjusted
+                gap-=cost
+                break
+            }
+        }
+    }
     if (gap in 5..60) for (slot in planned.asReversed()) {
         val batch = result.getValue(slot)
         if ((slot==MealSlot.LUNCH && box!=null) || existing(date,slot) != null || batch.dish in soups) continue
@@ -267,7 +283,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     // Retry once within the same limits, leaving logged and saved meals alone.
     if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
         val closer = selectDay(date,settings,earlier,minutes,previous,box,closeGap=true)
-        if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > best.kcal) return closer
+        if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > result.values.sumOf { it.kcal }) return closer
     }
     return result
 }
