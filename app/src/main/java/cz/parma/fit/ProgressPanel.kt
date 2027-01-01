@@ -118,8 +118,20 @@ internal class ProgressPanel(val host: MainActivity, private val onDay: (LocalDa
         label("Klepnutím do grafu vybereš společný den v deníku.",13,mint)
         fun series(source: Map<java.time.LocalDate,Number>) = ProgressSeries(model.data.today,days,source)
         metric("Hmotnost","kg",series(model.data.weight),mint,true)
+        metric("Kroky • Health Connect","kroků",series(model.data.history.steps),tone("#79C3FF","#005690"))
         val active = series(model.activity)
         metric("Aktivita","min",active,mint)
+        val performed=series(model.exercises.mapValues { it.value.size })
+        if(performed.measured.isNotEmpty()){
+            metric("Různé cviky za den • Parmic","cv.",performed,tone("#FFB44C","#A83B05"),
+                note="Potvrzené intervaly. Každý cvik počítám jednou za den, bez přeskočených úseků.",
+                evidence={ day -> model.exercises[day].orEmpty().joinToString("\n") { "${it.name} • ${it.muscle}" } })
+        }
+        val pulse=series(model.data.history.pulse)
+        if(pulse.measured.isNotEmpty()){
+            metric("Průměrný tep • Garmin","tep/min",pulse,tone("#FF9896","#A52535"),line=true,
+                note="Denní průměr dostupných vzorků. Ovlivňuje ho doba nošení i aktivita. Klidový a živý tep tento graf neukazuje.")
+        }
         val sleep = series(model.sleep)
         metric("Hlavní spánek • horní mez","min",sleep,tone("#BCA6FF","#6240AE"))
         metric("Zapsaná strava","kcal",series(model.intake),tone("#FFB371","#984200"))
@@ -138,14 +150,16 @@ internal class ProgressPanel(val host: MainActivity, private val onDay: (LocalDa
         label("Zdroje • deník a dostupná historie Health Connect. Pro rozdíl průměrů potřebuješ aspoň 3 měření v každém období. Mezery označují chybějící údaje.",13,dim)
     }
 
-    private fun metric(title:String, unit:String, series:ProgressSeries, tint:Int, line:Boolean=false) {
+    private fun metric(title:String, unit:String, series:ProgressSeries, tint:Int, line:Boolean=false,
+                       note:String?=null, evidence:((LocalDate)->String)?=null) {
         val card = box()
         card.label(title,17,ink,true)
         val mean = series.mean ?: run {
             card.label("Bez údajů v tomto období",14,dim)
             return
         }
-        fun format(n: Double) = if (line) String.format(Locale.forLanguageTag("cs-CZ"),"%.1f",n) else n.roundToInt().toString()
+        note?.let { card.label(it,13,dim) }
+        fun format(n: Double) = if (line || evidence!=null) String.format(Locale.forLanguageTag("cs-CZ"),"%.1f",n) else n.roundToInt().toString()
         card.label("${format(mean)} $unit",24,tint,true)
         val comparison = series.change?.let { delta ->
             val sign = if (delta>0 && format(delta) != format(0.0)) "+" else ""
@@ -184,8 +198,10 @@ internal class ProgressPanel(val host: MainActivity, private val onDay: (LocalDa
                 detail.text = describe(index)
             }
             private fun describe(index:Int): String {
-                val value = points[index]?.let { "${format(it)} $unit" } ?: "bez údajů"
-                return "${date.format(series.start.plusDays(index.toLong()))}   •   $value"
+                val value = points[index]?.let { "${if(evidence==null) format(it) else it.roundToInt().toString()} $unit" } ?: "bez údajů"
+                val day=series.start.plusDays(index.toLong())
+                val names=evidence?.invoke(day).orEmpty()
+                return "${date.format(day)}   •   $value" + if(names.isEmpty()) "" else "\n$names"
             }
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 touch = if (event.actionMasked == MotionEvent.ACTION_UP) event.x else null
@@ -231,6 +247,17 @@ internal class ProgressPanel(val host: MainActivity, private val onDay: (LocalDa
             }
         }
         card.addView(graph,LayoutParams(-1,dp(92)))
+        card.addView(LinearLayout(context).apply {
+            addView(labelView(date.format(series.start),Gravity.START),LayoutParams(0,-2,1f))
+            addView(labelView(date.format(series.start.plusDays(points.size-1L)),Gravity.END),LayoutParams(0,-2,1f))
+        }, LayoutParams(-1,-2))
         card.addView(detail,LayoutParams(-1,-2))
+    }
+
+    private fun labelView(value:String,align:Int)=TextView(context).apply {
+        text=value
+        gravity=align
+        textSize=12f
+        setTextColor(dim)
     }
 }

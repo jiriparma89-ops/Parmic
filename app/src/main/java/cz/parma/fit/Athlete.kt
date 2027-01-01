@@ -23,8 +23,26 @@ internal fun muscleMap(id:String):Set<ZoneBody> {
     }
 }
 
+internal enum class RegionStage { NONE, PLANNED, RECORDED, BOTH }
+
+internal fun regionStage(area:ZoneBody,planned:Set<ZoneBody>,recorded:Set<ZoneBody>) = when {
+    area in planned && area in recorded -> RegionStage.BOTH
+    area in recorded -> RegionStage.RECORDED
+    area in planned -> RegionStage.PLANNED
+    else -> RegionStage.NONE
+}
+
 internal class Athlete(context:Context,private val dark:Boolean):View(context) {
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val halo=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader=RadialGradient(0f,75f,53f,if(dark) 0x3039deba else 0x1810a782,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+    }
+    private val edge=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeWidth=1.1f
+        strokeJoin=Paint.Join.ROUND
+        color=if(dark) 0xff42e9c2.toInt() else 0xff006957.toInt()
+    }
     private fun path(code:String)=requireNotNull(PathParser.createPathFromPathData(code))
     private val face=path("M-8 12 Q-9 2 0 2 Q9 2 8 12 L7 18 Q2 25 0 24 Q-2 25 -7 18 Z")
     private val plates=listOf(
@@ -50,18 +68,21 @@ internal class Athlete(context:Context,private val dark:Boolean):View(context) {
         canvas.scale(scale,scale)
         val bright=if(dark) 0xff42e9c2.toInt() else 0xff00755f.toInt()
         val muted=if(dark) 0xff7897b1.toInt() else 0xff8395ab.toInt()
+        canvas.drawOval(-37f,15f,37f,150f,halo)
         pen.color=muted
         canvas.drawPath(face,pen)
         repeat(2) { side ->
             canvas.scale(-1f,1f)
             for((area,shape) in plates){
-                pen.color=when {
-                    area in active -> if(dark) 0xffffb44c.toInt() else 0xffbe4408.toInt()
-                    area in planned -> bright
-                    else -> muted
+                val stage=regionStage(area,planned,active)
+                pen.color=when(stage) {
+                    RegionStage.BOTH,RegionStage.RECORDED -> if(dark) 0xffffb44c.toInt() else 0xffbe4408.toInt()
+                    RegionStage.PLANNED -> bright
+                    RegionStage.NONE -> muted
                 }
-                pen.alpha=if(side==1 || area in active || area in planned) 255 else 204
+                pen.alpha=if(side==1 || stage!=RegionStage.NONE) 255 else 204
                 canvas.drawPath(shape,pen)
+                if(stage==RegionStage.BOTH) canvas.drawPath(shape,edge)
             }
         }
         canvas.restoreToCount(save)

@@ -17,9 +17,9 @@ import kotlinx.coroutines.coroutineScope
 // Aggregate only, no raw HR history or additional permission. A provider may
 // reject the long window when the user has recently granted access.
 internal suspend fun readPersonalMetrics(client: HealthConnectClient, day: LocalDate, zone: ZoneId,
-    granted: Set<String>, prior: PersonalHistory? = null): PersonalHistory = coroutineScope {
+    granted: Set<String>, prior: PersonalHistory? = null, compare:Boolean = false): PersonalHistory = coroutineScope {
     suspend fun daily(metric: AggregateMetric<Long>, origins: Set<DataOrigin>): Map<LocalDate,Long> {
-        for (size in listOf(90L,28L,7L)) {
+        for (size in if (compare) listOf(180L,90L,28L,7L) else listOf(90L,28L,7L)) {
             val result = coachSource {
                 val range = TimeRangeFilter.between(day.minusDays(size).atStartOfDay(),day.atStartOfDay())
                 client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(metric),range,

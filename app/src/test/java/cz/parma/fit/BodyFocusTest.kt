@@ -35,4 +35,32 @@ class BodyFocusTest {
         assertTrue(log.contains("4,5 kg"))
         assertFalse(weightLog(0,date,settings,emptyMap<String,String>()).contains("kg"))
     }
+
+    @Test fun plannedAndRecordedHighlightsCanOverlapWithoutImplyingOtherAreas() {
+        val expected=setOf(ZoneBody.ARM,ZoneBody.CHEST)
+        val recorded=setOf(ZoneBody.ARM,ZoneBody.TRUNK)
+        assertEquals(RegionStage.BOTH,regionStage(ZoneBody.ARM,expected,recorded))
+        assertEquals(RegionStage.PLANNED,regionStage(ZoneBody.CHEST,expected,recorded))
+        assertEquals(RegionStage.RECORDED,regionStage(ZoneBody.TRUNK,expected,recorded))
+        assertEquals(RegionStage.NONE,regionStage(ZoneBody.CALF,expected,recorded))
+    }
+
+    @Test fun chartCountsConfirmedExercisesOnlyOnceAndKeepsMissingDaysEmpty() {
+        val first=GuidedSession.start(plan,date,0,startedAt=time).skipMove(0)
+        val later=time+3600000
+        val second=GuidedSession.start(plan,date,0,startedAt=later).skipMove(0)
+        val entries=mapOf("session.$time" to first.encode(),"session.$later" to second.encode())
+        val today=date.plusDays(2)
+        assertTrue(dailyMoves(entries,today,zone).isEmpty())
+        val saved=entries+mapOf("ended.$time" to time+30000,"ended.$later" to later+30000)
+        val daily=dailyMoves(saved,today,zone)
+        assertEquals(listOf("elbow-arom"),daily.getValue(date).map { it.id })
+        assertEquals(1,bodyFocus(null,saved,date,zone).doneCount)
+        for(days in listOf(7,28,90)){
+            val graph=ProgressSeries(today,days,daily.mapValues { it.value.size })
+            assertEquals(listOf(1.0),graph.measured)
+            assertNull(graph.values.last())
+            assertNull(graph.change)
+        }
+    }
 }
