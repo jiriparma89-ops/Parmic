@@ -194,5 +194,23 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
         reserved.addAll(meals.values)
         draft[date]=meals
     }
+    // A greedy daily choice can leave a partly used package. Try one
+    // nutrition-matched improvement per week, rechecking all stock effects.
+    if(groceryGoal(settings)!=null && days.size>1) {
+        val options=cheaperMeals(settings,draft,automatic=true)
+        var prices=baskets(draft).map { basketCost(it,settings) }
+        for((w,week) in days.chunked(7).withIndex()){
+            if(week.any { date->date!=days.first() && listOf("profile.","profileTrend.","budgetAdjustment.","program.").any { "$it$date" in settings } }) continue
+            for(option in options.filter { it.date in week }){
+                val menu=draft.getValue(option.date)+(option.slot to option.next)
+                val costs=baskets(draft+(option.date to menu)).map { basketCost(it,settings) }
+                if(costs[w]+1.0<prices[w] && costs.indices.all { costs[it]<=prices[it]+0.001 }){
+                    draft[option.date]=menu
+                    prices=costs
+                    break
+                }
+            }
+        }
+    }
     return draft
 }

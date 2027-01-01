@@ -35,4 +35,32 @@ class BasketTest {
         assertEquals(200,week.baskets(menus-start).first()[a])
         assertEquals(100,week.stock[a])
     }
+
+    @Test fun wholeWeekDoesNotChangeTodayOrBreakLunchPrep(){
+        val first=LocalDate.of(2028,4,10)
+        val person=CoreProfile(92.0,84.0,first.plusDays(200),43,175,true,1,60,emptySet())
+        val prefs=settings+("profile.$first" to person.encode())
+        val days=(0L..6L).map(first::plusDays)
+        val empty=emptyMap<String,Int>()
+        val week=monthMeals(first,prefs,empty,count=7)
+        assertEquals(plannedMeals(first,prefs,empty),week[first])
+        assertTrue(lunchPreps(days){week.getValue(it)[MealSlot.LUNCH]}.isNotEmpty())
+        val planner=WeekPlan(first,empty,withSnack=true,hasProfile=true)
+        planner.length=7
+        for((date,menu) in week){
+            assertEquals(4,menu.size)
+            assertTrue(menu.values.sumOf { it.kcal }<=energyPlan(date,prefs)!!.kcal)
+            planner[date].putAll(menu)
+        }
+        val bill=planner.weeklyCosts(prefs).single()
+        val proposals=planner.cheaperMeals(prefs)
+        for(change in proposals){
+            val changed=week+(change.date to (week.getValue(change.date)+(change.slot to change.next)))
+            val newCost=basketCost(planner.baskets(changed).single(),prefs)
+            assertEquals(newCost,change.after,0.001)
+            assertTrue(newCost<bill)
+            assertNotEquals(MealSlot.LUNCH,change.slot)
+        }
+        assertEquals(bill,planner.weeklyCosts(prefs).single(),0.001)
+    }
 }

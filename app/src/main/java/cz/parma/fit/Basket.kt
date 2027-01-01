@@ -38,9 +38,10 @@ internal data class Saving(val date:LocalDate,val slot:MealSlot,val old:DinnerBa
 
 // Explicit opt-in. Preserve paired lunches, custom quantities, logged food,
 // and daily protein. Never shift a saving to a more expensive following week.
-internal fun WeekPlan.cheaperMeals(settings:Map<String,*>):List<Saving> {
+internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
+    menu:Map<LocalDate,Map<MealSlot,DinnerBatch>> = days.associateWith(::pending),
+    automatic:Boolean=false):List<Saving> {
     val limit=groceryGoal(settings) ?: return emptyList()
-    val menu=days.associateWith(::pending)
     val prices=baskets(menu).map { basketCost(it,settings) }
     val out=mutableListOf<Saving>()
     for((w,week) in days.chunked(7).withIndex()){
@@ -48,6 +49,7 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>):List<Saving> {
         if(prices[w]<=target) continue
         val used=week.flatMap { menu.getValue(it).values }.map { it.dish }.toSet()
         for(day in week){
+            if(automatic && (day==days.first() || MealSlot.entries.any { existing(day,it)!=null })) continue
             val goal=energyPlan(day,settings) ?: continue
             val meals=menu.getValue(day)
             if(meals.size!=4 || intake(day)?.kcal!=0) continue
@@ -74,7 +76,8 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>):List<Saving> {
             }
         }
     }
-    return out.sortedByDescending { it.saved }.take(8)
+    val sorted=out.sortedByDescending { it.saved }
+    return if(automatic) sorted else sorted.take(8)
 }
 
 internal fun WeekPlan.weekNeeds(date:LocalDate,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>>):Map<PantryItem,Int> {
