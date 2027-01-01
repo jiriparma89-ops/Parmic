@@ -81,7 +81,13 @@ internal fun reactionTrend(day:LocalDate, observations:List<AfterTraining>,
         val count=recent.count(::strained)
         val before=prior.count(::strained)
         if(prior.size<3 || count<2 || count*2<=recent.size || before*2>=prior.size) continue
-        return "Po pohybu typu ${mode.title} se krátký spánek nebo hlášené potíže objevily " +
+        val category=when(mode) {
+            CoachMode.WALK -> "chůzi nebo pásu"
+            CoachMode.BIKE -> "jízdě na kole"
+            CoachMode.STRENGTH -> "posilování"
+            CoachMode.AUTO -> continue
+        }
+        return "Po $category se krátký spánek nebo hlášené potíže objevily " +
             "za 7 dní v $count/${recent.size} případech, v předchozích 21 dnech v $before/${prior.size}. " +
             "Dnes proto bez rychlých úseků. Příčina není jistá."
     }
