@@ -38,3 +38,6 @@ Zobrazuj orientační náklad na dostupné porce. Cena v Kč/kg se týká stejn�
 
 ## Revize 4 • dostupná jídla a opakovaná chuťová hodnocení
 Levnější recepty porovnej se stávajícími podle skutečně zadaných cen a zásob. Při výměně vždy filtruj omezení obou dnů. U opakovaných známek chuti roste vliv od druhého do pátého shodného hodnocení v různých dnech. Je to omezená heuristika pro konkrétní jídlo. Změnu hodnocení nebo reset promítni do příštího návrhu. Neodvozuj alergii ani averzi k jednotlivé surovině. Ověř v ValueMenuTest.
+
+## Revize 5 • týdenní košík
+Porovnávej částku za celá zadaná balení po odečtení zásob. U 100 g bez zásob stojí první balení 500 g za 75 Kč víc než druhé 200 g za 40 Kč. Při již plánovaných 400 g první suroviny je výsledek opačný. Testuj i překročení hranice o gram. Započti obě porce krabičky, balení sdílej uvnitř týdne. Otevřený přebytek nepřenášej přes týden bez ověřené trvanlivosti. Chybějící údaje o balení označ jako odhad podle hmotnosti. U levnější výměny zkontroluj celý nákup, závazná omezení, živiny a stav deníku. Potvrzení mění návrh, až uložení mění plán.

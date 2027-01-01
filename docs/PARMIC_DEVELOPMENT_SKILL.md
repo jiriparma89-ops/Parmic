@@ -180,3 +180,5 @@ Podle [výživové skill](../skills/parmic-nutrition/SKILL.md) preferuj jeden ob
 Po 0.8.20 sleduj při ověření obou poradců odchylku denních živin, střídání jídel, praktickou přípravu oběda i shodu hlasu se spuštěným tréninkem. Testovací zdroje, soukromé modely a fyzický telefon vyhodnocuj odděleně.
 Pro hodnocení, opravy a reset použij [skill adaptace](../skills/parmic-adaptation/SKILL.md) a porovnej stejné vstupy před a po dvou reakcích.
 Po 0.8.22 • ověř společný nákup po týdnech, přenos nevyčerpaných zásob, střídání bílkovin, proměnlivé intervaly, zvýraznění svalů a čitelnost siluety v obou vzhledech.
+
+- Preview 0.8.24 • týdenní nákup po baleních, oddělení plánovaných a dokončených partií, volitelné stoupání z Health Connect. Důkazy vyžadují oddělené testy výpočtu, aktualizace a fyzického zařízení.
