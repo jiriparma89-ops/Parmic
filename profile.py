@@ -188,7 +188,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="51":
+    if code=="52":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
@@ -218,6 +218,16 @@ def check():
     time.sleep(6)
     find("Tmavý režim")
     body("light")
+    tap("Hmotnost",scroll=True)
+    tree,_=find("Vážení")
+    collect("weight",tree)
+    tap("Zavřít")
+    tree,point=find("Cviky a historie",scroll=True)
+    shell("input","tap",*point)
+    tree,_=find("Zaměření cviků")
+    collect("focus",tree)
+    tap("Zavřít")
+    print("PASS weight and exercise detail",flush=True)
     tap("Trénink")
     tap("Knihovna cviků",scroll=True)
     tree,point=find("Rozevření předloktí",scroll=True)
@@ -237,11 +247,16 @@ def check():
     shell("input","keyevent","4")
     time.sleep(1)
     tap("Použít v návrhu")
-    find("Návrh jídel na celé období",attempts=12)
+    find("Návrh jídel na celé období",attempts=18)
     tap("Použít v návrhu")
     tree,_=find("Dokoupit za celé období",scroll=True)
     assert "/ 900 Kč" in collect("costs",tree)
     print("PASS weekly budget applied to editable draft",flush=True)
+    tap("Najít levnější výměnu",scroll=True)
+    time.sleep(3)
+    tree=nodes()
+    detail=collect("savings",tree)
+    assert "Úspora za nákup" in detail or "Levnější výměna nenalezena" in detail,detail
 
 try:
     check()
