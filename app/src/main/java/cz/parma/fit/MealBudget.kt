@@ -139,13 +139,7 @@ internal fun WeekPlan.groceryAllowance(date:LocalDate, draft:Map<LocalDate,Map<M
     settings:Map<String,*>):Double? {
     val limit=groceryGoal(settings) ?: return null
     val offset=((date.toEpochDay()-days.first().toEpochDay())%7).toInt()
-    val from=date.minusDays(offset.toLong())
-    val pantry=PantryAllocation(stock,expires)
-    var spent=0.0
-    for((day,menu) in draft.toSortedMap()) if(day<date) for(batch in menu.values) {
-        val missing=pantry.reserve(day,batch)
-        if(day>=from) spent+=groceryCost(missing,settings)
-    }
+    val spent=basketCost(weekNeeds(date,draft),settings)
     return (limit-spent).coerceAtLeast(0.0)/(7-offset)
 }
 
@@ -162,7 +156,7 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
         fun choose(settings:Map<String,*>,candidate:DinnerBatch?):Map<MealSlot,DinnerBatch> {
             val box=candidate?.takeIf { lunch in slots && existing(date,lunch)==null &&
                 permits(date,it) && options(lunch,date).any { candidate -> candidate.dish==it.dish } }
-            fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed,groceryAllowance(date,draft,settings))
+            fun day(fixed:DinnerBatch?)=balancedDay(date,settings,reserved,training[date] ?: 0,previous,fixed,groceryAllowance(date,draft,settings),draft)
             val paired=box?.let { day(it) }
             return if(paired==null) day(null) else {
                 val left=(energyPlan(date,settings)?.kcal ?: 0)-(intake(date)?.kcal ?: 0)

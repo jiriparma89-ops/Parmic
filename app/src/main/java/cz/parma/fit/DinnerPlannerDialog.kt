@@ -182,7 +182,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         editor.apply()
         priceDraft?.let { values ->
             val editorPrices=diaryPrefs("parma_fit",Activity.MODE_PRIVATE).edit()
-            (listOf("grocery.week")+PantryItem.entries.map { "grocery.${it.name}" }).forEach { key ->
+            (listOf("grocery.week")+PantryItem.entries.flatMap { listOf("grocery.${it.name}","grocery.pack.${it.name}","grocery.cost.${it.name}") }).forEach { key ->
                 editorPrices.putString(key,values[key])
             }
             editorPrices.apply()
@@ -279,11 +279,40 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         val missing = plan.missing()
         val picked = checks.reconcile(missing)
         if(plan.days.any { plan.pending(it).isNotEmpty() }) body.note(plan.costNote(goals))
+        val limit=groceryGoal(goals)
+        if(limit!=null && plan.weeklyCosts(goals).withIndex().any { (i,c)->c>limit*minOf(7,plan.days.size-7*i)/7.0 }) {
+            body.action("Najít levnější výměnu") {
+                val choices=plan.cheaperMeals(goals)
+                if(choices.isEmpty()) AlertDialog.Builder(this).setTitle("Levnější výměna nenalezena")
+                    .setMessage("Při zachování krabiček, omezení, přiměřených porcí a živin jsem nenašel levnější výměnu. Zkontroluj ceny balení a zásoby.")
+                    .setPositiveButton("Zavřít",null).show()
+                else AlertDialog.Builder(this).setTitle("Úspora za nákup • vyber jednu změnu")
+                    .setItems(choices.map { it.label() }.toTypedArray()) { _,i ->
+                        val choice=choices[i]
+                        AlertDialog.Builder(this).setTitle("Zkontroluj složení a stopy alergenů")
+                            .setMessage(choice.detail()).setNegativeButton("Zrušit",null)
+                            .setPositiveButton("Použít v návrhu") { _,_ ->
+                                if(plan.pending(choice.date)[choice.slot]==choice.old && plan.permits(choice.date,choice.next)) {
+                                    plan[choice.date][choice.slot]=choice.next
+                                    render()
+                                }
+                            }.show()
+                    }.setNegativeButton("Zrušit",null).show()
+            }
+        }
         if (plan.days.all { plan.pending(it).isEmpty() }) body.note("Bez návrhů jídel • nákup nelze určit.")
         else if (missing.isEmpty()) body.note("Nákup • vše je doma")
         else body.action("Nákup na celé období • v košíku ${picked.size}/${missing.size}") {
             val rows = missing.entries.toList()
-            val labels = rows.map { (item, grams) -> "${item.label} • $grams g • ≈ ${Math.round(groceryCost(mapOf(item to grams),goals))} Kč" }.toTypedArray()
+            val weeks=plan.baskets()
+            val labels = rows.map { (item, grams) ->
+                val pack=item.pack(goals)
+                val cost=pack?.let {
+                    val count=weeks.sumOf { it[item]?.let(pack::count) ?: 0 }
+                    "$count × ${pack.grams} g • ${count.toLong()*pack.crowns} Kč"
+                } ?: "≈ ${Math.round(groceryCost(mapOf(item to grams),goals))} Kč"
+                "${item.label} • $grams g • $cost"
+            }.toTypedArray()
             val selected = BooleanArray(rows.size) { rows[it].key in picked }
             AlertDialog.Builder(this).setTitle("Košík platí jen do zavření jídelníčku. Zásoby nezmění.")
                 .setMultiChoiceItems(labels, selected) { _, i, checked ->

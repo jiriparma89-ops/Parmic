@@ -37,10 +37,7 @@ internal fun costCzk(batch:DinnerBatch,available:Map<PantryItem,Int>,settings:Ma
     }
 
 internal fun WeekPlan.weeklyCosts(settings:Map<String,*>) : List<Double> {
-    val pantry=PantryAllocation(stock,expires)
-    return days.chunked(7).map { dates -> dates.sumOf { date ->
-        pending(date).values.sumOf { batch -> groceryCost(pantry.reserve(date,batch),settings) }
-    } }
+    return baskets().map { basketCost(it,settings) }
 }
 
 internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
@@ -57,7 +54,7 @@ internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
         }
         appendLine()
     }
-    append("Modelové ceny nebo vlastní odhady po odečtení zásob. Jen plánované porce, bez nákladů na celé balení. Limit je orientační.")
+    append("Modelové ceny nebo vlastní odhady po odečtení zásob. Zadaná balení kupuji celá na týden, ostatní podle gramů. Přebytek nepřenáším do dalšího týdne bez ověření trvanlivosti. Limit je orientační.")
 }
 
 internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,String>)->Unit) {
@@ -80,7 +77,12 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
     }
     number("grocery.week","Limit na 7 dní v Kč","Bez limitu")
     note("Zadej celé Kč za kilogram suroviny ve stavu uvedeném u názvu. Příklad • 120 Kč za 750 g hotového masa odpovídá 160 Kč/kg. Prázdné pole použije modelový odhad. Ceny z obchodů nestahuji.")
-    for(item in PantryItem.entries) number("grocery.${item.name}",item.label,"Model • ${modelPrices.getValue(item)} Kč/kg")
+    note("Znáš cenu balení? Doplň obě pole. Balení má přednost před cenou za kilogram. Použij využitelnou hmotnost ve stejném stavu jako v receptu, například po scezení.")
+    for(item in PantryItem.entries) {
+        number("grocery.${item.name}",item.label,"Model • ${modelPrices.getValue(item)} Kč/kg")
+        number("grocery.pack.${item.name}","Balení v g","Volitelně")
+        number("grocery.cost.${item.name}","Cena balení v Kč","Volitelně")
+    }
     note("Uloží se s plánem. Pro nový výběr jídel použij Navrhnout celé období podle směn.")
     val dialog=AlertDialog.Builder(this).setTitle("Týdenní rozpočet a ceny")
         .setView(ScrollView(this).apply { addView(form) })
@@ -88,7 +90,13 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val values=fields.mapValues { it.value.text.toString().trim() }
         val invalid=values.entries.firstOrNull { it.value.isNotEmpty() && (it.value.toIntOrNull() ?: 0) !in 1..100000 }
-        if(invalid!=null) {
+        val partial=PantryItem.entries.firstOrNull {
+            values.getValue("grocery.pack.${it.name}").isEmpty()!=values.getValue("grocery.cost.${it.name}").isEmpty()
+        }
+        if(partial!=null) {
+            val prefix=if(values.getValue("grocery.pack.${partial.name}").isEmpty()) "pack" else "cost"
+            fields.getValue("grocery.$prefix.${partial.name}").apply { requestFocus(); error="Doplň hmotnost i cenu balení." }
+        } else if(invalid!=null) {
             fields.getValue(invalid.key).apply { requestFocus(); error="Zadej 1 až 100 000 nebo nech prázdné." }
         } else {
             dialog.dismiss()
