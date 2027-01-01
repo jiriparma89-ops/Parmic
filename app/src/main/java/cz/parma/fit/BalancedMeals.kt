@@ -114,7 +114,7 @@ private val varietyCost = Dinner.entries.associateWith { dish ->
 private data class Combination(val plates:List<DinnerBatch> = emptyList(), val kcal:Int=0,
     val protein:Int=0,val fat:Int=0,val carbs:Int=0,val penalty:Double=0.0,val score:Double=0.0, val spend:Double=0.0)
 
-private fun MealSlot.massLimit() = when(this) {
+internal fun MealSlot.massLimit() = when(this) {
     MealSlot.BREAKFAST -> 460
     MealSlot.SNACK -> 350
     else -> 580
@@ -140,9 +140,9 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val packs=if(allowance==null) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
+    val packs=PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
     val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft)
-    val prices=if(allowance==null) null else PantryItem.entries.associateWith {
+    val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
     }
     // Move part of the existing allowance to the snack on training days.
@@ -263,7 +263,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 packs[item]?.extraCost(buy,(bought[item] ?: 0)+(used-initial).coerceAtLeast(0))
                     ?: (buy*prices.getValue(item))
             }
-            val money = if(allowance==null) 0.0 else
+            val money = if(allowance==null) (spend*1.6).coerceAtMost(600.0) else
                 (spend*1.6 + (spend-allowance*cumulative/100).coerceAtLeast(0.0)*4.0).coerceAtMost(600.0)
             val score = shortfall + penalty + money + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
@@ -293,6 +293,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 4*abs(goal.carbs-menu.carbs))
         }
     val result = planned.zip(best.plates).toMap().toMutableMap()
+    fun requiresPack(item:PantryItem,extra:Int):Boolean {
+        val pack=packs[item] ?: return false
+        val used=result.values.sumOf { (it.perPlate[item] ?: 0)*it.portions }
+        val availableG=available.getValue(item)
+        val shortage=(used-availableG).coerceAtLeast(0)
+        return pack.extraCost((extra+used-availableG).coerceAtLeast(0)-shortage,(bought[item] ?: 0)+shortage)>0
+    }
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
     var gap = remaining - best.kcal
@@ -305,7 +312,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             if (existing(date,slot)!=null || oil>10 || plate.perPlate.values.sum()+5>slot.massLimit()) continue
             val adjusted=plate.copy(perPlate=plate.perPlate+(PantryItem.OIL to oil+5))
             val cost=adjusted.kcal-plate.kcal
-            if (cost in 1..gap) {
+            if (cost in 1..gap && !requiresPack(PantryItem.OIL,5*plate.portions)) {
                 result[slot]=adjusted
                 gap-=cost
                 break
@@ -320,7 +327,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         } ?: continue
         val ceiling = minOf(if(item==PantryItem.PASTA) 230 else 260,batch.dish.grams.getValue(item)*12/10)
         val extra = minOf(ceiling-batch.perPlate.getValue(item),30,slot.massLimit()-batch.perPlate.values.sum(),gap*100/item.energy)/5*5
-        if (extra <= 0) continue
+        if (extra <= 0 || requiresPack(item,extra*batch.portions)) continue
         val updated = batch.copy(perPlate=batch.perPlate + (item to batch.perPlate.getValue(item)+extra))
         if (updated.kcal-batch.kcal in 1..gap) {
             result[slot] = updated
@@ -339,7 +346,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         result.values.sumOf { it.fat }+2<=goal.fat &&
         result.values.sumOf { it.protein }<goal.protein*1.15) {
         val rounded=snack.copy(perPlate=snack.perPlate+(PantryItem.COTTAGE to cottage+50))
-        if (rounded.kcal-snack.kcal in 1..(remaining-result.values.sumOf { it.kcal }))
+        if (!requiresPack(PantryItem.COTTAGE,50) && rounded.kcal-snack.kcal in 1..(remaining-result.values.sumOf { it.kcal }))
             result[MealSlot.SNACK]=rounded
     }
     // A rotation preference must not silently add a second large deficit.

@@ -57,10 +57,10 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>):List<Saving> {
             val fat=meals.values.sumOf { it.fat }
             val feedback=opinionScores(settings[mealFeedbackKey],day)
             for((slot,old) in meals) {
-                if(slot==MealSlot.LUNCH || slot==afterWorkout(day)?.slot || old.portions!=1 || old.perPlate!=old.dish.grams) continue
+                if(slot==MealSlot.LUNCH || slot==afterWorkout(day)?.slot || old.portions!=1 || (existing(day,slot)!=null && old.perPlate!=old.dish.grams)) continue
                 val best=options(slot,day).asSequence().filter { b ->
                     b.dish !in used && (feedback[b.dish]?.first ?: MealReason.LIKE)==MealReason.LIKE &&
-                    b.perPlate.values.sum()<=580 && abs(b.kcal-old.kcal)<=55 &&
+                    b.perPlate.values.sum()<=slot.massLimit() && abs(b.kcal-old.kcal)<=55 &&
                     kcal-old.kcal+b.kcal in minOf(kcal,goal.kcal*95/100)..goal.kcal &&
                     protein-old.protein+b.protein>=minOf(protein,goal.protein) &&
                     abs(carbs-old.carbs+b.carbs-goal.carbs)<=abs(carbs-goal.carbs)+10 &&
