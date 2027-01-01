@@ -11,6 +11,8 @@ class BudgetRotationTest {
     private val settings=mapOf("profile.$first" to person.encode(),"grocery.week" to "900")
 
     @Test fun previousDaysUseStockOnceAndWeeklyLimitResetsIndependently() {
+        // Explicit unit prices keep this regression about loose ingredients.
+        val settings=this.settings+mapOf("grocery.CHICKEN" to "205","grocery.TOMATO" to "65","grocery.PASTA" to "31","grocery.OIL" to "290")
         val batch=DinnerBatch(Dinner.CHICKEN_PASTA)
         val amount=batch.perPlate.getValue(PantryItem.CHICKEN)
         val draft=WeekPlan(first,mapOf("CHICKEN" to amount,"expires.CHICKEN" to first.toString()),horizon=14)

@@ -139,7 +139,7 @@ internal fun WeekPlan.groceryAllowance(date:LocalDate, draft:Map<LocalDate,Map<M
     settings:Map<String,*>):Double? {
     val limit=groceryGoal(settings) ?: return null
     val offset=((date.toEpochDay()-days.first().toEpochDay())%7).toInt()
-    val spent=basketCost(weekNeeds(date,draft),settings)
+    val spent=weekBills(settings,draft.filterKeys { it<date })[days.indexOf(date)/7]
     return (limit-spent).coerceAtLeast(0.0)/(7-offset)
 }
 
@@ -198,12 +198,12 @@ internal fun WeekPlan.automaticMeals(settings:Map<String,*>, training:Map<LocalD
     // nutrition-matched improvement per week, rechecking all stock effects.
     if(groceryGoal(settings)!=null && days.size>1) {
         val options=cheaperMeals(settings,draft,automatic=true)
-        var prices=baskets(draft).map { basketCost(it,settings) }
+        var prices=weekBills(settings,draft)
         for((w,week) in days.chunked(7).withIndex()){
             if(week.any { date->date!=days.first() && listOf("profile.","profileTrend.","budgetAdjustment.","program.").any { "$it$date" in settings } }) continue
             for(option in options.filter { it.date in week }){
                 val menu=draft.getValue(option.date)+(option.slot to option.next)
-                val costs=baskets(draft+(option.date to menu)).map { basketCost(it,settings) }
+                val costs=weekBills(settings,draft+(option.date to menu))
                 if(costs[w]+1.0<prices[w] && costs.indices.all { costs[it]<=prices[it]+0.001 }){
                     draft[option.date]=menu
                     prices=costs

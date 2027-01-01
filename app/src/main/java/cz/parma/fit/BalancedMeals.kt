@@ -141,8 +141,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val packs=PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
-    val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft)
+    val packs=if(allowance==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
+    val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft,settings)
     val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
     }
@@ -395,7 +395,7 @@ internal fun WeekPlan.refinePair(first:LocalDate, left:Menu, right:Menu,
     fun pairCost(x:Menu,y:Menu):Double {
         if(allowance==null) return 0.0
         val before=draft.filterKeys { it<first }
-        fun bill(m:Map<LocalDate,Menu>)=baskets(m).sumOf { basketCost(it,settings) }
+        fun bill(m:Map<LocalDate,Menu>)=weekBills(settings,m).sum()
         return bill(before+(first to x)+(second to y))-bill(before)
     }
     val currentCost=pairCost(left,right)

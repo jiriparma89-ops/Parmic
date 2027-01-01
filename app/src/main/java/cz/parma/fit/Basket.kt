@@ -4,12 +4,12 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal data class Pack(val grams:Int,val crowns:Int) {
+internal data class Pack(val grams:Int,val crowns:Double) {
     fun count(need:Int) = if(need<=0) 0 else (need-1)/grams+1
 }
 internal fun PantryItem.pack(settings:Map<String,*>) : Pack? {
     fun read(key:String)=(settings["grocery.$key.$name"] as? String)?.toIntOrNull()?.takeIf{it in 1..100000}
-    return Pack(read("pack") ?: return null,read("cost") ?: return null)
+    return reference(settings)?.pack ?: Pack(read("pack") ?: return null,read("cost")?.toDouble() ?: return null)
 }
 internal fun basketCost(needs:Map<PantryItem,Int>,settings:Map<String,*>) =
     needs.entries.sumOf { (item,g) ->
@@ -42,7 +42,7 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
     menu:Map<LocalDate,Map<MealSlot,DinnerBatch>> = days.associateWith(::pending),
     automatic:Boolean=false):List<Saving> {
     val limit=groceryGoal(settings) ?: return emptyList()
-    val prices=baskets(menu).map { basketCost(it,settings) }
+    val prices=weekBills(settings,menu)
     val out=mutableListOf<Saving>()
     for((w,week) in days.chunked(7).withIndex()){
         val target=limit*week.size/7.0
@@ -68,7 +68,7 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
                     abs(carbs-old.carbs+b.carbs-goal.carbs)<=abs(carbs-goal.carbs)+10 &&
                     abs(fat-old.fat+b.fat-goal.fat)<=abs(fat-goal.fat)+4
                 }.mapNotNull { b ->
-                    val updated=baskets(menu+(day to (meals+(slot to b)))).map { basketCost(it,settings) }
+                    val updated=weekBills(settings,menu+(day to (meals+(slot to b))))
                     if(updated.indices.any { updated[it]>prices[it]+0.001 }) null
                     else Saving(day,slot,old,b,prices[w],updated[w],target).takeIf { it.saved>=2 }
                 }.maxByOrNull { it.saved }
@@ -80,9 +80,14 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
     return if(automatic) sorted else sorted.take(8)
 }
 
-internal fun WeekPlan.weekNeeds(date:LocalDate,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>>):Map<PantryItem,Int> {
+internal fun WeekPlan.weekNeeds(date:LocalDate,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>>,settings:Map<String,*>):Map<PantryItem,Int> {
     val index=((date.toEpochDay()-days.first().toEpochDay())/7).toInt()
-    return baskets(draft.filterKeys { it<date })[index]
+    val needs=baskets(draft.filterKeys { it<date })
+    // For dry packs the marginal cost is the change in the cumulative count.
+    return PantryItem.entries.associateWith { item ->
+        if(item.reference(settings)?.dry==true) needs.sumOf { it[item] ?: 0 }
+        else needs[index][item] ?: 0
+    }
 }
 
 internal fun Pack.extraCost(needed:Int,already:Int) =
