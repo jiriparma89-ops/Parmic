@@ -21,7 +21,8 @@ internal data class CoachActivity(val readAt: LocalTime, val hasActivity: Boolea
     val excessiveLoad: Boolean = false,
     val confirmedWindows: List<TrainingWindow> = emptyList(),
     val sleep24: CoachSleep? = null,
-    val afterShiftSleep: Long? = null
+    val afterShiftSleep: Long? = null,
+    val activityMetrics: Map<WorkoutSession,ActivityMetrics> = emptyMap()
 )
 
 internal fun dailyAdvice(
@@ -173,8 +174,13 @@ internal fun coachForToday(
     manual: String?, targets: List<Pair<WorkoutPlan, IntRange>>,
     pastShifts: Map<LocalDate, String> = emptyMap(), profile: CoreProfile?, decision: (String) -> String?
 ): CoachResult {
-    val mild = decision("response.$day.fatigue") == "MILD" && !recovery.tired
-    val fatigueReason = "Mírná únava • drž velmi lehké tempo, zvládej celé věty. Při zhoršení skonči."
+    val previousEffort=activity?.previousEffort(day,zone,recovery)
+    val fatigueReason = listOfNotNull(
+        previousEffort?.let { "Garmin včera • $it. Podle odhadu zátěže dnes bez rychlých úseků." },
+        if(decision("response.$day.fatigue")=="MILD" && !recovery.tired)
+            "Mírná únava • drž velmi lehké tempo, zvládej celé věty. Při zhoršení skonči." else null
+    ).joinToString(" ")
+    val mild = fatigueReason.isNotEmpty()
     val baseline = if (activity?.records.isNullOrEmpty()) activity
         else activity?.copy(hasActivity = false, latestLabel = null)
     val actual = recentCompletions(day, decision)
@@ -212,7 +218,7 @@ internal fun coachForToday(
     val choice = if (full && goal == GoalKind.LOSE && profile != null && !profile.rapidChange)
         WeeklyTraining(day,actual,activity?.history?.minutes.orEmpty()).choose(day,shift,profile).let {
             if (mild && it.kind == TrainingLoad.TEMPO)
-                it.copy(kind=TrainingLoad.LIGHT,reason="Kvůli mírné únavě dnes bez rychlých úseků.")
+                it.copy(kind=TrainingLoad.LIGHT,reason=fatigueReason)
             else it
         } else null
     val previousDevice = actual.firstOrNull { it.mode in setOf(CoachMode.WALK,CoachMode.BIKE) }?.mode
