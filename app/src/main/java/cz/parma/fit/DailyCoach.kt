@@ -175,7 +175,10 @@ internal fun coachForToday(
     pastShifts: Map<LocalDate, String> = emptyMap(), profile: CoreProfile?, decision: (String) -> String?
 ): CoachResult {
     val previousEffort=activity?.previousEffort(day,zone,recovery)
+    val trend=if(manual==null && recovery.mode==CoachMode.AUTO && activity!=null &&
+        !activity.hasActivity && activity.records.isEmpty()) reactionTrend(day,activity.responses,decision) else null
     val fatigueReason = listOfNotNull(
+        trend,
         previousEffort?.let { "Garmin včera • $it. Podle odhadu zátěže dnes bez rychlých úseků." },
         if(decision("response.$day.fatigue")=="MILD" && !recovery.tired)
             "Mírná únava • drž velmi lehké tempo, zvládej celé věty. Při zhoršení skonči." else null
@@ -473,6 +476,7 @@ internal fun coachForToday(
             proposed.mix.total == 60 && !personalized.easy && profile?.phase == TrainingPhase.STRENGTH ->
                 "Silový týden • lehké kardio, 25 s cviku a 35 s pauzy."
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
+                else if (WAVE_NOTE in personalized.note) "Po zvládnutých sestavách střídáš úseky 3, 4, 5 a 4 minuty se čtyřmi minutami volně."
                 else if (personalized.steps.any { it.cardio==CardioPhase.TEMPO })
                     "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
                 else "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost."

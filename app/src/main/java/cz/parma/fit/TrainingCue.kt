@@ -34,7 +34,14 @@ internal fun trainingCue(session: GuidedSession, now: Long): TrainingCue? {
                 } else ""
             } else ""
             val message=if(tip.isBlank()) speech else "$speech $tip"
-            return TrainingCue(index,left,message+progress)
+            val check=if(step.cardio==CardioPhase.FLOAT && left>=30) {
+                when(steps.getOrNull(index+1)?.cardio) {
+                    CardioPhase.TEMPO -> " Další úsek jen bez bolesti a pokud zvládáš mluvit v celých větách. Jinak zůstaň u lehkého tempa. Při bolesti zastav."
+                    CardioPhase.COOL -> " Dál už nezrychluj. Následuje zklidnění."
+                    else -> ""
+                }
+            } else ""
+            return TrainingCue(index,left,message+progress+check)
         }
         elapsed -= step.seconds
     }
