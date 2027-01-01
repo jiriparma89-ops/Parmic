@@ -114,18 +114,18 @@ private val varietyCost = Dinner.entries.associateWith { dish ->
 private data class Combination(val plates:List<DinnerBatch> = emptyList(), val kcal:Int=0,
     val protein:Int=0,val fat:Int=0,val carbs:Int=0,val penalty:Double=0.0,val score:Double=0.0, val spend:Double=0.0)
 
-private fun MealSlot.massLimit() = when(this) {
+internal fun MealSlot.massLimit() = when(this) {
     MealSlot.BREAKFAST -> 460
     MealSlot.SNACK -> 350
     else -> 580
 }
 
 internal fun WeekPlan.balancedDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
-    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?=null, allowance:Double?=null):Map<MealSlot,DinnerBatch> =
-    selectDay(date,settings,earlier,minutes,previous,box,closeGap=false,allowance=allowance)
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?=null, allowance:Double?=null,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>> = emptyMap()):Map<MealSlot,DinnerBatch> =
+    selectDay(date,settings,earlier,minutes,previous,box,closeGap=false,allowance=allowance,draft=draft)
 
 private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:List<DinnerBatch>,
-    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean, otherThan:Dinner?=null, allowance:Double?=null):Map<MealSlot,DinnerBatch> {
+    minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean, otherThan:Dinner?=null, allowance:Double?=null,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>> = emptyMap()):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
     val opinions=opinionScores(settings[mealFeedbackKey],date)
     val goal = energyPlan(date,settings) ?: return emptyMap()
@@ -140,7 +140,9 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val prices=if(allowance==null) null else PantryItem.entries.associateWith {
+    val packs=PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
+    val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft)
+    val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
     }
     // Move part of the existing allowance to the snack on training days.
@@ -163,6 +165,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val recovery = afterWorkout(date)?.slot == slot
         val fixed = if(slot==MealSlot.LUNCH) saved ?: box else null
         val options = (if (fixed!=null) listOf(fixed) else options(slot,date)).map { it.dish }.toMutableSet()
+        if(allowance==null && packs.isEmpty() && fixed==null) options.removeAll(valueMains)
         if (slot==MealSlot.LUNCH && otherThan!=null)
             options.removeAll { it==otherThan || !it.canPackTwice() }
         saved?.let { options.add(it.dish) }
@@ -256,11 +259,12 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             // Reserve each gram once even when two meals use the same stock.
             val spend = if(prices==null) 0.0 else state.spend + b.perPlate.entries.sumOf { (item,g) ->
                 val initial=available.getValue(item)
-                val used=if(initial==0) 0 else state.plates.sumOf { (it.perPlate[item] ?: 0)*it.portions }
+                val used=if(initial==0 && item !in packs) 0 else state.plates.sumOf { (it.perPlate[item] ?: 0)*it.portions }
                 val buy=(g*b.portions-(initial-used).coerceAtLeast(0)).coerceAtLeast(0)
-                buy*prices.getValue(item)
+                packs[item]?.extraCost(buy,(bought[item] ?: 0)+(used-initial).coerceAtLeast(0))
+                    ?: (buy*prices.getValue(item))
             }
-            val money = if(allowance==null) 0.0 else
+            val money = if(allowance==null) (spend*1.6).coerceAtMost(600.0) else
                 (spend*1.6 + (spend-allowance*cumulative/100).coerceAtLeast(0.0)*4.0).coerceAtMost(600.0)
             val score = shortfall + penalty + money + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
@@ -290,6 +294,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 4*abs(goal.carbs-menu.carbs))
         }
     val result = planned.zip(best.plates).toMap().toMutableMap()
+    fun requiresPack(item:PantryItem,extra:Int):Boolean {
+        val pack=packs[item] ?: return false
+        val used=result.values.sumOf { (it.perPlate[item] ?: 0)*it.portions }
+        val availableG=available.getValue(item)
+        val shortage=(used-availableG).coerceAtLeast(0)
+        return pack.extraCost((extra+used-availableG).coerceAtLeast(0)-shortage,(bought[item] ?: 0)+shortage)>0
+    }
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
     var gap = remaining - best.kcal
@@ -302,7 +313,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             if (existing(date,slot)!=null || oil>10 || plate.perPlate.values.sum()+5>slot.massLimit()) continue
             val adjusted=plate.copy(perPlate=plate.perPlate+(PantryItem.OIL to oil+5))
             val cost=adjusted.kcal-plate.kcal
-            if (cost in 1..gap) {
+            if (cost in 1..gap && !requiresPack(PantryItem.OIL,5*plate.portions)) {
                 result[slot]=adjusted
                 gap-=cost
                 break
@@ -317,7 +328,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         } ?: continue
         val ceiling = minOf(if(item==PantryItem.PASTA) 230 else 260,batch.dish.grams.getValue(item)*12/10)
         val extra = minOf(ceiling-batch.perPlate.getValue(item),30,slot.massLimit()-batch.perPlate.values.sum(),gap*100/item.energy)/5*5
-        if (extra <= 0) continue
+        if (extra <= 0 || requiresPack(item,extra*batch.portions)) continue
         val updated = batch.copy(perPlate=batch.perPlate + (item to batch.perPlate.getValue(item)+extra))
         if (updated.kcal-batch.kcal in 1..gap) {
             result[slot] = updated
@@ -336,13 +347,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         result.values.sumOf { it.fat }+2<=goal.fat &&
         result.values.sumOf { it.protein }<goal.protein*1.15) {
         val rounded=snack.copy(perPlate=snack.perPlate+(PantryItem.COTTAGE to cottage+50))
-        if (rounded.kcal-snack.kcal in 1..(remaining-result.values.sumOf { it.kcal }))
+        if (!requiresPack(PantryItem.COTTAGE,50) && rounded.kcal-snack.kcal in 1..(remaining-result.values.sumOf { it.kcal }))
             result[MealSlot.SNACK]=rounded
     }
     // A rotation preference must not silently add a second large deficit.
     // Retry once within the same limits, leaving logged and saved meals alone.
     if (!closeGap && gap > 100 && slots.keys.none { existing(date,it)!=null }) {
-        val closer = selectDay(date,settings,earlier,minutes,previous,box,closeGap=true,otherThan=otherThan,allowance=allowance)
+        val closer = selectDay(date,settings,earlier,minutes,previous,box,closeGap=true,otherThan=otherThan,allowance=allowance,draft=draft)
         if (closer.keys == slots.keys && closer.values.sumOf { it.kcal } > result.values.sumOf { it.kcal }) return closer
     }
     return result
@@ -381,22 +392,20 @@ internal fun WeekPlan.refinePair(first:LocalDate, left:Menu, right:Menu,
     val allowance=groceryAllowance(first,draft,settings)
     fun pairCost(x:Menu,y:Menu):Double {
         if(allowance==null) return 0.0
-        val pantry=PantryAllocation(stock,expires)
-        for ((day,menu) in draft.toSortedMap()) if(day<first)
-            for(batch in menu.values) pantry.reserve(day,batch)
-        return x.values.sumOf { groceryCost(pantry.reserve(first,it),settings) } +
-            y.values.sumOf { groceryCost(pantry.reserve(second,it),settings) }
+        val before=draft.filterKeys { it<first }
+        fun bill(m:Map<LocalDate,Menu>)=baskets(m).sumOf { basketCost(it,settings) }
+        return bill(before+(first to x)+(second to y))-bill(before)
     }
     val currentCost=pairCost(left,right)
     if(maxOf(firstLoss,secondLoss)<320 && repeated<3 && (allowance==null || currentCost<=2*allowance)) return null
     // Bound the extra work to one alternative complete pair. Re-run both
     // searches, reserving the proposed first day's stock only in this branch.
-    val x=selectDay(first,settings,prior,training[first] ?: 0,yesterday,null,false,current.dish,allowance)
+    val x=selectDay(first,settings,prior,training[first] ?: 0,yesterday,null,false,current.dish,allowance,draft)
     val box=x[lunch] ?: return null
     if (x.size!=4 || !box.dish.canPackTwice() || box.portions!=1 || !permits(second,box) ||
         options(lunch,second).none { it.dish==box.dish }) return null
     val y=balancedDay(second,settings,prior+x.values,training[second] ?: 0,x,box,
-        groceryAllowance(second,draft+(first to x),settings))
+        groceryAllowance(second,draft+(first to x),settings),draft+(first to x))
     if(y.size!=4 || y[lunch]!=box) return null
     fun repeats(x:Menu,y:Menu)=x.keys.count { it!=lunch && x[it]?.dish==y[it]?.dish }
     if (repeats(x,y)>repeats(left,right) || maxFishPortions(x,y)>repeated) return null

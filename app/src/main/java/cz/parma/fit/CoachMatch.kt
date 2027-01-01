@@ -180,8 +180,10 @@ internal fun reconcileToday(
     val coverage = if (pulse.isEmpty()) "" else "\nTep zaznamenán v $buckets/$slots minutových úsecích."
     val comparison = session.pulseZone(pulse,target)?.let { " ${it.summary}" }.orEmpty()
     val info = importSummary + coverage + comparison
+    val effort=garminEffort(session,activity.activityMetrics[session],pulse,target)
     val reason = when {
         target != null && pulse.any { it.bpm > target.last } -> "Tep překročil tvou horní mez ${target.last} tep/min."
+        effort?.reason!=null -> "Odhad vyšší zátěže • ${effort.reason}. Dnes již nepřidávám další pohyb."
         strength || (mix != null && remaining == 0L) -> "Po zaznamenané aktivitě už další zátěž nepřidávám."
         remaining == 0L -> "Celý plán pokryla zaznamenaná aktivita."
         records.size > 1 -> "Další záznamy nesčítám. Dnes už zátěž nepřidávám."

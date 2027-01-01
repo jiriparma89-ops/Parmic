@@ -39,13 +39,15 @@ internal fun opinionScores(raw:Any?,date:LocalDate):Map<Dinner,Pair<MealReason,I
         }.toMap()
 
 internal fun Pair<MealReason,Int>.mealBonus(batch:DinnerBatch,missing:Boolean):Int = when(first) {
-    MealReason.LIKE -> 95
+    // Grow only with consecutive explicit taste ratings, with a ceiling
+    // so old favourites cannot crowd out rotation indefinitely.
+    MealReason.LIKE -> 95 + (second.coerceIn(2,5)-2)*25
     MealReason.STOCK -> if(missing) -170 else 0
     MealReason.TIME -> -minOf(420,batch.dish.prepMinutes*15)
     MealReason.LARGE -> -(batch.perPlate.values.sum()-250).coerceIn(0,320)
     MealReason.HUNGER -> -(500-batch.kcal).coerceIn(0,200)
     MealReason.COST -> -240
-    MealReason.TASTE -> -600
+    MealReason.TASTE -> -600 - (second.coerceIn(2,5)-2)*60
 }
 
 internal fun Activity.rateMeal(dish:Dinner) {
@@ -69,7 +71,17 @@ internal fun Activity.reviewMeals() {
     val prefs=diaryPrefs("parma_fit",Activity.MODE_PRIVATE)
     val raw=prefs.all[mealFeedbackKey]
     val rows=opinions(raw)
-    val labels=rows.map { "${it.date} • ${it.dish.label}\n${it.reason.label}" }
+    val scores=opinionScores(raw,LocalDate.now())
+    val labels=rows.map { entry ->
+        val mark=scores[entry.dish]
+        val effect=when {
+            mark==null || mark.first!=entry.reason -> ""
+            entry.reason==MealReason.LIKE -> " • ${mark.second}× za sebou, upřednostním"
+            entry.reason==MealReason.TASTE -> " • ${mark.second}× za sebou, nabídnu méně často"
+            else -> ""
+        }
+        "${entry.date} • ${entry.dish.label}\n${entry.reason.label}$effect"
+    }
     AlertDialog.Builder(this).setTitle("Moje hodnocení • klepnutím odstranit")
         .setItems(labels.toTypedArray()) { _,i ->
             val entry=rows[i]

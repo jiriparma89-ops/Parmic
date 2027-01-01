@@ -142,6 +142,7 @@ internal class SportCenter(private val ui:SportShell) {
             box.line("Historický tep • Health Connect",true)
             box.addView(ActivityPulseChart(host,it,row.pulse,row.target),LinearLayout.LayoutParams(-1,-2))
             box.line(pulseDetail(it,row.pulse,row.target))
+            garminEffort(it,row.metrics,row.pulse,row.target)?.let { effort -> box.line(effort.detail) }
         }
         box.line("Vyhodnocení trenéra",true)
         if(row.watch!=null) recent[row.day]?.let {

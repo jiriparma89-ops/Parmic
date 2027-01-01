@@ -26,17 +26,19 @@ internal fun muscleMap(id:String):Set<ZoneBody> {
 internal class Athlete(context:Context,private val dark:Boolean):View(context) {
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG)
     private fun path(code:String)=requireNotNull(PathParser.createPathFromPathData(code))
-    private val face=path("M-8 12 Q-8 2 0 2 Q8 2 8 12 L7 18 Q4 24 0 24 Q-4 24 -7 18 Z")
+    private val face=path("M-8 12 Q-9 2 0 2 Q9 2 8 12 L7 18 Q2 25 0 24 Q-2 25 -7 18 Z")
     private val plates=listOf(
-        ZoneBody.NECK to "M0 26 L5 24 L6 30 L14 34 L0 38 Z",
-        ZoneBody.SHOULDER to "M15 34 Q26 33 27 48 L19 46 L13 40 Z",
-        ZoneBody.CHEST to "M1 40 L12 38 L19 48 L15 56 L1 54 Z",
-        ZoneBody.ARM to "M20 48 L27 51 L29 66 L25 68 L20 60 Z M25 70 L30 68 L33 78 L34 90 L30 91 L25 80 Z M30 93 L35 92 L36 100 L32 103 L29 99 Z",
-        ZoneBody.TRUNK to "M1 56 L10 57 L9 65 L1 64 Z M1 66 L9 67 L8 76 L1 78 Z M12 57 L17 57 L14 72 L10 76 Z",
-        ZoneBody.HIP to "M1 80 L14 75 L17 86 L10 94 L1 90 Z",
-        ZoneBody.THIGH to "M1 92 L10 97 L17 89 L18 104 L14 125 L8 126 L4 110 Z",
-        ZoneBody.CALF to "M8 128 L14 127 Q20 137 15 150 L13 165 L9 165 L7 144 Z M9 167 L14 167 L20 175 L19 177 L7 177 Z"
+        ZoneBody.NECK to "M0 26 L5 24 Q4 30 13 32 L2 36 L0 33 Z",
+        ZoneBody.SHOULDER to "M14 33 Q26 32 27 47 Q23 45 19 45 L12 37 Z",
+        ZoneBody.CHEST to "M1 38 L11 35 Q16 39 19 47 Q14 53 1 51 Z",
+        ZoneBody.ARM to "M20 47 Q25 46 27 49 L29 62 L25 67 Q20 61 20 47 Z M25 69 L30 64 Q34 69 34 85 L31 86 Z M31 88 L35 87 L37 94 L35 100 L32 99 L30 93 Z",
+        ZoneBody.TRUNK to "M1 53 L10 53 L9 59 L1 58 Z M1 60 L9 61 L8 67 L1 66 Z M1 68 L8 69 L7 75 L1 77 Z M12 53 L18 50 L14 65 L15 72 L9 76 Z",
+        ZoneBody.HIP to "M1 79 L15 74 L17 82 L8 89 L1 87 Z",
+        ZoneBody.THIGH to "M1 89 L8 91 L17 85 Q22 94 15 119 L9 121 Q4 116 1 89 Z M9 123 L15 121 L15 127 L10 128 Z",
+        ZoneBody.CALF to "M10 130 L15 129 Q21 136 16 151 L14 166 L10 166 Q7 137 10 130 Z M10 168 L15 168 L21 175 L20 177 L9 177 Z"
     ).map { (area,shape)->area to path(shape) }
+    var planned:Set<ZoneBody> = emptySet()
+        set(value){ field=value; invalidate() }
     var active:Set<ZoneBody> = emptySet()
         set(value){ field=value; invalidate() }
 
@@ -55,10 +57,10 @@ internal class Athlete(context:Context,private val dark:Boolean):View(context) {
             for((area,shape) in plates){
                 pen.color=when {
                     area in active -> if(dark) 0xffffb44c.toInt() else 0xffbe4408.toInt()
-                    active.isEmpty() && area in setOf(ZoneBody.SHOULDER,ZoneBody.CHEST,ZoneBody.TRUNK) -> bright
+                    area in planned -> bright
                     else -> muted
                 }
-                pen.alpha=if(side==1 || area in active) 255 else 204
+                pen.alpha=if(side==1 || area in active || area in planned) 255 else 204
                 canvas.drawPath(shape,pen)
             }
         }

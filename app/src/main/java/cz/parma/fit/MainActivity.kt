@@ -385,6 +385,9 @@ class MainActivity : ComponentActivity() {
         button("Obnovit údaje z Health Connect") { refreshToday(); readHealth() }
         label("Pro vzdálenost u aktivity můžeš povolit její čtení v Health Connect. Bez něj se trénink plánuje dál.")
         button("Spravovat oprávnění") { grant() }
+        button("Volitelně povolit čtení nastoupaných metrů") {
+            grant(setOf(HealthPermission.getReadPermission(androidx.health.connect.client.records.ElevationGainedRecord::class)))
+        }
         val loadConsent=DailyWidget.loadConsent(this, design.ink)
         widgetConsent = CheckBox(this).apply {
             text = "Zobrazovat kroky a směnu ve widgetu na ploše"
@@ -1752,14 +1755,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun grant() {
+    private fun grant(requested:Set<String> = permissions) {
         if (HealthConnectClient.getSdkStatus(this)!=HealthConnectClient.SDK_AVAILABLE) {
             toast("Health Connect není dostupný");return
         }
         lifecycleScope.launch {
             try {
                 val client=HealthConnectClient.getOrCreate(this@MainActivity)
-                val missing=permissions-client.permissionController.getGrantedPermissions()
+                val missing=requested-client.permissionController.getGrantedPermissions()
                 if(missing.isNotEmpty()) permissionLauncher.launch(missing)
                 else toast("Přístup již povolen")
             }catch(e:Exception){toast("Chyba oprávnění: "+e.message)}

@@ -1,6 +1,10 @@
 package cz.parma.fit
 
 import android.content.Context
+import android.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.view.*
@@ -54,12 +58,54 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     private val symbol=txt("",26,accent,true).apply{gravity=Gravity.CENTER}
     private val date=txt("",14,soft)
     private val bodyValues=List(6){ txt("—",16,ink,true) }
+    private val labels=listOf("Hmotnost","Cíl","Do cíle","Kroky","Sport","Spánek")
+    private val athlete=Athlete(host,dark)
+    private val expected=txt("",13,accent,true)
+    private val finished=txt("",13,if(dark) 0xffffb44c.toInt() else 0xffbe4408.toInt(),true)
     private fun bodyColumn(indices:List<Int>)=stack().apply {
-        val labels=listOf("Hmotnost","Cíl","Do cíle","Kroky","Sport","Spánek")
         for(i in indices){
-            addView(txt(labels[i],12,soft).apply { setPadding(0,dp(6),0,0) })
-            addView(bodyValues[i])
+            addView(stack().apply {
+                minimumHeight=dp(54)
+                addView(txt(labels[i],12,soft))
+                addView(bodyValues[i])
+                setOnClickListener { history(i) }
+            }, LinearLayout.LayoutParams(-1,-2))
         }
+    }
+
+    private fun history(i:Int) {
+        val today=LocalDate.now()
+        val current=bodyValues[i].text
+        val title=listOf("Vážení","Uložené cíle","Vážení vůči tehdejšímu cíli",
+            "Kroky • Health Connect","Aktivity • Health Connect, všechny zdroje","Hlavní spánek • horní mez")[i]
+        val header="$current\n\n$title\n"
+        val view=AlertDialog.Builder(host).setTitle(labels[i])
+            .setMessage(header+"Načítám…")
+            .setNegativeButton("Zavřít",null)
+            .setPositiveButton("Statistiky") { _,_-> host.selectDay(today); go(3) }
+        if(current=="—" && (i==3 || i==5)) view.setNeutralButton("Diagnostika"){ _,_->host.diagnose(i==5) }
+        val dialog=view.show()
+        if(i<3) {
+            dialog.setMessage(header+weightLog(i,today,host.diaryPrefs("parma_fit",0).all,
+                host.diaryPrefs("parmic_manual_weight_kg",0).all))
+            return
+        }
+        val job=host.lifecycleScope.launch {
+            val result=try {
+                val data=host.progressData()
+                val series=when(i){ 3->data.history.steps; 4->data.history.minutes; else->data.history.sleep }
+                val format=DateTimeFormatter.ofPattern("d. M.")
+                series.toSortedMap(reverseOrder()).filterKeys { it<today && it>=today.minusDays(28) }
+                    .map { (day,n)->format.format(day)+"   "+when(i){
+                        3 -> "$n kroků"
+                        4 -> "$n min"
+                        else -> "≤ "+ "%d:%02d".format(n/60,n%60)+" h"
+                    } }.joinToString("\n").ifEmpty { "Bez dostupného měření." }
+            } catch(e:CancellationException){ throw e }
+            catch(_:Exception){ "Historii se nepodařilo načíst." }
+            if(dialog.isShowing) dialog.setMessage(header+"Předchozích 28 dní se záznamy\n$result")
+        }
+        dialog.setOnDismissListener { job.cancel() }
     }
     private val bodyStatus=txt("",14,accent,true)
     private val level=txt("",21,accent,true)
@@ -169,11 +215,21 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
                 addView(txt("TĚLO A REGENERACE",12,accent,true))
                 addView(stack(true).apply {
                     addView(bodyColumn(listOf(0,1,2)),weighted())
-                    addView(Athlete(host,dark),LinearLayout.LayoutParams(dp(82),dp(182)))
+                    addView(athlete,LinearLayout.LayoutParams(dp(88),dp(190)))
                     addView(bodyColumn(listOf(3,4,5)),weighted())
                 })
-                addView(bodyStatus)
-                setOnClickListener{ host.selectDay(LocalDate.now());go(3) }
+                addView(bodyStatus.apply {
+                    minimumHeight=dp(48);gravity=Gravity.CENTER_VERTICAL
+                    setOnClickListener { host.showProgressReport() }
+                })
+                addView(stack().apply {
+                    background=box(base)
+                    setPadding(dp(10),dp(8),dp(10),dp(8))
+                    addView(expected)
+                    addView(finished)
+                    addView(txt("Cviky a historie  ›",13,soft))
+                    setOnClickListener { athlete.performClick() }
+                })
             },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
             addView(stack(true).apply {
                 background=box();setPadding(dp(12),dp(12),dp(12),dp(12))
@@ -272,6 +328,18 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         bodyValues[4].text=sport?.let { "$it min" } ?: "—"
         bodyValues[5].text=if(sleep==null) "—" else "≤ "+metrics[1].text
         bodyStatus.text="Připravenost • $grade   ›"
+        val zone=ZoneId.systemDefault()
+        val log=host.diaryPrefs("guided_session_v1",0).all
+        val focus=bodyFocus(trainer.weekToday(),log,today,zone)
+        athlete.planned=focus.regions(focus.planned)
+        athlete.active=focus.regions(focus.recorded)
+        expected.text="Plán • "+focus.labels(focus.planned)
+        finished.text="Dokončeno • "+focus.labels(focus.recorded)
+        athlete.contentDescription="Partie a historie. ${expected.text}. ${finished.text}"
+        athlete.setOnClickListener {
+            AlertDialog.Builder(host).setTitle("Zaměření cviků")
+                .setMessage(focus.details(log,today,zone)).setPositiveButton("Zavřít",null).show()
+        }
         load.text=loadBand(m,sport,hard)
         timeline.removeAllViews()
         timeline.background=box()

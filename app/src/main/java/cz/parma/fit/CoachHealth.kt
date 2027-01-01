@@ -155,7 +155,20 @@ internal suspend fun readCoachToday(client: HealthConnectClient, day: LocalDate,
         }
     }
     val first = day.minusDays(29).atStartOfDay(zone).toInstant()
+    val yesterday=day.minusDays(1).atStartOfDay(zone).toInstant()
+    val recent=sessions.orEmpty().filter { it.source==GARMIN_ORIGIN && it.end>yesterday && it.start<now }
+    val performed=recent.filter { it.start>=yesterday && it.start<it.end && it.end<=now }
+    if(canRead) coachSource {
+        // Keep today's data even if the historical window times out.
+        for(row in performed.distinct().filter { it.end<=midnight && it !in window }
+            .sortedByDescending { it.end }.take(4)) {
+            extra.addAll(readPulse(TimeRangeFilter.between(row.start,row.end)))
+        }
+    }
+    val metrics=if(performed.isEmpty()) emptyMap() else readActivityMetrics(client,granted,
+        TimeRangeFilter.between(yesterday,now),recent,includeEnergy=false)
     return coachWeekSnapshot(now, zone, nights?.filter { it.end > first }, sessions?.filter { it.end > first }, samples + extra)
+        ?.copy(activityMetrics=metrics)
 }
 
 internal fun coachWeekSnapshot(

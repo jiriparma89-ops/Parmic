@@ -4,6 +4,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord as Session
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -18,13 +19,13 @@ import kotlinx.coroutines.withContext
 // Read-only annotations on imported workouts. These values never increase the daily food budget.
 internal data class ActivitySlice(val source:String, val start:Instant, val end:Instant, val value:Double)
 internal data class ActivityValue(val total:Double, val partial:Boolean)
-internal data class ActivityMetrics(val meters:ActivityValue?, val activeKcal:ActivityValue?)
+internal data class ActivityMetrics(val meters:ActivityValue?, val activeKcal:ActivityValue?, val ascent:ActivityValue?=null)
 
 private class ActivitySeries(rows:List<ActivitySlice>) {
     private val bySource=rows.filter { it.start<it.end }.distinct().groupBy { it.source }
         .mapValues { (_, entries) -> entries.sortedBy { it.start } }
 
-    fun during(session:WorkoutSession):ActivityValue? {
+    fun during(session:WorkoutSession,allowZero:Boolean=false):ActivityValue? {
         val records=bySource[session.source] ?: return null
         // Never prorate an all-day value or sum a workout total with its individual segments.
         var cursor=session.start
@@ -38,23 +39,24 @@ private class ActivitySeries(rows:List<ActivitySlice>) {
             total+=row.value
             cursor=row.end
         }
-        if(total<=0 || !total.isFinite()) return null
+        if((total<=0 && (!allowZero || cursor==session.start)) || !total.isFinite()) return null
         return ActivityValue(total,gaps || cursor<session.end)
     }
 }
 
 internal fun matchActivityMetrics(sessions:List<WorkoutSession>, distance:List<ActivitySlice>,
-    energy:List<ActivitySlice>, now:Instant):Map<WorkoutSession,ActivityMetrics> {
+    energy:List<ActivitySlice>, now:Instant, elevation:List<ActivitySlice> = emptyList()):Map<WorkoutSession,ActivityMetrics> {
     val valid=sessions.filter { it.start<it.end && it.source.isNotBlank() }.distinct()
     val meters=ActivitySeries(distance)
     val kcal=ActivitySeries(energy)
+    val gain=ActivitySeries(elevation)
     return valid.filter { s ->
         s.end<=now && valid.none { it!=s && it.source==s.source && it.start<s.end && s.start<it.end }
-    }.associateWith { ActivityMetrics(meters.during(it),kcal.during(it)) }
+    }.associateWith { ActivityMetrics(meters.during(it),kcal.during(it),gain.during(it,true)) }
 }
 
 internal suspend fun readActivityMetrics(client:HealthConnectClient, granted:Set<String>,
-    range:TimeRangeFilter, sessions:List<WorkoutSession>):Map<WorkoutSession,ActivityMetrics> {
+    range:TimeRangeFilter, sessions:List<WorkoutSession>, includeEnergy:Boolean=true):Map<WorkoutSession,ActivityMetrics> {
     if(sessions.isEmpty()) return emptyMap()
     return withContext(Dispatchers.IO) {
         val distance=if(HealthPermission.getReadPermission(DistanceRecord::class) in granted) coachSource {
@@ -64,14 +66,21 @@ internal suspend fun readActivityMetrics(client:HealthConnectClient, granted:Set
                     it.distance.inMeters) } to page.pageToken
             }
         } else null
-        val energy=if(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) coachSource {
+        val energy=if(includeEnergy && HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) coachSource {
             healthPages { token ->
                 val page=client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class,range,pageToken=token))
                 page.records.map { ActivitySlice(it.metadata.dataOrigin.packageName,it.startTime,it.endTime,
                     it.energy.inKilocalories) } to page.pageToken
             }
         } else null
-        matchActivityMetrics(sessions,distance.orEmpty(),energy.orEmpty(),Instant.now())
+        val elevation=if(HealthPermission.getReadPermission(ElevationGainedRecord::class) in granted) coachSource {
+            healthPages { token ->
+                val page=client.readRecords(ReadRecordsRequest(ElevationGainedRecord::class,range,pageToken=token))
+                page.records.map { ActivitySlice(it.metadata.dataOrigin.packageName,it.startTime,it.endTime,
+                    it.elevation.inMeters) } to page.pageToken
+            }
+        } else null
+        matchActivityMetrics(sessions,distance.orEmpty(),energy.orEmpty(),Instant.now(),elevation.orEmpty())
     }
 }
 
