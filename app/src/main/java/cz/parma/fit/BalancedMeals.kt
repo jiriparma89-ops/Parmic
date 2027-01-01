@@ -128,6 +128,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean, otherThan:Dinner?=null, allowance:Double?=null,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>> = emptyMap()):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
     val opinions=opinionScores(settings[mealFeedbackKey],date)
+    val uses=if(opinions.values.any { it.first==MealReason.LIKE }) knownUses(settings["foods"]) else emptyMap()
     val goal = energyPlan(date,settings) ?: return emptyMap()
     val eaten = intake(date) ?: return emptyMap()
     val remaining = goal.kcal - eaten.kcal
@@ -175,6 +176,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val time = prepTarget(date,slot)
         val yesterday = previous[slot]?.dish
         val candidates = options.filter { dish -> dish !in avoided && dish.grams.keys.none { it in blocked } }.flatMap { dish ->
+            val reuse=repeatedUse(uses[dish],date)
             val custom = saved?.takeIf { it.dish == dish }
             val variants = (fixed ?: custom)?.let { listOf(it) } ?: portions.getValue(dish)
             val repeat = earlier.takeLast(24).count { it.dish==dish }
@@ -229,7 +231,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                     }
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
                     val learned = if(custom!=null || fixed!=null) 0 else opinions[dish]?.mealBonus(b,
-                        b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions }) ?: 0
+                        b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions },reuse) ?: 0
                     b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy)
                 }.sortedBy { it.second }.take(4)
         }
