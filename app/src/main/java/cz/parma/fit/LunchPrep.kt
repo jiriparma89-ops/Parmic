@@ -5,7 +5,7 @@ import java.time.LocalDate
 // Only packable meals. Rice has a shorter safe holding time which isn't
 // guaranteed between two different shift schedules.
 private val boxRecipes by lazy {
-    (extraDishes(MealSlot.LUNCH,true) + listOf(Dinner.POTATO_BOX,Dinner.CHICKPEA_POTATO_BOX))
+    (extraDishes(MealSlot.LUNCH,true) + valueMains + listOf(Dinner.POTATO_BOX,Dinner.CHICKPEA_POTATO_BOX))
         .filterNot { PantryItem.RICE in it.grams }.toSet()
 }
 internal fun Dinner.canPackTwice() = this in boxRecipes

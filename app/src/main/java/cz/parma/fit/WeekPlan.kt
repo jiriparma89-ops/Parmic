@@ -124,7 +124,8 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
             else -> listOf(Dinner.POTATO_BOX,Dinner.BOWL,Dinner.SAVORY_OATS,Dinner.LENTIL_RICE_BOX,Dinner.CHICKPEA_POTATO_BOX)
         }
         val extras = if (restricted.isEmpty() && !hasProfile) emptyList() else extraDishes(slot,packed)
-        val allowed = (choices + alternate + extras).distinct().map { DinnerBatch(it) }.filter { fitsSlot(day,slot,it) }
+        val economical = if (hasProfile && (slot==MealSlot.LUNCH || slot==MealSlot.DINNER)) valueMains else emptySet()
+        val allowed = (choices + alternate + extras + economical).distinct().map { DinnerBatch(it) }.filter { fitsSlot(day,slot,it) }
         val portable = if (packed) allowed.filterNot { it.dish == Dinner.BOWL } else allowed
         return portable.ifEmpty { allowed }.sortedBy { shoppingList(listOf(it),stock).values.sum() }
     }

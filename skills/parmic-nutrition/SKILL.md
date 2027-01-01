@@ -35,3 +35,6 @@ U dvou úplných budoucích dnů se stejnou krabičkou sleduj i četnost stejné
 
 ## Revize 3 • cena a použitelnost
 Zobrazuj orientační náklad na dostupné porce. Cena v Kč/kg se týká stejného stavu jako hmotnost receptu. Modelové vstupy v Grocery.kt jsou scénář pro porovnání, nikoliv ceník obchodu. Při zadaném limitu ověř cenu, rozdíl a pestrost v blocích od počátku plánu. Sleduj využití zásob pouze do expirace a neobnovuj je se začátkem dalšího týdne. Zkontroluj i nereálný limit, zdravotní omezení, povolené náhrady a porce pro dva dny. Při překročení limitu přiznej rozdíl. Doporučený příjem se nemá odvozovat od ceny.
+
+## Revize 4 • dostupná jídla a opakovaná chuťová hodnocení
+Levnější recepty porovnej se stávajícími podle skutečně zadaných cen a zásob. Při výměně vždy filtruj omezení obou dnů. U opakovaných známek chuti roste vliv od druhého do pátého shodného hodnocení v různých dnech. Je to omezená heuristika pro konkrétní jídlo. Změnu hodnocení nebo reset promítni do příštího návrhu. Neodvozuj alergii ani averzi k jednotlivé surovině. Ověř v ValueMenuTest.

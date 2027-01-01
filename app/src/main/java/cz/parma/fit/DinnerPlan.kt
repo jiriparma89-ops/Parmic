@@ -415,7 +415,22 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.YOGURT to 150, PantryItem.BLUEBERRY to 85, PantryItem.OATS to 40), 8),
     SN_CHICKEN_DIP("Kuřecí pomazánka s křupavou paprikou",
         "Vychlazené pečené kuře nasekej nadrobno. Polovinu rozmixuj s jogurtem, olejem a česnekem a zbytek vmíchej do krému. K nabírání nakrájej papriku na široké proužky. Při přepravě uchovej v chladu.",
-        mapOf(PantryItem.CHICKEN to 90, PantryItem.YOGURT to 70, PantryItem.PEPPER to 100, PantryItem.GARLIC to 2, PantryItem.OIL to 7), 7);
+        mapOf(PantryItem.CHICKEN to 90, PantryItem.YOGURT to 70, PantryItem.PEPPER to 100, PantryItem.GARLIC to 2, PantryItem.OIL to 7), 7),
+    VALUE_STUFFED_POTATO("Zapečené brambory s trhaným kuřetem a rajčaty",
+        "Troubu předehřej na 210 °C. Uvařené brambory podélně rozpůl a část středu vydlabej. Na oleji opeč cibulku, přidej nadrobno nakrájená rajčata a nech zhoustnout. Přidej natrhané pečené kuře a vydlabané brambory, naplň půlky a přebytek náplně rozlož kolem nich. Zapékej asi patnáct minut, až se i ze středu náplně kouří.",
+        mapOf(PantryItem.POTATO to 250, PantryItem.CHICKEN to 105, PantryItem.TOMATO to 100, PantryItem.ONION to 25, PantryItem.OIL to 14), 30),
+    VALUE_LENTIL_PASTA("Těstoviny s čočkovým ragú a pečenou mrkví",
+        "Mrkev nakrájej na tenká kolečka, promíchej s polovinou oleje a peč na 210 °C asi patnáct minut. Na zbylém oleji orestuj cibuli a krátce česnek. Přidej nakrájená rajčata a uvařenou čočku, podlij trochou vody a pět minut podus. Část čočky rozmačkej na hustou omáčku, vmíchej těstoviny s mrkví a důkladně prohřej.",
+        mapOf(PantryItem.PASTA to 165, PantryItem.LENTILS to 150, PantryItem.CARROT to 65, PantryItem.TOMATO to 100, PantryItem.ONION to 25, PantryItem.GARLIC to 3, PantryItem.OIL to 14), 25),
+    VALUE_COD_HASH("Bramborová pánev s treskou a cibulovou krustou",
+        "Uvařené brambory lehce rozmáčkni a na polovině oleje opeč po obou stranách dokřupava. Na zbytku oleje nech zezlátnout tenká půlkolečka cibule a odlož stranou. V pánvi krátce podus nastrouhanou mrkev s česnekem a trochou vody. Upečenou tresku zkontroluj kvůli kostem, rozděl na kousky a s mrkví i bramborami pod pokličkou důkladně prohřej. Navrch rozlož opečenou cibulku.",
+        mapOf(PantryItem.POTATO to 235, PantryItem.COD to 115, PantryItem.CARROT to 80, PantryItem.ONION to 45, PantryItem.GARLIC to 3, PantryItem.OIL to 17), 20),
+    VALUE_TURKEY_BAKE("Cizrnová sekaná s krůtím masem a mrkví",
+        "Troubu předehřej na 200 °C. Jemně nastrouhanou mrkev a nakrájenou cibuli orestuj na polovině oleje. Vařenou cizrnu rozmixuj se lžící vody na hustou pastu, vmíchej jemně nasekané pečené krůtí maso, zeleninu a vločky. Nech pět minut nabobtnat, přitlač do mělké formy ve vrstvě do tří centimetrů a potři zbytkem oleje. Peč asi dvacet minut do zezlátnutí a ověř důkladné prohřátí středu.",
+        mapOf(PantryItem.CHICKPEAS to 155, PantryItem.TURKEY to 85, PantryItem.CARROT to 85, PantryItem.ONION to 35, PantryItem.OATS to 25, PantryItem.OIL to 11), 35),
+    VALUE_PORK_PASTA("Těstoviny s panenkou a rajčatovou omáčkou z jedné pánve",
+        "Na oleji opeč na kostičky nakrájenou cibuli a papriku, dokud nezačnou zlátnout. Přidej nasekaný česnek a rajčata, podlij trochou vody a deset minut podus. Polovinu zeleniny rozmixuj přímo v pánvi, přidej uvařené těstoviny a tenké nudličky pečené panenky. Promíchej a prohřej, až se z celého jídla kouří.",
+        mapOf(PantryItem.PASTA to 190, PantryItem.PORK to 95, PantryItem.TOMATO to 100, PantryItem.PEPPER to 75, PantryItem.ONION to 30, PantryItem.GARLIC to 3, PantryItem.OIL to 12), 20);
 
     // Times assume prepared ingredients, not dry pulses or raw chicken.
     val prepMinutes: Int get() = prep ?: when (this) {
@@ -476,3 +491,6 @@ internal val newMains = listOf(Dinner.MAIN_BEEF_RAGU, Dinner.MAIN_BEEF_PIE, Dinn
     Dinner.MAIN_PORK_PEPPER, Dinner.MAIN_COD_PASTA)
 internal val newBreakfasts = listOf(Dinner.AM_EGG_CREAM)
 internal val newSnacks = listOf(Dinner.SN_BLUEBERRY_CUPS, Dinner.SN_CHICKEN_DIP)
+
+internal val valueMains = setOf(Dinner.VALUE_STUFFED_POTATO, Dinner.VALUE_LENTIL_PASTA,
+    Dinner.VALUE_COD_HASH, Dinner.VALUE_TURKEY_BAKE, Dinner.VALUE_PORK_PASTA)

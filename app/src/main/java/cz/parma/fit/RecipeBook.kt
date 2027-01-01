@@ -5,6 +5,11 @@ import java.time.LocalDate
 
 internal val Dinner.inspiration:String get() {
     val source=when {
+        this==Dinner.VALUE_TURKEY_BAKE -> "Jíme Jinak • https://www.jimejinak.cz/cizrnova-pecinka/"
+        this==Dinner.VALUE_STUFFED_POTATO -> "NHS • https://www.nhs.uk/healthier-families/recipes/chicken-and-tomato-jacket-potato/"
+        this==Dinner.VALUE_LENTIL_PASTA -> "NHS • https://www.nhs.uk/healthier-families/recipes/veggie-spag-bol-recipe/"
+        this==Dinner.VALUE_COD_HASH -> "NHS • https://www.nhs.uk/healthier-families/recipes/potato-and-poached-egg-hash/"
+        this==Dinner.VALUE_PORK_PASTA -> "NHS • https://www.nhs.uk/healthier-families/recipes/perfect-pasta-and-tomato-sauce/"
         this==Dinner.MAIN_BEEF_PIE -> "Jíme Jinak • https://www.jimejinak.cz/kategorie/recepty/"
         this==Dinner.MAIN_TURKEY_STRIPS -> "Restart hubnutí • https://restarthubnuti.cz/kategorie/recepty/"
         this==Dinner.MAIN_MUSHROOM_CAPS || this==Dinner.MAIN_RICE_CROQUETTES ->
