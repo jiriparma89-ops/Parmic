@@ -165,6 +165,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val recovery = afterWorkout(date)?.slot == slot
         val fixed = if(slot==MealSlot.LUNCH) saved ?: box else null
         val options = (if (fixed!=null) listOf(fixed) else options(slot,date)).map { it.dish }.toMutableSet()
+        if(allowance==null && packs.isEmpty() && fixed==null) options.removeAll(valueMains)
         if (slot==MealSlot.LUNCH && otherThan!=null)
             options.removeAll { it==otherThan || !it.canPackTwice() }
         saved?.let { options.add(it.dish) }
