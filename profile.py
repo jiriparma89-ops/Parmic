@@ -188,7 +188,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="52":
+    if code=="53":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
@@ -239,6 +239,10 @@ def check():
     restart()
     tap("Plán na 31 dní",scroll=True)
     tap("Jídla a nákup")
+    tap("Ceny a velikosti balení",scroll=True)
+    tree,_=find("Orientační ceny")
+    assert "Tesco" in collect("catalog",tree)
+    tap("Zavřít")
     tap("Týdenní rozpočet a ceny",scroll=True)
     tree,point=find("Bez limitu")
     collect("prices",tree)
