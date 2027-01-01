@@ -17,6 +17,7 @@ internal class ProgressSeries(today: LocalDate, days: Int, private val source: M
 internal class ChartData(val data: ProgressData) {
     val intake = dailyIntakes(data.today, data.settings, 180)
     private val history = coachHistory(data.now,data.zone,data.sessions,data.nights,181)
+    val exercises = dailyMoves(data.guided,data.today,data.zone)
     val activity = history.minutes
     val sleep = history.sleep
 }

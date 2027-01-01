@@ -128,6 +128,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     minutes:Int, previous:Map<MealSlot,DinnerBatch>,box:DinnerBatch?, closeGap:Boolean, otherThan:Dinner?=null, allowance:Double?=null,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>> = emptyMap()):Map<MealSlot,DinnerBatch> {
     val profile = profileOn(date,settings) ?: return emptyMap()
     val opinions=opinionScores(settings[mealFeedbackKey],date)
+    val uses=if(opinions.values.any { it.first==MealReason.LIKE }) knownUses(settings["foods"]) else emptyMap()
     val goal = energyPlan(date,settings) ?: return emptyMap()
     val eaten = intake(date) ?: return emptyMap()
     val remaining = goal.kcal - eaten.kcal
@@ -140,8 +141,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val packs=PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
-    val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft)
+    val packs=if(allowance==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
+    val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft,settings)
     val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
     }
@@ -175,6 +176,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val time = prepTarget(date,slot)
         val yesterday = previous[slot]?.dish
         val candidates = options.filter { dish -> dish !in avoided && dish.grams.keys.none { it in blocked } }.flatMap { dish ->
+            val reuse=repeatedUse(uses[dish],date)
             val custom = saved?.takeIf { it.dish == dish }
             val variants = (fixed ?: custom)?.let { listOf(it) } ?: portions.getValue(dish)
             val repeat = earlier.takeLast(24).count { it.dish==dish }
@@ -229,7 +231,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                     }
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
                     val learned = if(custom!=null || fixed!=null) 0 else opinions[dish]?.mealBonus(b,
-                        b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions }) ?: 0
+                        b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions },reuse) ?: 0
                     b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy)
                 }.sortedBy { it.second }.take(4)
         }
@@ -393,7 +395,7 @@ internal fun WeekPlan.refinePair(first:LocalDate, left:Menu, right:Menu,
     fun pairCost(x:Menu,y:Menu):Double {
         if(allowance==null) return 0.0
         val before=draft.filterKeys { it<first }
-        fun bill(m:Map<LocalDate,Menu>)=baskets(m).sumOf { basketCost(it,settings) }
+        fun bill(m:Map<LocalDate,Menu>)=weekBills(settings,m).sum()
         return bill(before+(first to x)+(second to y))-bill(before)
     }
     val currentCost=pairCost(left,right)

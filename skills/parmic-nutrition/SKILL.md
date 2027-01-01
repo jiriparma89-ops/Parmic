@@ -41,3 +41,6 @@ Levnější recepty porovnej se stávajícími podle skutečně zadaných cen a 
 
 ## Revize 5 • týdenní košík
 Porovnávej částku za celá zadaná balení po odečtení zásob. U 100 g bez zásob stojí první balení 500 g za 75 Kč víc než druhé 200 g za 40 Kč. Při již plánovaných 400 g první suroviny je výsledek opačný. Testuj i překročení hranice o gram. Započti obě porce krabičky, balení sdílej uvnitř týdne. Otevřený přebytek nepřenášej přes týden bez ověřené trvanlivosti. Chybějící údaje o balení označ jako odhad podle hmotnosti. U levnější výměny zkontroluj celý nákup, závazná omezení, živiny a stav deníku. Potvrzení mění návrh, až uložení mění plán.
+
+## Revize 6 • orientační ceny českého nákupu
+Zdroje jsou jednotlivé veřejné nabídky Tesco ČR a Grizly. Odkazy a datum odečtu jsou v CzechPrices.kt. Ověř vždy identitu produktu, velikost, cenu bez kódu a stav suroviny. Nezaměňuj cenu trvanlivého balení za cenu již uvařené hmotnosti. Koeficienty výtěžnosti jsou pracovní odhady Parmicu. Ceník nepovoluje složky ani nenahrazuje etiketu. Vlastní cena a datum poslední změny mají přednost. Rozliš původní částku, stejné původní menu přeceněné dnešním katalogem a nový návrh. Modelové náklady nejsou účtenka. U nového nákupu přenášej přes týden jen nevyužitou suchou surovinu či olej s předpokladem platné trvanlivosti, nikoli uvařené jídlo.

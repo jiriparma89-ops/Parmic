@@ -37,7 +37,7 @@ internal fun costCzk(batch:DinnerBatch,available:Map<PantryItem,Int>,settings:Ma
     }
 
 internal fun WeekPlan.weeklyCosts(settings:Map<String,*>) : List<Double> {
-    return baskets().map { basketCost(it,settings) }
+    return weekBills(settings,days.associateWith(::pending))
 }
 
 internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
@@ -54,7 +54,7 @@ internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
         }
         appendLine()
     }
-    append("Modelové ceny nebo vlastní odhady po odečtení zásob. Zadaná balení kupuji celá na týden, ostatní podle gramů. Přebytek nepřenáším do dalšího týdne bez ověření trvanlivosti. Limit je orientační.")
+    append("Po odečtení zásob • vlastní ceny, orientační balení a model za gram. Přes týdny počítám pouze zbytek suchých surovin z katalogu a oleje při dodržení trvanlivosti. Ověř etiketu a skladování. Limit je orientační.")
 }
 
 internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,String>)->Unit) {
@@ -76,10 +76,13 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
         }
     }
     number("grocery.week","Limit na 7 dní v Kč","Bez limitu")
-    note("Zadej celé Kč za kilogram suroviny ve stavu uvedeném u názvu. Příklad • 120 Kč za 750 g hotového masa odpovídá 160 Kč/kg. Prázdné pole použije modelový odhad. Ceny z obchodů nestahuji.")
+    note("Zadej celé Kč za kilogram suroviny ve stavu uvedeném u názvu. Příklad • 120 Kč za 750 g hotového masa odpovídá 160 Kč/kg. Prázdná pole použijí katalog nebo model. Ceny nejsou živé. Vlastní cena má přednost.")
     note("Znáš cenu balení? Doplň obě pole. Balení má přednost před cenou za kilogram. Použij využitelnou hmotnost ve stejném stavu jako v receptu, například po scezení.")
     for(item in PantryItem.entries) {
-        number("grocery.${item.name}",item.label,"Model • ${modelPrices.getValue(item)} Kč/kg")
+        number("grocery.${item.name}",item.label,"Vlastní Kč/kg")
+        note(item.origin(settings))
+        val ref=shelf[item]
+        note(if(ref==null) "Výchozí model • ${modelPrices.getValue(item)} Kč/kg" else "Katalog • ${ref.source} • $checkedPrices\n${ref.label}\n${ref.url}")
         number("grocery.pack.${item.name}","Balení v g","Volitelně")
         number("grocery.cost.${item.name}","Cena balení v Kč","Volitelně")
     }
@@ -100,7 +103,7 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
             fields.getValue(invalid.key).apply { requestFocus(); error="Zadej 1 až 100 000 nebo nech prázdné." }
         } else {
             dialog.dismiss()
-            applyDraft(values.filterValues { it.isNotEmpty() })
+            applyDraft(datedPrices(settings,values.filterValues { it.isNotEmpty() },java.time.LocalDate.now()))
         }
     }
 }

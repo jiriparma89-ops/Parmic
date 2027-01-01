@@ -60,6 +60,26 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
     private val bodyValues=List(6){ txt("—",16,ink,true) }
     private val labels=listOf("Hmotnost","Cíl","Do cíle","Kroky","Sport","Spánek")
     private val athlete=Athlete(host,dark)
+    private val moveCount=txt("",13,ink,true)
+    private val movementMeter=object:View(host) {
+        private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style=Paint.Style.STROKE
+            strokeWidth=dp(5).toFloat()
+            strokeCap=Paint.Cap.ROUND
+        }
+        var fraction=0f
+        override fun onDraw(canvas:Canvas){
+            val gap=dp(3).toFloat()
+            val y=height/2f
+            if(width<=2*gap) return
+            pen.color=rail
+            canvas.drawLine(gap,y,width-gap,y,pen)
+            if(fraction>0f) {
+                pen.color=finished.currentTextColor
+                canvas.drawLine(gap,y,gap+(width-2*gap)*fraction,y,pen)
+            }
+        }
+    }
     private val expected=txt("",13,accent,true)
     private val finished=txt("",13,if(dark) 0xffffb44c.toInt() else 0xffbe4408.toInt(),true)
     private fun bodyColumn(indices:List<Int>)=stack().apply {
@@ -225,6 +245,8 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
                 addView(stack().apply {
                     background=box(base)
                     setPadding(dp(10),dp(8),dp(10),dp(8))
+                    addView(moveCount)
+                    addView(movementMeter,LinearLayout.LayoutParams(-1,dp(14)))
                     addView(expected)
                     addView(finished)
                     addView(txt("Cviky a historie  ›",13,soft))
@@ -333,6 +355,14 @@ internal class SportShell(val host: MainActivity, val dark:Boolean, val themeSwi
         val focus=bodyFocus(trainer.weekToday(),log,today,zone)
         athlete.planned=focus.regions(focus.planned)
         athlete.active=focus.regions(focus.recorded)
+        val count=focus.planned.size
+        moveCount.visibility=if(count>0) View.VISIBLE else View.GONE
+        movementMeter.visibility=moveCount.visibility
+        if(count>0) {
+            moveCount.text="Různé cviky v deníku • ${focus.doneCount} z $count"
+            movementMeter.fraction=focus.doneCount.toFloat()/count
+            movementMeter.invalidate()
+        }
         expected.text="Plán • "+focus.labels(focus.planned)
         finished.text="Dokončeno • "+focus.labels(focus.recorded)
         athlete.contentDescription="Partie a historie. ${expected.text}. ${finished.text}"

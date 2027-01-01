@@ -38,10 +38,39 @@ internal fun opinionScores(raw:Any?,date:LocalDate):Map<Dinner,Pair<MealReason,I
             else dish to (reason to count)
         }.toMap()
 
-internal fun Pair<MealReason,Int>.mealBonus(batch:DinnerBatch,missing:Boolean):Int = when(first) {
+// A diary match supports an existing preference. Never copy a diary ingredient,
+// substitute a diary portion, or infer an allergy/like from eating alone.
+private val portionLabels by lazy {
+    Dinner.entries.groupBy { it.label+" (1 porce, odhad)" }
+        .mapNotNull { (name,list)->list.singleOrNull()?.let { name to it } }.toMap()
+}
+
+internal fun loggedRecipes(raw:Any?,asOf:LocalDate):Map<Dinner,Set<LocalDate>> {
+    val diary=runCatching { org.json.JSONArray(raw as String) }.getOrNull() ?: return emptyMap()
+    val dates=mutableMapOf<Dinner,MutableSet<LocalDate>>()
+    for(i in 0 until diary.length()) {
+        val row=diary.optJSONObject(i) ?: continue
+        val dish=portionLabels[row.optString("name")] ?: continue
+        val day=runCatching { LocalDate.parse(row.optString("day")) }.getOrNull() ?: continue
+        if(day>asOf || day<asOf.minusDays(55) || row.optString("photo").isNotBlank() ||
+            row.has("portionGrams") || (mealNumber(row.optString("kcal")) ?: 0.0)<=0 ||
+            MealSlot.entries.none { it.label==row.optString("meal") }) continue
+        dates.getOrPut(dish) { mutableSetOf() }.add(day)
+    }
+    return dates
+}
+
+// Two consecutive portions can be one cooking decision. Require a later
+// return to the recipe and a current repeated positive opinion.
+internal fun repeatedUse(days:Set<LocalDate>?,date:LocalDate):Int {
+    val recent=days?.filter { it<=date && it>=date.minusDays(55) }.orEmpty()
+    return if(recent.size>=3 && recent.minOrNull()!!.plusDays(7)<=recent.maxOrNull()!!) recent.size else 0
+}
+
+internal fun Pair<MealReason,Int>.mealBonus(batch:DinnerBatch,missing:Boolean,reuse:Int=0):Int = when(first) {
     // Grow only with consecutive explicit taste ratings, with a ceiling
     // so old favourites cannot crowd out rotation indefinitely.
-    MealReason.LIKE -> 95 + (second.coerceIn(2,5)-2)*25
+    MealReason.LIKE -> 95 + (second.coerceIn(2,5)-2)*25 + reuse.coerceIn(0,5)*8
     MealReason.STOCK -> if(missing) -170 else 0
     MealReason.TIME -> -minOf(420,batch.dish.prepMinutes*15)
     MealReason.LARGE -> -(batch.perPlate.values.sum()-250).coerceIn(0,320)
@@ -72,11 +101,15 @@ internal fun Activity.reviewMeals() {
     val raw=prefs.all[mealFeedbackKey]
     val rows=opinions(raw)
     val scores=opinionScores(raw,LocalDate.now())
+    val logged=loggedRecipes(prefs.all["foods"],LocalDate.now())
     val labels=rows.map { entry ->
         val mark=scores[entry.dish]
         val effect=when {
             mark==null || mark.first!=entry.reason -> ""
-            entry.reason==MealReason.LIKE -> " • ${mark.second}× za sebou, upřednostním"
+            entry.reason==MealReason.LIKE -> {
+                val count=repeatedUse(logged[entry.dish],LocalDate.now())
+                " • ${mark.second}× za sebou, upřednostním"+if(count>0) " • navíc zapsáno ve $count dnech za 56 dní" else ""
+            }
             entry.reason==MealReason.TASTE -> " • ${mark.second}× za sebou, nabídnu méně často"
             else -> ""
         }

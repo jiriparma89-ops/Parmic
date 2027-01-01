@@ -182,3 +182,5 @@ Pro hodnocení, opravy a reset použij [skill adaptace](../skills/parmic-adaptat
 Po 0.8.22 • ověř společný nákup po týdnech, přenos nevyčerpaných zásob, střídání bílkovin, proměnlivé intervaly, zvýraznění svalů a čitelnost siluety v obou vzhledech.
 
 - Preview 0.8.24 • týdenní nákup po baleních, oddělení plánovaných a dokončených partií, volitelné stoupání z Health Connect. Důkazy vyžadují oddělené testy výpočtu, aktualizace a fyzického zařízení.
+
+- 0.8.25 • offline katalog českých cen, evidence skutečně zapsaných jídel, reakce 7/21 dní a grafy cviků. Prověř změnu nákladů na stejném nákupním základě i instalaci přes 0.8.24.

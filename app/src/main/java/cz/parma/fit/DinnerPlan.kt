@@ -430,7 +430,19 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.CHICKPEAS to 155, PantryItem.TURKEY to 85, PantryItem.CARROT to 85, PantryItem.ONION to 35, PantryItem.OATS to 25, PantryItem.OIL to 11), 35),
     VALUE_PORK_PASTA("Těstoviny s panenkou a rajčatovou omáčkou z jedné pánve",
         "Na oleji opeč na kostičky nakrájenou cibuli a papriku, dokud nezačnou zlátnout. Přidej nasekaný česnek a rajčata, podlij trochou vody a deset minut podus. Polovinu zeleniny rozmixuj přímo v pánvi, přidej uvařené těstoviny a tenké nudličky pečené panenky. Promíchej a prohřej, až se z celého jídla kouří.",
-        mapOf(PantryItem.PASTA to 190, PantryItem.PORK to 95, PantryItem.TOMATO to 100, PantryItem.PEPPER to 75, PantryItem.ONION to 30, PantryItem.GARLIC to 3, PantryItem.OIL to 12), 20);
+        mapOf(PantryItem.PASTA to 190, PantryItem.PORK to 95, PantryItem.TOMATO to 100, PantryItem.PEPPER to 75, PantryItem.ONION to 30, PantryItem.GARLIC to 3, PantryItem.OIL to 12), 20),
+    VALUE_SPINACH_BAKE("Zapečená vřetena se špenátem a cottage",
+        "Troubu předehřej na 200 °C. Na oleji nech zesklovatět cibuli, krátce přidej utřený česnek a vmíchej vymačkaný špenát. Polovinu cottage rozmixuj se dvěma lžícemi vody, promíchej se špenátem a uvařenými těstovinami. Rozprostři v mělké misce, navrch rozdrob zbytek cottage a zapékej asi dvacet minut, až se i ze středu kouří.",
+        mapOf(PantryItem.PASTA to 200, PantryItem.SPINACH to 90, PantryItem.COTTAGE to 150, PantryItem.ONION to 25, PantryItem.GARLIC to 3, PantryItem.OIL to 8), 30),
+    VALUE_COD_PIE("Rybářský koláč s čočkou pod bramborovou krustou",
+        "Troubu předehřej na 210 °C. Na polovině oleje opeč nadrobno nakrájenou cibuli a nastrouhanou mrkev, podlij trochou vody a pět minut podus. Upečenou tresku prohlédni kvůli kostem, natrhej a s vařenou čočkou vmíchej do zeleniny. Přesuň do mělké zapékací misky. Na směs rozprostři brambory rozmačkané s horkou vodou a zbytkem oleje. Povrch načechrej vidličkou a peč asi dvacet minut do zezlátnutí a důkladného prohřátí středu.",
+        mapOf(PantryItem.POTATO to 205, PantryItem.COD to 115, PantryItem.LENTILS to 85, PantryItem.CARROT to 65, PantryItem.ONION to 30, PantryItem.OIL to 13), 35),
+    VALUE_CHICKEN_PARCEL("Kuřecí balíčky s bramborami a česnekovou paprikou",
+        "Troubu předehřej na 200 °C. Olivový olej rozetři s česnekem. Papriku a cibuli nakrájej na tenké proužky a promíchej s česnekovým olejem. Na pečicí papír vhodný pro tuto teplotu rozlož plátky uvařených brambor, nudličky pečeného kuřete a zeleninu. Přidej lžíci vody, papír pevně přehni a peč na plechu asi dvacet minut. Otevři směrem od sebe kvůli páře, ověř prohřátí masa a do krabičky přesuň bez papíru.",
+        mapOf(PantryItem.CHICKEN to 120, PantryItem.POTATO to 210, PantryItem.PEPPER to 90, PantryItem.ONION to 35, PantryItem.GARLIC to 3, PantryItem.OIL to 13), 30),
+    VALUE_CHICKPEA_POT("Cizrnový hrnec s rajčaty a pečenými bramborami",
+        "Troubu předehřej na 210 °C. Uvařené brambory nakrájej na měsíčky, obal v polovině oleje a peč asi dvacet minut dokřupava. Na zbylém oleji orestuj nasekanou cibuli, přidej utřený česnek a nakrájená rajčata. Podlij vodou a deset minut zvolna podus. Přidej vařenou cizrnu, část rozmačkej na zahuštění a důkladně prohřej. Podávej s opečenými měsíčky.",
+        mapOf(PantryItem.CHICKPEAS to 185, PantryItem.POTATO to 170, PantryItem.TOMATO to 120, PantryItem.ONION to 35, PantryItem.GARLIC to 3, PantryItem.OIL to 10), 30);
 
     // Times assume prepared ingredients, not dry pulses or raw chicken.
     val prepMinutes: Int get() = prep ?: when (this) {
@@ -493,4 +505,5 @@ internal val newBreakfasts = listOf(Dinner.AM_EGG_CREAM)
 internal val newSnacks = listOf(Dinner.SN_BLUEBERRY_CUPS, Dinner.SN_CHICKEN_DIP)
 
 internal val valueMains = setOf(Dinner.VALUE_STUFFED_POTATO, Dinner.VALUE_LENTIL_PASTA,
-    Dinner.VALUE_COD_HASH, Dinner.VALUE_TURKEY_BAKE, Dinner.VALUE_PORK_PASTA)
+    Dinner.VALUE_COD_HASH, Dinner.VALUE_TURKEY_BAKE, Dinner.VALUE_PORK_PASTA,
+    Dinner.VALUE_SPINACH_BAKE, Dinner.VALUE_COD_PIE, Dinner.VALUE_CHICKEN_PARCEL, Dinner.VALUE_CHICKPEA_POT)

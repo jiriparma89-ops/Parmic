@@ -18,6 +18,17 @@ internal class WeekPlan(private val start: LocalDate, settings: Map<String, *>,
     private val hasProfile:Boolean = false,
     avoidDishes:(LocalDate)->Set<Dinner> = { emptySet() },
     excluded: (LocalDate) -> Set<PantryItem>? = { emptySet() }) {
+    // Per projection, never process a long diary once for every candidate.
+    private var diarySnapshot:String?=null
+    private var logged=emptyMap<Dinner,Set<LocalDate>>()
+    fun knownUses(raw:Any?):Map<Dinner,Set<LocalDate>> {
+        val diary=raw as? String ?: return emptyMap()
+        if(diary!=diarySnapshot){
+            logged=loggedRecipes(diary,start)
+            diarySnapshot=diary
+        }
+        return logged
+    }
     private val dates = (0 until horizon.also { require(it in 1..31) }).map { start.plusDays(it.toLong()) }
     private val restrictions = dates.associateWith { excluded(it)?.toSet() }
     private val disliked=dates.associateWith { avoidDishes(it).toSet() }

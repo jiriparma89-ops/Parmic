@@ -93,6 +93,6 @@ internal suspend fun ComponentActivity.progressData(compare: Boolean = false): P
         val settings = diaryPrefs("parma_fit", Context.MODE_PRIVATE).all
         val weights = diaryPrefs("parmic_manual_weight_kg", Context.MODE_PRIVATE).all
         val guided = diaryPrefs("guided_session_v1", Context.MODE_PRIVATE).all
-        val aggregates = if (client == null) PersonalHistory() else readPersonalMetrics(client,today,zone,granted)
+        val aggregates = if (client == null) PersonalHistory() else readPersonalMetrics(client,today,zone,granted,compare=compare)
         ProgressData(now,zone,sessions.await(),sleep.await(),settings,weights,guided,aggregates)
     }

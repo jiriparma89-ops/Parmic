@@ -12,3 +12,6 @@ Nové postupy a porce jsme sestavili pro vlastní katalog. Odkazy v detailu ozna
 
 ## Dostupné krabičky • návaznost na 0.8.23
 Ve veřejném [přehledu NHS](https://www.nhs.uk/healthier-families/recipes/) jsme zkontrolovali témata plněných brambor s kuřetem, zeleninové boloňské omáčky, bramborové pánve a těstovin v rajčatové omáčce. V [katalogu Jíme Jinak](https://www.jimejinak.cz/kategorie/recepty/) jsme našli námět cizrnové pečínky. Konkrétní odkazy obsahuje RecipeBook.kt. Kontrola se týká témat v katalogu, nutriční hodnoty se počítají ze surovin Parmicu. Chutnost ani reálnou nákupní cenu těchto vlastních variant jsme v kuchyni neověřili.
+
+## Další krabičky po 0.8.24
+Čtyři vlastní varianty využívají zapékání těstovin a zeleniny, rybí koláč s bramborovou krustou, pečení v papíru a bramborový hrnec. Tematické odkazy NHS jsou uvedeny u jednotlivých receptů v RecipeBook.kt. Základní porce vycházejí na 471–523 g a přibližně 542–580 kcal. Zahrnutí do levnějšího výběru není zárukou úspory. Ověř podle konkrétních cen, zásob a zbytků v celém nákupu.
