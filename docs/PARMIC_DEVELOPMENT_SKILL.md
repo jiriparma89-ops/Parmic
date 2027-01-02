@@ -184,3 +184,5 @@ Po 0.8.22 • ověř společný nákup po týdnech, přenos nevyčerpaných zás
 - Preview 0.8.24 • týdenní nákup po baleních, oddělení plánovaných a dokončených partií, volitelné stoupání z Health Connect. Důkazy vyžadují oddělené testy výpočtu, aktualizace a fyzického zařízení.
 
 - 0.8.25 • offline katalog českých cen, evidence skutečně zapsaných jídel, reakce 7/21 dní a grafy cviků. Prověř změnu nákladů na stejném nákupním základě i instalaci přes 0.8.24.
+
+- 0.8.26 • Porovnej nabídky pro skutečnou týdenní spotřebu po odečtu zásob. Ověř cenu v seznamu proti výběru v plánovači, u nových surovin zkontroluj také skupinové alergeny.

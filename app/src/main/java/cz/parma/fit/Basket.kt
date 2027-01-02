@@ -7,13 +7,13 @@ import kotlin.math.roundToInt
 internal data class Pack(val grams:Int,val crowns:Double) {
     fun count(need:Int) = if(need<=0) 0 else (need-1)/grams+1
 }
-internal fun PantryItem.pack(settings:Map<String,*>) : Pack? {
+internal fun PantryItem.pack(settings:Map<String,*>,need:Int=1) : Pack? {
     fun read(key:String)=(settings["grocery.$key.$name"] as? String)?.toIntOrNull()?.takeIf{it in 1..100000}
-    return reference(settings)?.pack ?: Pack(read("pack") ?: return null,read("cost")?.toDouble() ?: return null)
+    return reference(settings,need)?.pack ?: Pack(read("pack") ?: return null,read("cost")?.toDouble() ?: return null)
 }
 internal fun basketCost(needs:Map<PantryItem,Int>,settings:Map<String,*>) =
     needs.entries.sumOf { (item,g) ->
-        item.pack(settings)?.let { it.count(g)*it.crowns.toDouble() } ?: groceryCost(mapOf(item to g),settings)
+        item.pack(settings,g)?.let { it.count(g)*it.crowns.toDouble() } ?: groceryCost(mapOf(item to g),settings)
     }
 
 // One shopping trip per week. Don't assume an opened package is usable next week.
@@ -83,10 +83,11 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
 internal fun WeekPlan.weekNeeds(date:LocalDate,draft:Map<LocalDate,Map<MealSlot,DinnerBatch>>,settings:Map<String,*>):Map<PantryItem,Int> {
     val index=((date.toEpochDay()-days.first().toEpochDay())/7).toInt()
     val needs=baskets(draft.filterKeys { it<date })
-    // For dry packs the marginal cost is the change in the cumulative count.
+    val carry=mutableMapOf<PantryItem,Int>()
+    pricedWeeks(needs.take(index),settings,carry)
+    // Negative demand is still available from a previous dry pack.
     return PantryItem.entries.associateWith { item ->
-        if(item.reference(settings)?.dry==true) needs.sumOf { it[item] ?: 0 }
-        else needs[index][item] ?: 0
+        (needs[index][item] ?: 0)-(carry[item] ?: 0)
     }
 }
 

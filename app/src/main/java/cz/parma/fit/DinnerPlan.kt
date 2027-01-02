@@ -37,7 +37,13 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     ONION("Syrová oloupaná cibule", 40, 1.1, 9.3, 0.1),
     GARLIC("Syrový oloupaný česnek", 149, 6.4, 33.1, 0.5),
     BEEF("Opečené mleté hovězí z masa s 5 % tuku", 193, 29.17, 0.0, 7.58),
-    PORK("Pečená vepřová panenka bez vnějšího tuku", 143, 26.17, 0.0, 3.51)
+    PORK("Pečená vepřová panenka bez vnějšího tuku", 143, 26.17, 0.0, 3.51),
+    PEAS("Vařený hrášek z mraženého", 78, 5.15, 14.26, 0.27),
+    BULGUR("Vařený pšeničný bulgur (lepek)", 83, 3.08, 18.58, 0.24),
+    BEANS("Vařené červené fazole", 127, 8.67, 22.8, 0.5),
+    CAULIFLOWER("Vařený květák z mraženého", 19, 1.61, 3.75, 0.22),
+    // Tesco ČR 130586082, per 100 g.
+    QUARK("Polotučný tvaroh (mléko)", 86, 10.0, 3.5, 3.5)
 }
 
 internal enum class Dinner(val label: String, private val instructions: String, val grams: Map<PantryItem,Int>, private val prep:Int?=null) {
@@ -442,7 +448,19 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.CHICKEN to 120, PantryItem.POTATO to 210, PantryItem.PEPPER to 90, PantryItem.ONION to 35, PantryItem.GARLIC to 3, PantryItem.OIL to 13), 30),
     VALUE_CHICKPEA_POT("Cizrnový hrnec s rajčaty a pečenými bramborami",
         "Troubu předehřej na 210 °C. Uvařené brambory nakrájej na měsíčky, obal v polovině oleje a peč asi dvacet minut dokřupava. Na zbylém oleji orestuj nasekanou cibuli, přidej utřený česnek a nakrájená rajčata. Podlij vodou a deset minut zvolna podus. Přidej vařenou cizrnu, část rozmačkej na zahuštění a důkladně prohřej. Podávej s opečenými měsíčky.",
-        mapOf(PantryItem.CHICKPEAS to 185, PantryItem.POTATO to 170, PantryItem.TOMATO to 120, PantryItem.ONION to 35, PantryItem.GARLIC to 3, PantryItem.OIL to 10), 30);
+        mapOf(PantryItem.CHICKPEAS to 185, PantryItem.POTATO to 170, PantryItem.TOMATO to 120, PantryItem.ONION to 35, PantryItem.GARLIC to 3, PantryItem.OIL to 10), 30),
+    VALUE_BEAN_CHILLI("Červené fazole s paprikou a rajčaty na česneku",
+        "Použij jen zcela uvařené fazole. Suché předem namoč nejméně na 5 hodin, vodu slij a v čerstvé vodě je prudce vař alespoň 30 minut, poté dovař doměkka podle obalu. Na oleji opeč cibuli a kostičky papriky do zlatých okrajů. Přidej nasekaný česnek a rajčata, podlij trochou vody a deset minut dus pod poklicí. Do omáčky vmíchej vařené fazole, pár jich rozmačkej na zahuštění a důkladně prohřej.",
+        mapOf(PantryItem.BEANS to 255, PantryItem.PEPPER to 90, PantryItem.TOMATO to 110, PantryItem.ONION to 40, PantryItem.GARLIC to 4, PantryItem.OIL to 14), 20),
+    VALUE_QUARK_PASTA("Zapečené těstoviny s květákem a česnekovým tvarohem",
+        "Troubu předehřej na 200 °C. Na oleji nech zezlátnout drobně nakrájenou cibuli a přidej okapané růžičky uvařeného květáku. Rozmačkej polovinu květáku s tvarohem, utřeným česnekem a dvěma lžícemi vody z těstovin. Promíchej s uvařenými těstovinami a zeleninou, rozprostři do mělké formy a peč asi dvacet minut do zezlátnutí a prohřátí středu.",
+        mapOf(PantryItem.PASTA to 200, PantryItem.CAULIFLOWER to 150, PantryItem.QUARK to 125, PantryItem.ONION to 25, PantryItem.GARLIC to 3, PantryItem.OIL to 10), 30),
+    VALUE_PEA_MASH("Kuře s hráškovým šťouchancem a křupavou cibulkou",
+        "Na polovině oleje opeč cibuli nakrájenou na tenké plátky a odlož stranou. Čerstvě upečené kuře nakrájej přes vlákno a nech přikryté v teple. Uvařený hrášek zčásti rozmixuj se zbytkem oleje a lžící horké vody. Vmíchej do horkých rozšťouchaných brambor, přidej zbylý hrášek a s kuřetem podávej posypané cibulkou.",
+        mapOf(PantryItem.CHICKEN to 105, PantryItem.POTATO to 220, PantryItem.PEAS to 125, PantryItem.ONION to 35, PantryItem.OIL to 10), 20),
+    VALUE_TURKEY_BULGUR("Krůtí bulgur s hráškem a restovanou mrkví",
+        "Na oleji orestuj drobně nasekanou cibuli s tenkými nudličkami mrkve. Přidej nakrájené čerstvě upečené krůtí maso a uvařený bulgur, podlij dvěma lžícemi vody a prohřej pod poklicí. Nakonec vmíchej vařený hrášek, odkryj a míchej, až se voda vypaří a směs bude horká i uprostřed.",
+        mapOf(PantryItem.BULGUR to 210, PantryItem.TURKEY to 100, PantryItem.PEAS to 85, PantryItem.CARROT to 65, PantryItem.ONION to 30, PantryItem.OIL to 13), 20);
 
     // Times assume prepared ingredients, not dry pulses or raw chicken.
     val prepMinutes: Int get() = prep ?: when (this) {
@@ -506,4 +524,5 @@ internal val newSnacks = listOf(Dinner.SN_BLUEBERRY_CUPS, Dinner.SN_CHICKEN_DIP)
 
 internal val valueMains = setOf(Dinner.VALUE_STUFFED_POTATO, Dinner.VALUE_LENTIL_PASTA,
     Dinner.VALUE_COD_HASH, Dinner.VALUE_TURKEY_BAKE, Dinner.VALUE_PORK_PASTA,
-    Dinner.VALUE_SPINACH_BAKE, Dinner.VALUE_COD_PIE, Dinner.VALUE_CHICKEN_PARCEL, Dinner.VALUE_CHICKPEA_POT)
+    Dinner.VALUE_SPINACH_BAKE, Dinner.VALUE_COD_PIE, Dinner.VALUE_CHICKEN_PARCEL, Dinner.VALUE_CHICKPEA_POT,
+    Dinner.VALUE_BEAN_CHILLI, Dinner.VALUE_QUARK_PASTA, Dinner.VALUE_PEA_MASH, Dinner.VALUE_TURKEY_BULGUR)

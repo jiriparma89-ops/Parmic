@@ -80,11 +80,11 @@ internal fun extraDishes(slot:MealSlot, packed:Boolean) = when {
 }
 
 // Compare recipes independently of the portion variants considered by the search.
-private val mains=setOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.CHICKPEAS,PantryItem.LENTILS)
+private val mains=setOf(PantryItem.BEANS,PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.CHICKPEAS,PantryItem.LENTILS)
 private val affordableProteins=setOf(PantryItem.CHICKEN,PantryItem.TURKEY,PantryItem.PORK,PantryItem.COD)
-private val proteinSources = setOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.EGG,
+private val proteinSources = setOf(PantryItem.QUARK, PantryItem.BEANS, PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.EGG,
     PantryItem.COTTAGE, PantryItem.YOGURT, PantryItem.CHICKPEAS, PantryItem.LENTILS)
-private val sides = setOf(PantryItem.OATS, PantryItem.BUCKWHEAT, PantryItem.POTATO,
+private val sides = setOf(PantryItem.BULGUR, PantryItem.OATS, PantryItem.BUCKWHEAT, PantryItem.POTATO,
     PantryItem.SWEET_POTATO, PantryItem.RICE, PantryItem.RYE, PantryItem.PASTA)
 private fun PantryItem.family() = when(this) {
     PantryItem.TURKEY -> PantryItem.CHICKEN
@@ -141,7 +141,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val packs=if(allowance==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { item to it } }.toMap()
+    val packs=if(allowance==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { pack-> item to item.listings(settings).map { it.pack }.ifEmpty { listOf(pack) } } }.toMap()
     val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft,settings)
     val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
@@ -184,7 +184,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             val frequency = earlier.count { it.dish==dish }
             // Rotate the main ingredient as well as the recipe name.
             val main = listOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.CHICKPEAS,
-                PantryItem.LENTILS,PantryItem.EGG).firstOrNull { it in dish.grams }
+                PantryItem.LENTILS,PantryItem.BEANS,PantryItem.QUARK,PantryItem.EGG).firstOrNull { it in dish.grams }
             val repeats = if(main==null) 0 else earlier.takeLast(24).count { main in it.perPlate }
             // Keep protein rotation even in the second pass that narrows the energy gap.
             val rotation = when(main) {
@@ -232,7 +232,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                         else if (recovery) (30-b.protein).coerceAtLeast(0)*4.0 else 0.0
                     val learned = if(custom!=null || fixed!=null) 0 else opinions[dish]?.mealBonus(b,
                         b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions },reuse) ?: 0
-                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy)
+                    // Avoid consuming expensive ingredients every day just because
+                    // the current pack was paid for earlier in the week.
+                    val replacement = if(allowance==null || prices==null) 0.0 else b.perPlate.entries.sumOf { (item,g) ->
+                        val rate=packs[item]?.minOf { it.crowns/it.grams } ?: prices.getValue(item)
+                        rate*(g-available.getValue(item)).coerceAtLeast(0)
+                    }
+                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy + replacement*4.0)
                 }.sortedBy { it.second }.take(4)
         }
         if (candidates.isEmpty()) continue
@@ -263,12 +269,13 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                 val initial=available.getValue(item)
                 val used=if(initial==0 && item !in packs) 0 else state.plates.sumOf { (it.perPlate[item] ?: 0)*it.portions }
                 val buy=(g*b.portions-(initial-used).coerceAtLeast(0)).coerceAtLeast(0)
-                packs[item]?.extraCost(buy,(bought[item] ?: 0)+(used-initial).coerceAtLeast(0))
+                packs[item]?.added(buy,(bought[item] ?: 0)+(used-initial).coerceAtLeast(0))
                     ?: (buy*prices.getValue(item))
             }
             val money = if(allowance==null) (spend*1.6).coerceAtMost(600.0) else
-                (spend*1.6 + (spend-allowance*cumulative/100).coerceAtLeast(0.0)*4.0).coerceAtMost(600.0)
-            val score = shortfall + penalty + money + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
+                spend*2.0 + (spend-allowance*cumulative/100).coerceAtLeast(0.0)*1.5
+            val priceWeight = if(closeGap && allowance!=null) 0.35 else 1.0
+            val score = shortfall + penalty + money*priceWeight + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
                 abs(goal.carbs*share-carbs)*0.8
             next.add(Combination(state.plates+b,energy,protein,fat,carbs,penalty,score,spend))
@@ -301,7 +308,7 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         val used=result.values.sumOf { (it.perPlate[item] ?: 0)*it.portions }
         val availableG=available.getValue(item)
         val shortage=(used-availableG).coerceAtLeast(0)
-        return pack.extraCost((extra+used-availableG).coerceAtLeast(0)-shortage,(bought[item] ?: 0)+shortage)>0
+        return pack.added((extra+used-availableG).coerceAtLeast(0)-shortage,(bought[item] ?: 0)+shortage)>0
     }
     // Close a small residual with one practical increment of a side, never by
     // scaling every ingredient or enlarging an already full plate.
