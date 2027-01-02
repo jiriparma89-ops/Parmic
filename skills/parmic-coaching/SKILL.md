@@ -37,3 +37,8 @@ Odborné podklady a hranice doporučení najdeš v [revizi podkladů](../../docs
 
 - Z pozorování po jediném zaznamenaném sportu denně porovnej stejný druh v posledních 7 a předchozích 21 dnech. Vynechej smíšené dny a chybějící spánek. Při dvou a více nepříznivých reakcích v nadpolovičním podílu tento týden a méně než polovině z alespoň tří starších pozorování zvol lehčí tempo. Uveď oba poměry. Nepříznivý signál zahrnuje krátký následný spánek, hlášenou únavu, málo energie nebo potíže s kolenem. Příčinu nelze z časové následnosti určit. Samotné pravidlo nezakazuje trénink, nepřidává minuty ani kalorie a nevyřazuje jiné bezpečnostní kontroly.
 - Vychází z dřívější [rešerše NZIP, CDC a NHS](../../docs/COACH_EVIDENCE.md) o postupné zátěži a orientační zkoušce řečí. Hlas při volném úseku před dalším tempem připomene zkoušku řečí a před zklidněním již nenavádí ke zrychlení. Časová okna a počty reakcí jsou konzervativní heuristiky Parmicu bez klinické validace. Ověřit v ReactionTrendTest a zvlášť poslechem na telefonu.
+
+## Revize 6 • hlášení i při výpadku měření
+
+- Porovnání 7 a 21 dní dál vyžaduje doložený spánek. Samostatně zkontroluj dvě poslední jednoznačné aktivity stejné kategorie v předchozích sedmi dnech. Pokud po obou následující den existuje hlášení únavy, malé energie nebo bolesti, zmírni automatické tempo bez přidávání minut. Uveď skutečně hlášené příznaky. Chybějící hlášení nedokládá dobrou regeneraci. Samotné doplnění spánku neruší hlášení.
+- Místní konzervativní pravidlo bez klinické validace vychází z omezení v revizích 2 a 5. Neurčuj příčinu potíží. Zachovej přednost aktuální bolesti, výrazné únavy a běžící sestavy. Ověř v ReactionTrendTest včetně duplicit a opravy hlášení.
