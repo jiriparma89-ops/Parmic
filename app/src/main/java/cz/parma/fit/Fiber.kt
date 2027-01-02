@@ -30,6 +30,8 @@ private val fiber100 = mapOf(
     PantryItem.SWEET_POTATO to 3.3, // 168483
     PantryItem.PASTA to 1.8, // 168928
     PantryItem.TURKEY to 0.0, // 171496
+    PantryItem.POLLOCK to 0.0, // 173681
+    PantryItem.TUNA to 0.0, // 173709, plain tuna in water
     PantryItem.COD to 0.0, // 171956
     PantryItem.PEPPER to 2.1, // 170108
     PantryItem.SPINACH to 2.4, // 168463

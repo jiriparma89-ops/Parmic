@@ -25,18 +25,22 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.PASTA,"těstoviny","špagety","nudle","pasta")
     names(PantryItem.CHICKEN,"maso","drůbež","drůbeží maso")
     for(word in listOf("vegetarián","vegetariánská strava","vegetariánství","vegetarian"))
-        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.COD,PantryItem.TURKEY,PantryItem.PORK,PantryItem.BEEF))
+        put(term(word),setOf(PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.COD,PantryItem.TUNA,PantryItem.POLLOCK,PantryItem.TURKEY,PantryItem.PORK,PantryItem.BEEF))
     names(PantryItem.CHICKEN,"kuře","kuřecí","kuřecí maso")
     names(PantryItem.PORK,"vepřové","vepřové maso","vepřová panenka","vepřové panenky","vepřové maso libové","pork")
     names(PantryItem.BEEF,"hovězí","hovězí maso","mleté hovězí","hovězí mleté maso","beef")
     for(word in listOf("červené maso","savčí maso")) put(term(word),setOf(PantryItem.BEEF,PantryItem.PORK))
-    names(PantryItem.COD,"treska","treska obecná","tresku")
+    names(PantryItem.COD,"treska obecná")
+    names(PantryItem.POLLOCK,"treska aljašská","aljašská treska","pollock","filé z tresky aljašské")
+    names(PantryItem.TUNA,"tuňák","tuňáka","tuňák pruhovaný","tuňák ve vlastní šťávě","tuna")
+    for(word in listOf("treska","tresku","tresky","tresčí maso"))
+        put(term(word),setOf(PantryItem.COD,PantryItem.POLLOCK))
     names(PantryItem.TURKEY,"krůta","krůtí","krůtí maso")
     names(PantryItem.PEPPER,"paprika","papriky","červená paprika")
     names(PantryItem.SPINACH,"špenát","špenátu")
     names(PantryItem.ONION,"cibule","cibuli")
     names(PantryItem.GARLIC,"česnek","česneku")
-    for(word in listOf("ryba","ryby","rybí maso","mořské ryby")) put(term(word),setOf(PantryItem.COD,PantryItem.SALMON))
+    for(word in listOf("ryba","ryby","rybí maso","mořské ryby")) put(term(word),setOf(PantryItem.COD,PantryItem.SALMON,PantryItem.TUNA,PantryItem.POLLOCK))
     put("maso",setOf(PantryItem.CHICKEN,PantryItem.TURKEY,PantryItem.BEEF,PantryItem.PORK))
     for(word in listOf("drůbež","drůbeží maso")) put(term(word),setOf(PantryItem.CHICKEN,PantryItem.TURKEY))
     names(PantryItem.OIL,"olej")
@@ -108,7 +112,7 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-private val kitchenBasics=setOf(PantryItem.PEAS,PantryItem.BULGUR,PantryItem.BEANS,PantryItem.CAULIFLOWER,PantryItem.QUARK,
+private val kitchenBasics=setOf(PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.PEAS,PantryItem.BULGUR,PantryItem.BEANS,PantryItem.CAULIFLOWER,PantryItem.QUARK,
     PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
     PantryItem.PEPPER,PantryItem.GARLIC,PantryItem.ONION)
 internal val extraFoods = kitchenBasics + setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
