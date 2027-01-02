@@ -4,6 +4,10 @@ import android.app.AlertDialog
 import java.time.LocalDate
 
 internal val Dinner.inspiration:String get() {
+    if(this==Dinner.MAIN_POLLOCK_MASH || this==Dinner.MAIN_POLLOCK_TOMATO)
+        return "Vlastní recept Parmicu. Pečená ryba • USDA FoodData Central 173681 • https://fdc.nal.usda.gov/food-details/173681/nutrients"
+    if(this==Dinner.MAIN_TUNA_RICE)
+        return "Vlastní recept Parmicu. Tuňák po scezení podle etikety • https://nakup.itesco.cz/shop/cs-CZ/products/100758643"
     if(this==Dinner.VALUE_QUARK_PASTA)
         return "Vlastní recept Parmicu. Odhad podle USDA FoodData Central a etikety tvarohu • https://nakup.itesco.cz/shop/cs-CZ/products/130586082"
     if(this==Dinner.VALUE_BEAN_CHILLI || this==Dinner.VALUE_PEA_MASH || this==Dinner.VALUE_TURKEY_BULGUR)

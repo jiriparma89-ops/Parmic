@@ -194,7 +194,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         editor.apply()
         priceDraft?.let { values ->
             val editorPrices=diaryPrefs("parma_fit",Activity.MODE_PRIVATE).edit()
-            (listOf("grocery.week")+PantryItem.entries.flatMap { listOf("grocery.${it.name}","grocery.pack.${it.name}","grocery.cost.${it.name}","grocery.date.${it.name}") }).forEach { key ->
+            (listOf("grocery.week",shopKey)+PantryItem.entries.flatMap { listOf("grocery.${it.name}","grocery.pack.${it.name}","grocery.cost.${it.name}","grocery.date.${it.name}") }).forEach { key ->
                 editorPrices.putString(key,values[key])
             }
             editorPrices.apply()
@@ -254,8 +254,8 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                     }.show()
             }
         }
-        fun proposePeriod() {
-            computeMenu(dialog, { plan.automaticMeals(goals,training).filterValues { it.isNotEmpty() } }) { changes ->
+        fun proposePeriod(input:Map<String,Any?> = goals) {
+            computeMenu(dialog, { plan.automaticMeals(input,training).filterValues { it.isNotEmpty() } }) { changes ->
                 val proposal = PeriodMeals(changes,datedShopping(plan.days.associateWith {
                     (changes[it] ?: plan.pending(it)).values.toList()
                 },stock,plan.expires))
@@ -268,9 +268,16 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                     }
                 }
                 val review = AlertDialog.Builder(this).setTitle("Návrh jídel na celé období")
-                    .setMessage("Přepíše jen nezapsaná jídla v návrhu pro uvedené dny. Před uložením zkontroluj porce i alergeny.\n\n$preview\n\nDokoupit na celé období\n${groceries(proposal.missing)}")
+                    .setMessage((input.shop()?.let { "Upřednostním $it. Ověř celý košík v porovnání, u neoceněných položek použiji odhad.\n" } ?: "")+"Přepíše jen nezapsaná jídla v návrhu pro uvedené dny. Před uložením zkontroluj porce i alergeny.\n\n$preview\n\nDokoupit na celé období\n${groceries(proposal.missing)}")
                     .setNegativeButton("Zrušit", null)
                 if (proposal.changes.isNotEmpty()) review.setPositiveButton("Použít v návrhu") { _,_ ->
+                    if(input!==goals) {
+                        goals.remove(shopKey)
+                        goals.putAll(input)
+                        priceDraft=goals.mapNotNull { (k,v) ->
+                            if(k.startsWith("grocery.") && v is String) k to v else null
+                        }.toMap()
+                    }
                     proposal.changes.forEach { (date, meals) -> plan[date].putAll(meals) }
                     render()
                 }
@@ -287,6 +294,23 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             }
         }
         if(plan.length>1) body.action("Navrhnout celé období podle směn"){ proposePeriod() }
+        body.action("Jeden obchod • porovnat týdny") {
+            val report=plan.shopReport(goals)
+            AlertDialog.Builder(this).setTitle("Týdenní košíky • stejný jídelníček")
+                .setMessage(report)
+                .setNegativeButton("Zavřít",null)
+                .setPositiveButton("Plánovat podle obchodu") { _,_ ->
+                    val names=stores.sortedByDescending { name-> offers.count { (_,rows)->rows.any { it.source==name } } }
+                    val labels=names.map { name-> "$name • ${offers.count { (_,rows)->rows.any { it.source==name } }} surovin" }+"Kombinovat obchody"
+                    AlertDialog.Builder(this).setTitle("Přednost při návrhu jídel")
+                        .setItems(labels.toTypedArray()) { _,i ->
+                            val draft=goals.toMutableMap()
+                            draft.remove(shopKey)
+                            names.getOrNull(i)?.let { draft[shopKey]=it }
+                            proposePeriod(draft)
+                        }.show()
+                }.show()
+        }
         body.action("Ceny a velikosti balení") {
             val text=PantryItem.entries.joinToString("\n\n") { item ->
                 val rows=item.listings(goals)
@@ -294,7 +318,7 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
                     val pack=item.pack(goals)
                     item.origin(goals)+"\n"+(pack?.let { "${it.grams} g • ${money(it.crowns)}" }
                         ?: "${money(groceryCost(mapOf(item to 1000),goals))}/kg")
-                } else rows.joinToString("\n") { "${it.source} • $checkedPrices\n${it.label}\n${it.url}" }
+                } else rows.joinToString("\n") { "${it.source} • ${it.observed}\n${it.label}\n${it.url}" }
                 "${item.label}\n$details"
             }
             AlertDialog.Builder(this).setTitle("Orientační ceny • offline")

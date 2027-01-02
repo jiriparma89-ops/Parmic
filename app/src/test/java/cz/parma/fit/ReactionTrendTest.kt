@@ -32,6 +32,25 @@ class ReactionTrendTest {
         assertNull(reactionTrend(date.plusDays(5),rows,fatigue::get))
     }
 
+    @Test fun repeatedReportsRemainSeparateFromSleepStatistics(){
+        val recent=walks.take(2)
+        val rows=observedResponses(now,zone,recent+recent,emptyList())
+        val one=fatigue.toList().take(1).toMap()
+        assertNull(reactionTrend(date,rows,fatigue::get))
+        assertNull(repeatedReports(date,rows,one::get))
+        assertNull(repeatedReports(date,rows+rows.first().copy(mode=CoachMode.BIKE),fatigue::get))
+        assertNull(repeatedReports(date.plusDays(2),rows,fatigue::get))
+        assertNull(repeatedReports(date,rows+rows.first().copy(day=date.minusDays(1)),fatigue::get))
+        val report=repeatedReports(date,rows+rows,fatigue::get)!!
+        assertTrue("mírná únava" in report)
+        assertFalse("spánek" in report)
+        assertEquals(report,repeatedReports(date,observedResponses(now,zone,recent,nights),fatigue::get))
+        val prior=rows.first().day
+        val guided=mapOf("completed.$prior" to "WALK:10")
+        assertTrue("mírná únava" in recoveryMap(date,null,fatigue,guided))
+        assertFalse("mírná únava" in recoveryMap(date,null,emptyMap<String,String>(),guided))
+    }
+
     @Test fun repeatedNewReactionsEaseTheHourWithoutRewritingTheSession(){
         val profile=CoreProfile(92.0,83.0,date.plusDays(200),43,175,true,1,60,emptySet())
         val history=listOf(7L,12L).flatMap {
@@ -40,8 +59,8 @@ class ReactionTrendTest {
         }.toMap()
         val activity=coachWeekSnapshot(now,zone,null,walks+walks,emptyList())!!.copy(
             responses=observedResponses(now,zone,walks+walks,nights),sleep=CoachSleep(480,"model"))
-        fun plan(log:Map<String,String>,pain:Boolean=false)=coachForToday(date,LocalTime.NOON,zone,
-            "V","V",profile.kind,activity,false,CoachRecovery(pain=pain),null,emptyList(),
+        fun plan(log:Map<String,String>,pain:Boolean=false,data:CoachActivity=activity)=coachForToday(date,LocalTime.NOON,zone,
+            "V","V",profile.kind,data,false,CoachRecovery(pain=pain),null,emptyList(),
             profile=profile,decision=log::get)
         val ordinary=plan(history)
         val started=GuidedSession.start(ordinary.plan,date,0)
@@ -53,6 +72,15 @@ class ReactionTrendTest {
         assertTrue("2/2" in eased.explanation.orEmpty() && "0/3" in eased.explanation.orEmpty())
         assertEquals(ordinary.plan,started.plan)
         assertTrue(plan(history+fatigue,true).plan.steps.isEmpty())
+        val outage=activity.copy(responses=observedResponses(now,zone,walks,emptyList()))
+        val adjusted=plan(history+fatigue,data=outage)
+        assertTrue(adjusted.plan.easy)
+        assertEquals(3600,adjusted.plan.totalSeconds)
+        assertTrue(adjusted.plan.steps.none { it.cardio==CardioPhase.TEMPO })
+        assertTrue("mírná únava" in adjusted.explanation.orEmpty())
+        assertFalse(plan(history,data=outage).plan.easy)
+        assertTrue(plan(history+fatigue,true,outage).plan.steps.isEmpty())
+        assertEquals(ordinary.plan,started.plan)
     }
 
     @Test fun voiceChecksBreathingBeforeAnotherIntervalAndAnticipatesCooldown(){

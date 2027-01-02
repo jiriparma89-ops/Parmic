@@ -19,8 +19,8 @@ private val portions by lazy {
                 fun steps(factor:Double, step:Int, cap:Int) =
                     ((g*factor/step).roundToInt()*step).coerceIn(step,cap)
                 when (item) {
-                    PantryItem.EGG -> g
-                    PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON -> steps(size,10,160)
+                    PantryItem.EGG,PantryItem.TUNA -> g
+                    PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.POLLOCK,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON -> steps(size,10,160)
                     PantryItem.COTTAGE -> steps(size,25,200)
                     PantryItem.PASTA -> steps(side,10,230)
                     PantryItem.RICE,PantryItem.POTATO,PantryItem.SWEET_POTATO,PantryItem.BUCKWHEAT -> steps(side,10,260)
@@ -80,15 +80,15 @@ internal fun extraDishes(slot:MealSlot, packed:Boolean) = when {
 }
 
 // Compare recipes independently of the portion variants considered by the search.
-private val mains=setOf(PantryItem.BEANS,PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.CHICKPEAS,PantryItem.LENTILS)
-private val affordableProteins=setOf(PantryItem.CHICKEN,PantryItem.TURKEY,PantryItem.PORK,PantryItem.COD)
-private val proteinSources = setOf(PantryItem.QUARK, PantryItem.BEANS, PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.EGG,
+private val mains=setOf(PantryItem.BEANS,PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD,PantryItem.CHICKEN,PantryItem.SALMON,PantryItem.CHICKPEAS,PantryItem.LENTILS)
+private val affordableProteins=setOf(PantryItem.CHICKEN,PantryItem.TURKEY,PantryItem.PORK,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD)
+private val proteinSources = setOf(PantryItem.QUARK, PantryItem.BEANS, PantryItem.BEEF,PantryItem.PORK,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD,PantryItem.TURKEY,PantryItem.CHICKEN, PantryItem.SALMON, PantryItem.EGG,
     PantryItem.COTTAGE, PantryItem.YOGURT, PantryItem.CHICKPEAS, PantryItem.LENTILS)
 private val sides = setOf(PantryItem.BULGUR, PantryItem.OATS, PantryItem.BUCKWHEAT, PantryItem.POTATO,
     PantryItem.SWEET_POTATO, PantryItem.RICE, PantryItem.RYE, PantryItem.PASTA)
 private fun PantryItem.family() = when(this) {
     PantryItem.TURKEY -> PantryItem.CHICKEN
-    PantryItem.COD -> PantryItem.SALMON
+    PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD -> PantryItem.SALMON
     else -> this
 }
 
@@ -141,7 +141,11 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
     } }
     // Cache reference/user prices outside the candidate loop. The penalty
     // remains soft: an impossible financial goal must not remove meals.
-    val packs=if(allowance==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { pack-> item to item.listings(settings).map { it.pack }.ifEmpty { listOf(pack) } } }.toMap()
+    val shop=settings.shop()
+    val unpriced=if(shop==null) emptySet() else PantryItem.entries.filterTo(mutableSetOf()) { food ->
+        offers[food].orEmpty().none { it.source==shop }
+    }
+    val packs=if(allowance==null && shop==null && settings.keys.none { it.startsWith("grocery.pack.") }) emptyMap() else PantryItem.entries.mapNotNull { item->item.pack(settings)?.let { pack-> item to item.listings(settings).map { it.pack }.ifEmpty { listOf(pack) } } }.toMap()
     val bought=if(packs.isEmpty()) emptyMap() else weekNeeds(date,draft,settings)
     val prices=if(allowance==null && packs.isEmpty()) null else PantryItem.entries.associateWith {
         groceryCost(mapOf(it to 1000),settings)/1000.0
@@ -169,6 +173,16 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
         if(allowance==null && packs.isEmpty() && fixed==null) options.removeAll(valueMains)
         if (slot==MealSlot.LUNCH && otherThan!=null)
             options.removeAll { it==otherThan || !it.canPackTwice() }
+        // Preserve logged or explicitly saved meals. Prefer a complete store
+        // basket without treating an unknown price as a free ingredient.
+        if(fixed==null && saved==null && shop!=null) {
+            val covered=options.filter { meal->meal.grams.all { (item,g) ->
+                item !in unpriced || g*original.portions<=available.getValue(item)
+            } }
+            if(covered.isNotEmpty()) options.retainAll(covered.toSet())
+        }
+        if(fixed==null && saved==null && earlier.takeLast(24).any { PantryItem.TUNA in it.perPlate })
+            options.removeAll { PantryItem.TUNA in it.grams }
         saved?.let { options.add(it.dish) }
         val blocked = profile.blocked
         val liked = profile.preferred
@@ -183,12 +197,12 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             // Retain a short cool-down and balance recipe frequency over the whole horizon.
             val frequency = earlier.count { it.dish==dish }
             // Rotate the main ingredient as well as the recipe name.
-            val main = listOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.COD,PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.CHICKPEAS,
+            val main = listOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.TURKEY,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD,PantryItem.SALMON,PantryItem.CHICKEN,PantryItem.CHICKPEAS,
                 PantryItem.LENTILS,PantryItem.BEANS,PantryItem.QUARK,PantryItem.EGG).firstOrNull { it in dish.grams }
             val repeats = if(main==null) 0 else earlier.takeLast(24).count { main in it.perPlate }
             // Keep protein rotation even in the second pass that narrows the energy gap.
             val rotation = when(main) {
-                PantryItem.SALMON,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*540 + if (slot==MealSlot.LUNCH && repeats>0 && dish.canPackTwice()) 210 else 0
+                PantryItem.SALMON,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD -> (repeats-1).coerceAtLeast(0)*540 + if (slot==MealSlot.LUNCH && repeats>0 && dish.canPackTwice()) 210 else 0
                 PantryItem.CHICKPEAS, PantryItem.LENTILS -> (repeats-1).coerceAtLeast(0)*130
                 else -> (repeats-3).coerceAtLeast(0)*160
             }
@@ -234,11 +248,11 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
                         b.perPlate.any { (item,g) -> available.getValue(item)<g*b.portions },reuse) ?: 0
                     // Avoid consuming expensive ingredients every day just because
                     // the current pack was paid for earlier in the week.
-                    val replacement = if(allowance==null || prices==null) 0.0 else b.perPlate.entries.sumOf { (item,g) ->
+                    val replacement = if((allowance==null && shop==null) || prices==null) 0.0 else b.perPlate.entries.sumOf { (item,g) ->
                         val rate=packs[item]?.minOf { it.crowns/it.grams } ?: prices.getValue(item)
                         rate*(g-available.getValue(item)).coerceAtLeast(0)
                     }
-                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy + replacement*4.0)
+                    b to (abs(ideal-b.kcal)*0.28 + fuel - bonus - supply - learned + economy + replacement*(if(allowance==null) 1.4 else 4.0))
                 }.sortedBy { it.second }.take(4)
         }
         if (candidates.isEmpty()) continue
@@ -392,7 +406,7 @@ internal fun WeekPlan.refinePair(first:LocalDate, left:Menu, right:Menu,
             9*abs(target.fat-meals.sumOf { it.fat })
         return error
     }
-    fun maxFishPortions(x:Menu,y:Menu) = listOf(PantryItem.SALMON,PantryItem.COD).maxOf { fish ->
+    fun maxFishPortions(x:Menu,y:Menu) = listOf(PantryItem.SALMON,PantryItem.POLLOCK,PantryItem.TUNA,PantryItem.COD).maxOf { fish ->
         (prior.takeLast(16)+x.values+y.values).count { fish in it.perPlate }
     }
     val firstLoss=loss(left,a)

@@ -43,7 +43,10 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     BEANS("Vařené červené fazole", 127, 8.67, 22.8, 0.5),
     CAULIFLOWER("Vařený květák z mraženého", 19, 1.61, 3.75, 0.22),
     // Tesco ČR 130586082, per 100 g.
-    QUARK("Polotučný tvaroh (mléko)", 86, 10.0, 3.5, 3.5)
+    QUARK("Polotučný tvaroh (mléko)", 86, 10.0, 3.5, 3.5),
+    // USDA SR Legacy 173681, dry heat. Tesco ČR 100758643, drained solids.
+    POLLOCK("Pečené filé z tresky aljašské (ryby)", 111, 23.48, 0.0, 1.18),
+    TUNA("Scezený tuňák pruhovaný ve vlastní šťávě (ryby)", 94, 21.3, 0.0, 1.0)
 }
 
 internal enum class Dinner(val label: String, private val instructions: String, val grams: Map<PantryItem,Int>, private val prep:Int?=null) {
@@ -460,7 +463,16 @@ internal enum class Dinner(val label: String, private val instructions: String, 
         mapOf(PantryItem.CHICKEN to 105, PantryItem.POTATO to 220, PantryItem.PEAS to 125, PantryItem.ONION to 35, PantryItem.OIL to 10), 20),
     VALUE_TURKEY_BULGUR("Krůtí bulgur s hráškem a restovanou mrkví",
         "Na oleji orestuj drobně nasekanou cibuli s tenkými nudličkami mrkve. Přidej nakrájené čerstvě upečené krůtí maso a uvařený bulgur, podlij dvěma lžícemi vody a prohřej pod poklicí. Nakonec vmíchej vařený hrášek, odkryj a míchej, až se voda vypaří a směs bude horká i uprostřed.",
-        mapOf(PantryItem.BULGUR to 210, PantryItem.TURKEY to 100, PantryItem.PEAS to 85, PantryItem.CARROT to 65, PantryItem.ONION to 30, PantryItem.OIL to 13), 20);
+        mapOf(PantryItem.BULGUR to 210, PantryItem.TURKEY to 100, PantryItem.PEAS to 85, PantryItem.CARROT to 65, PantryItem.ONION to 30, PantryItem.OIL to 13), 20),
+    MAIN_POLLOCK_MASH("Aljašská treska s hráškovou kaší a opečenou cibulí",
+        "Filé upeč bez přidaného tuku podle obalu, až je uvnitř neprůsvitné a snadno se odděluje na lupínky. Zkontroluj kosti a odvaž hotovou porci. Na polovině oleje pomalu opeč cibuli nakrájenou na půlměsíčky dozlatova. Horké vařené brambory rozšťouchej s vařeným hráškem, zbylým olejem a trochou horké vody. Na kaši polož filé a navrch rozlož křupavou cibuli.",
+        mapOf(PantryItem.POLLOCK to 150, PantryItem.POTATO to 210, PantryItem.PEAS to 105, PantryItem.ONION to 40, PantryItem.OIL to 12), 15),
+    MAIN_POLLOCK_TOMATO("Těstoviny s aljašskou treskou a pečenými rajčaty",
+        "Filé upeč bez tuku podle obalu, zkontroluj propečení, odstraň případné kosti a odvaž hotovou rybu. Rozpůlená rajčata dej řezem dolů na pánev s olejem a nech je zkaramelizovat. Vmíchej jemně nasekaný česnek a po několika sekundách přidej dvě lžíce vody z těstovin. Rajčata rozmáčkni, prohřej v omáčce těstoviny a nakonec zlehka vmíchej větší kousky ryby.",
+        mapOf(PantryItem.POLLOCK to 150, PantryItem.PASTA to 185, PantryItem.TOMATO to 145, PantryItem.GARLIC to 3, PantryItem.OIL to 12), 15),
+    MAIN_TUNA_RICE("Tuňáková rýže se sladkou paprikou a hráškem",
+        "Na oleji nech zesklovatět nadrobno nakrájenou cibuli a krátce opeč proužky papriky. Přimíchej čerstvě uvařenou rýži s vařeným hráškem a prohřej. Tuňáka otevři až nakonec, slij nálev a vmíchej odvážené maso. Ihned podávej bez dalšího solení. Otevřenou konzervu spotřebuj ihned a jídlo neodkládej na další den.",
+        mapOf(PantryItem.TUNA to 130, PantryItem.RICE to 195, PantryItem.PEPPER to 90, PantryItem.PEAS to 70, PantryItem.ONION to 30, PantryItem.OIL to 12), 12);
 
     // Times assume prepared ingredients, not dry pulses or raw chicken.
     val prepMinutes: Int get() = prep ?: when (this) {
@@ -518,7 +530,7 @@ internal fun DinnerBatch.allowedFor(excluded: Set<PantryItem>?, avoided:Set<Dinn
     excluded != null && dish !in avoided && perPlate.keys.none { it in excluded }
 
 internal val newMains = listOf(Dinner.MAIN_BEEF_RAGU, Dinner.MAIN_BEEF_PIE, Dinner.MAIN_PORK_CARROT,
-    Dinner.MAIN_PORK_PEPPER, Dinner.MAIN_COD_PASTA)
+    Dinner.MAIN_PORK_PEPPER, Dinner.MAIN_COD_PASTA, Dinner.MAIN_POLLOCK_MASH, Dinner.MAIN_POLLOCK_TOMATO, Dinner.MAIN_TUNA_RICE)
 internal val newBreakfasts = listOf(Dinner.AM_EGG_CREAM)
 internal val newSnacks = listOf(Dinner.SN_BLUEBERRY_CUPS, Dinner.SN_CHICKEN_DIP)
 

@@ -176,7 +176,9 @@ internal fun coachForToday(
 ): CoachResult {
     val previousEffort=activity?.previousEffort(day,zone,recovery)
     val trend=if(manual==null && recovery.mode==CoachMode.AUTO && activity!=null &&
-        !activity.hasActivity && activity.records.isEmpty()) reactionTrend(day,activity.responses,decision) else null
+        !activity.hasActivity && activity.records.isEmpty()) {
+        reactionTrend(day,activity.responses,decision) ?: repeatedReports(day,activity.responses,decision)
+    } else null
     val fatigueReason = listOfNotNull(
         trend,
         previousEffort?.let { "Garmin včera • $it. Podle odhadu zátěže dnes bez rychlých úseků." },

@@ -8,3 +8,10 @@ internal val everydayOffers:Map<PantryItem,List<Shelf>> = mapOf(
     PantryItem.CAULIFLOWER to listOf(Shelf("100579745","450 g mražený",400,24.90)),
     PantryItem.QUARK to listOf(Shelf("130586082","250 g",250,19.90))
 )
+
+// Pollock yield after baking is estimated. Tuna uses the declared drained
+// weight, not the net contents including brine. Neither is dry pantry stock.
+internal val fishOffers:Map<PantryItem,List<Shelf>> = mapOf(
+    PantryItem.POLLOCK to listOf(Shelf("100579670","400 g mraženého filé",300,91.90,observed="2. 1. 2027")),
+    PantryItem.TUNA to listOf(Shelf("100758643","185 g včetně nálevu",130,45.90,observed="2. 1. 2027"))
+)

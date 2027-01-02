@@ -59,12 +59,7 @@ internal fun recoveryMap(day: LocalDate, history: CoachHistory?, diary: Map<Stri
             val sleep = history?.sleep?.get(next)
             appendLine("Spánek • " + if (sleep == null) "chybí měření" else
                 "nejvýše ${duration(sleep)}" + if (sleep < 420) " • pod 7 h" else "")
-            val report = diary["response.$next"]
-            val signals = listOfNotNull(
-                "málo energie".takeIf { report == "LOW" || diary["response.$next.energy"] == "LOW" },
-                "únava".takeIf { report == "TIRED" },
-                "bolest kolene".takeIf { diary["response.$next.knee"] == "PAIN" }
-            )
+            val signals = reportedSymptoms(next) { diary[it] as? String }
             appendLine("Hlášení • " + if (signals.isEmpty()) "bez záznamu" else signals.joinToString(", "))
         }
     }.trimEnd()

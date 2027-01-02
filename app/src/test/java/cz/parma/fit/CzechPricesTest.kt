@@ -13,7 +13,7 @@ class CzechPricesTest {
         week.length=14
         val meals=listOf(0L,1L,7L).associate { date.plusDays(it) to mapOf(MealSlot.LUNCH to batch) }
         val bills=week.weekBills(settings,meals)
-        assertEquals(22.90+54.98+3*8.99+159.90,bills[0],0.001)
+        assertEquals(15.90+54.98+3*8.99+159.90,bills[0],0.001)
         assertEquals(54.98+2*8.99,bills[1],0.001)
         assertEquals((900-bills[1])/6,week.groceryAllowance(date.plusDays(8),meals,settings)!!,0.001)
         assertEquals(120,week.stock[PantryItem.CHICKEN])

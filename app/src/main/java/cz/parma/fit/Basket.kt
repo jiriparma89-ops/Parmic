@@ -43,6 +43,7 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
     automatic:Boolean=false):List<Saving> {
     val limit=groceryGoal(settings) ?: return emptyList()
     val prices=weekBills(settings,menu)
+    val shop=settings.shop()
     val out=mutableListOf<Saving>()
     for((w,week) in days.chunked(7).withIndex()){
         val target=limit*week.size/7.0
@@ -61,6 +62,7 @@ internal fun WeekPlan.cheaperMeals(settings:Map<String,*>,
             for((slot,old) in meals) {
                 if(slot==MealSlot.LUNCH || slot==afterWorkout(day)?.slot || old.portions!=1 || (existing(day,slot)!=null && old.perPlate!=old.dish.grams)) continue
                 val best=options(slot,day).asSequence().filter { b ->
+                    (shop==null || b.perPlate.keys.all { food-> offers[food].orEmpty().any { it.source==shop } }) &&
                     b.dish !in used && (feedback[b.dish]?.first ?: MealReason.LIKE)==MealReason.LIKE &&
                     b.perPlate.values.sum()<=slot.massLimit() && abs(b.kcal-old.kcal)<=55 &&
                     kcal-old.kcal+b.kcal in minOf(kcal,goal.kcal*95/100)..goal.kcal &&
