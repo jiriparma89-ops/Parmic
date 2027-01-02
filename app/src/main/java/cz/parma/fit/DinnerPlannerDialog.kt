@@ -30,6 +30,26 @@ internal fun DinnerBatch.swapAmounts(shortage: Int): String {
         if (shortage == 0) "zásoby stačí $scope" else "chybí $shortage g $scope"
 }
 
+// Keep the draft private to this operation until the result is ready.
+// Cancelling closes the editor so its draft cannot be mutated during the search.
+private fun <T> Activity.computeMenu(owner:AlertDialog?, work:()->T, display:(T)->Unit) {
+    val progress=AlertDialog.Builder(this).setTitle("Počítám jídelníček")
+        .setMessage("Porovnávám porce, zásoby a ceny balení. Uložený plán se nezmění.")
+        .setCancelable(false)
+        .setNegativeButton("Zrušit a zavřít návrh") { _,_-> owner?.dismiss() }.show()
+    kotlin.concurrent.thread(name="Parmic-menu") {
+        val result=try { Result.success(work()) } catch(e:Exception) { Result.failure(e) }
+        runOnUiThread {
+            if(!isDestroyed && !isFinishing && progress.isShowing) {
+                progress.dismiss()
+                if(owner==null || owner.isShowing) result.fold(display) {
+                    Toast.makeText(this,"Výpočet se nezdařil. Uložená data zůstala zachována.",Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+}
+
 internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=null,training:Map<LocalDate,Int> = emptyMap(),onSave: () -> Unit = {}, activity: CoachActivity? = null, prefill: (MealSlot, DinnerBatch) -> Unit) {
     val prefs = diaryPrefs("dinnerPlanV1", Activity.MODE_PRIVATE)
     val today = LocalDate.now()
@@ -61,14 +81,6 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
     // Auto-fill the editable preview only. Until explicit save, even a conflicting
     // old plan remains intact in storage and can be reopened after a profile change.
     val length = if(month) 31 else plan.length
-    plan.length = 31
-    plan.automaticMeals(goals,training).forEach { (date,proposals) ->
-        val budget=DailyGoal.on(date,goals)?.kcal
-        if (budget != null) {
-            plan[date].keys.retainAll(plan.intake(date)?.recorded.orEmpty())
-            plan[date].putAll(proposals)
-        }
-    }
     plan.length = length
     val stock = plan.stock
     var day = swap?.date?.takeIf { it in plan.days } ?: today
@@ -243,26 +255,27 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             }
         }
         fun proposePeriod() {
-            val changes = plan.automaticMeals(goals,training).filterValues { it.isNotEmpty() }
-            val proposal = PeriodMeals(changes,datedShopping(plan.days.associateWith {
-                (changes[it] ?: plan.pending(it)).values.toList()
-            },stock,plan.expires))
-            val preview = plan.days.joinToString("\n\n") { date ->
-                val meals = proposal.changes[date]
-                val title = "${date.format(fmt)} • ${plan.schedule(date)}"
-                if (meals == null) "$title\nBeze změny • chybí cíl nebo příjem, případně není co doplnit do rozpočtu."
-                else title + "\n" + meals.entries.joinToString("\n") { (slot, batch) ->
-                    "${slot.label}${if (plan.afterWorkout(date)?.slot == slot) " po tréninku" else ""} • ${batch.dish.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
+            computeMenu(dialog, { plan.automaticMeals(goals,training).filterValues { it.isNotEmpty() } }) { changes ->
+                val proposal = PeriodMeals(changes,datedShopping(plan.days.associateWith {
+                    (changes[it] ?: plan.pending(it)).values.toList()
+                },stock,plan.expires))
+                val preview = plan.days.joinToString("\n\n") { date ->
+                    val meals = proposal.changes[date]
+                    val title = "${date.format(fmt)} • ${plan.schedule(date)}"
+                    if (meals == null) "$title\nBeze změny • chybí cíl nebo příjem, případně není co doplnit do rozpočtu."
+                    else title + "\n" + meals.entries.joinToString("\n") { (slot, batch) ->
+                        "${slot.label}${if (plan.afterWorkout(date)?.slot == slot) " po tréninku" else ""} • ${batch.dish.label} • ${batch.portions}× ${batch.perPlate.values.sum()} g ≈ ${batch.kcal} kcal na porci"
+                    }
                 }
+                val review = AlertDialog.Builder(this).setTitle("Návrh jídel na celé období")
+                    .setMessage("Přepíše jen nezapsaná jídla v návrhu pro uvedené dny. Před uložením zkontroluj porce i alergeny.\n\n$preview\n\nDokoupit na celé období\n${groceries(proposal.missing)}")
+                    .setNegativeButton("Zrušit", null)
+                if (proposal.changes.isNotEmpty()) review.setPositiveButton("Použít v návrhu") { _,_ ->
+                    proposal.changes.forEach { (date, meals) -> plan[date].putAll(meals) }
+                    render()
+                }
+                review.show()
             }
-            val review = AlertDialog.Builder(this).setTitle("Návrh jídel na celé období")
-                .setMessage("Přepíše jen nezapsaná jídla v návrhu pro uvedené dny. Před uložením zkontroluj porce i alergeny.\n\n$preview\n\nDokoupit na celé období\n${groceries(proposal.missing)}")
-                .setNegativeButton("Zrušit", null)
-            if (proposal.changes.isNotEmpty()) review.setPositiveButton("Použít v návrhu") { _,_ ->
-                proposal.changes.forEach { (date, meals) -> plan[date].putAll(meals) }
-                render()
-            }
-            review.show()
         }
         body.action("Týdenní rozpočet a ceny") {
             editGrocery(goals) { values ->
@@ -296,22 +309,23 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         val limit=groceryGoal(goals)
         if(limit!=null && plan.weeklyCosts(goals).withIndex().any { (i,c)->c>limit*minOf(7,plan.days.size-7*i)/7.0 }) {
             body.action("Najít levnější výměnu") {
-                val choices=plan.cheaperMeals(goals)
-                if(choices.isEmpty()) AlertDialog.Builder(this).setTitle("Levnější výměna nenalezena")
-                    .setMessage("Při zachování krabiček, omezení, přiměřených porcí a živin jsem nenašel levnější výměnu. Zkontroluj ceny balení a zásoby.")
-                    .setPositiveButton("Zavřít",null).show()
-                else AlertDialog.Builder(this).setTitle("Úspora za nákup • vyber jednu změnu")
-                    .setItems(choices.map { it.label() }.toTypedArray()) { _,i ->
-                        val choice=choices[i]
-                        AlertDialog.Builder(this).setTitle("Zkontroluj složení a stopy alergenů")
-                            .setMessage(choice.detail()).setNegativeButton("Zrušit",null)
-                            .setPositiveButton("Použít v návrhu") { _,_ ->
-                                if(plan.pending(choice.date)[choice.slot]==choice.old && plan.permits(choice.date,choice.next)) {
-                                    plan[choice.date][choice.slot]=choice.next
-                                    render()
-                                }
-                            }.show()
-                    }.setNegativeButton("Zrušit",null).show()
+                computeMenu(dialog, { plan.cheaperMeals(goals) }) { choices ->
+                    if(choices.isEmpty()) AlertDialog.Builder(this).setTitle("Levnější výměna nenalezena")
+                        .setMessage("Při zachování krabiček, omezení, přiměřených porcí a živin jsem nenašel levnější výměnu. Zkontroluj ceny balení a zásoby.")
+                        .setPositiveButton("Zavřít",null).show()
+                    else AlertDialog.Builder(this).setTitle("Úspora za nákup • vyber jednu změnu")
+                        .setItems(choices.map { it.label() }.toTypedArray()) { _,i ->
+                            val choice=choices[i]
+                            AlertDialog.Builder(this).setTitle("Zkontroluj složení a stopy alergenů")
+                                .setMessage(choice.detail()).setNegativeButton("Zrušit",null)
+                                .setPositiveButton("Použít v návrhu") { _,_ ->
+                                    if(plan.pending(choice.date)[choice.slot]==choice.old && plan.permits(choice.date,choice.next)) {
+                                        plan[choice.date][choice.slot]=choice.next
+                                        render()
+                                    }
+                                }.show()
+                        }.setNegativeButton("Zrušit",null).show()
+                }
             }
         }
         if (plan.days.all { plan.pending(it).isEmpty() }) body.note("Bez návrhů jídel • nákup nelze určit.")
@@ -498,9 +512,20 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             }
         }
     }
-    render()
-    dialog.show()
-    if(swap!=null) {
-        launchSwap?.invoke() ?: Toast.makeText(this,"Porce se změnila. Zkontroluj aktuální návrh.",Toast.LENGTH_LONG).show()
+    plan.length = 31
+    computeMenu(null, { plan.automaticMeals(goals,training) }) { changes ->
+        changes.forEach { (date,proposals) ->
+            val budget=DailyGoal.on(date,goals)?.kcal
+            if (budget != null) {
+                plan[date].keys.retainAll(plan.intake(date)?.recorded.orEmpty())
+                plan[date].putAll(proposals)
+            }
+        }
+        plan.length = length
+        render()
+        dialog.show()
+        if(swap!=null) {
+            launchSwap?.invoke() ?: Toast.makeText(this,"Porce se změnila. Zkontroluj aktuální návrh.",Toast.LENGTH_LONG).show()
+        }
     }
 }
