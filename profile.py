@@ -41,7 +41,7 @@ def menu_ready():
     raise RuntimeError("Vypršel čas výpočtu")
 
 def find(label, scroll=False, exact=False, attempts=None):
-    for i in range(attempts or (14 if scroll else 5)):
+    for i in range(attempts or (32 if scroll else 5)):
         tree=nodes()
         for n in reversed(tree):
             text=n.get('text','').casefold().strip()
@@ -51,7 +51,7 @@ def find(label, scroll=False, exact=False, attempts=None):
             if b-y>=22 and n.get("enabled")=="true":
                 return tree, ((x+r)//2,(y+b)//2)
         if scroll and i>=1:
-            shell('input','swipe',490,1590,490,930,480)
+            shell('input','swipe',490,1420,490,1120,730)
         time.sleep(1)
     raise RuntimeError('Not found '+label)
 
@@ -252,6 +252,7 @@ def check():
     tap("Plán na 31 dní",scroll=True)
     tap("Jídla a nákup")
     menu_ready()
+    find("Jídelníček od dneška",attempts=16)
     tap("Jeden obchod",scroll=True)
     tree,_=find("Týdenní košíky")
     assert "1. týden" in collect("compare",tree)
@@ -261,6 +262,7 @@ def check():
     tree,_=find("Návrh jídel na celé období",attempts=15)
     assert "Upřednostním Tesco" in collect("selection",tree)
     tap("Použít v návrhu")
+    find("Jídelníček od dneška",attempts=16)
     tap("Jeden obchod",scroll=True)
     tree,_=find("Týdenní košíky")
     assert "Nejlevnější kompletní nákup" in collect("one",tree)
@@ -270,6 +272,8 @@ def check():
     tree,_=find("Orientační ceny")
     assert "Tesco" in collect("catalog",tree)
     tap("Zavřít")
+    shell("input","swipe",490,900,490,1600,450)
+    time.sleep(2)
     tap("Týdenní rozpočet a ceny",scroll=True)
     tree,point=find("Bez limitu")
     collect("prices",tree)
