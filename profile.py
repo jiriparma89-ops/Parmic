@@ -200,7 +200,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="55":
+    if code=="56":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
@@ -224,11 +224,30 @@ def check():
         report=collect(tag,tree)
         assert all(w in report for w in ["Hmotnost","Do cíle","Kroky","Spánek","Sport","Připravenost"]),report
         print("PASS silhouette",tag,flush=True)
-    body("dark")
+    def graph(theme):
+        tap("Trénink")
+        tree,_=find("TRÉNINKOVÝ OBJEM",scroll=True)
+        for i in range(8):
+            row=next(n for n in tree if "TRÉNINKOVÝ OBJEM" in n.get("text",""))
+            x,y,r,b=map(int,re.findall('[0-9]+',row.get("bounds")))
+            if y<600: break
+            shell("input","swipe",490,1320,490,1080,750)
+            tree=nodes()
+        bar=next(n for n in tree if n.get("content-desc","").startswith("Týden 6 "))
+        x,y,r,b=map(int,re.findall('[0-9]+',bar.get("bounds")))
+        shell("input","tap",(x+r)//2,(y+b)//2)
+        time.sleep(1)
+        tree,_=find("Kardio 80 min")
+        text=collect("volume-"+theme,tree)
+        assert "Síla 40 min" in text and "312 min" in text,text
+        print("PASS 8 weeks and week 6 detail",theme,flush=True)
+    graph("dark")
     restart()
     tap("Světlý režim")
     time.sleep(6)
     find("Tmavý režim")
+    graph("light")
+    restart()
     body("light")
     tap("Hmotnost",scroll=True)
     tree,_=find("Vážení")
