@@ -19,7 +19,9 @@ private val modelPrices=mapOf(
     PantryItem.MUSHROOM to 120, PantryItem.SWEET_POTATO to 75, PantryItem.PASTA to 31,
     PantryItem.TURKEY to 248, PantryItem.COD to 285, PantryItem.PEPPER to 99,
     PantryItem.SPINACH to 79, PantryItem.ONION to 30, PantryItem.GARLIC to 170,
-    PantryItem.BEEF to 338, PantryItem.PORK to 230
+    PantryItem.BEEF to 338, PantryItem.PORK to 230,
+    PantryItem.PEAS to 69, PantryItem.BULGUR to 22, PantryItem.BEANS to 32,
+    PantryItem.CAULIFLOWER to 62, PantryItem.QUARK to 80
 )
 internal fun groceryGoal(settings:Map<String,*>) =
     (settings["grocery.week"] as? String)?.toIntOrNull()?.takeIf { it in 1..100000 }

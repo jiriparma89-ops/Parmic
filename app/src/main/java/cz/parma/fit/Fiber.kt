@@ -37,6 +37,11 @@ private val fiber100 = mapOf(
     PantryItem.GARLIC to 2.1, // 169230
     PantryItem.BEEF to 0.0, // 174028
     PantryItem.PORK to 0.0, // 168250
+    PantryItem.PEAS to 4.5, // 170017
+    PantryItem.BULGUR to 4.5, // 170287
+    PantryItem.BEANS to 7.4, // 175194
+    PantryItem.CAULIFLOWER to 2.7, // 170399
+    PantryItem.QUARK to 0.0, // plain milk and starter, no plant ingredients
 )
 internal val DinnerBatch.fiberTenths:Int? get() {
     var sum=0.0

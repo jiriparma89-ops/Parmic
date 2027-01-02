@@ -10,6 +10,11 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     fun names(item:PantryItem,vararg terms:String){
         (terms.toList()+item.label).forEach { put(term(it),setOf(item)) }
     }
+    names(PantryItem.BULGUR,"bulgur","pšeničný bulgur")
+    names(PantryItem.QUARK,"tvaroh","tvarohu","polotučný tvaroh")
+    names(PantryItem.PEAS,"hrách","hrášek","hrachu","hrášku","zelený hrášek")
+    names(PantryItem.BEANS,"fazole","fazol","fazolí","červené fazole","fazole červené","kidney")
+    names(PantryItem.CAULIFLOWER,"květák","květáku","karfiol")
     names(PantryItem.CARROT,"mrkev","mrkve")
     names(PantryItem.BROCCOLI,"brokolice","brokolici")
     names(PantryItem.BUCKWHEAT,"pohanka","pohanku")
@@ -42,14 +47,14 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
     names(PantryItem.TOMATO,"rajče","rajčata","rajčatům")
     names(PantryItem.POTATO,"brambor","brambory")
     names(PantryItem.CUCUMBER,"okurka","okurky","okurku")
-    names(PantryItem.YOGURT,"jogurt","laktóza","laktózu","mléko","mléčné výrobky","intolerance laktózy","mléčná bílkovina")
+    names(PantryItem.YOGURT,"jogurt")
     names(PantryItem.OATS,"oves","ovesné vločky","vločky")
     names(PantryItem.BANANA,"banán","banány")
     names(PantryItem.APPLE,"jablko","jablka")
     names(PantryItem.EGG,"vejce","vajíčko","vajíčka","vaječný bílek")
     names(PantryItem.RYE,"žito","žitný chléb","chléb","chleba")
-    for(word in listOf("lepek","celiakie","gluten","pšenice","semolina","durum","pšeničná mouka")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS,PantryItem.PASTA))
-    put("lusteniny",setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS))
+    for(word in listOf("lepek","celiakie","gluten","pšenice","semolina","durum","pšeničná mouka")) put(term(word),setOf(PantryItem.RYE,PantryItem.OATS,PantryItem.PASTA,PantryItem.BULGUR))
+    put("lusteniny",setOf(PantryItem.LENTILS,PantryItem.CHICKPEAS,PantryItem.PEAS,PantryItem.BEANS))
     put("ovoce",setOf(PantryItem.APPLE,PantryItem.BANANA,PantryItem.BLUEBERRY))
     // No direct source in this catalog. Exclude bread with unspecified add-ins.
     for(name in listOf("mák","mák setý","ořechy","skořápkové plody","vlašský ořech","vlašské ořechy",
@@ -70,8 +75,8 @@ private val ingredients=buildMap<String,Set<PantryItem>> {
         "mandlí","mandlová mouka","mandlový olej","buráky","arašídové máslo","arašídů",
         "jahod","jahodu","broskví","broskev obecná","hrušku","sezamu","tahini"
     )) put(term(name),emptySet())
-    for(name in listOf("syrovátka","kasein","mléka","mléčné bílkoviny","sušené mléko"))
-        put(term(name),setOf(PantryItem.YOGURT,PantryItem.COTTAGE))
+    for(name in listOf("laktóza","laktózu","mléko","mléčné výrobky","intolerance laktózy","mléčná bílkovina","syrovátka","kasein","mléka","mléčné bílkoviny","sušené mléko"))
+        put(term(name),setOf(PantryItem.YOGURT,PantryItem.COTTAGE,PantryItem.QUARK))
     for(name in listOf("vajec","vaječný žloutek","vaječná bílkovina","bílek","žloutek"))
         put(term(name),setOf(PantryItem.EGG))
 }
@@ -103,7 +108,8 @@ internal fun restrictions(text:String):Restrictions {
     return Restrictions(blocked,unknown)
 }
 
-private val kitchenBasics=setOf(PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
+private val kitchenBasics=setOf(PantryItem.PEAS,PantryItem.BULGUR,PantryItem.BEANS,PantryItem.CAULIFLOWER,PantryItem.QUARK,
+    PantryItem.BEEF,PantryItem.PORK,PantryItem.COD,PantryItem.TURKEY,PantryItem.SPINACH,
     PantryItem.PEPPER,PantryItem.GARLIC,PantryItem.ONION)
 internal val extraFoods = kitchenBasics + setOf(PantryItem.CHICKEN, PantryItem.OIL, PantryItem.COTTAGE, PantryItem.SEEDS,
     PantryItem.CARROT, PantryItem.BROCCOLI, PantryItem.BUCKWHEAT, PantryItem.BLUEBERRY,
@@ -138,7 +144,7 @@ internal val CoreProfile.menuFoods get() = when {
 }
 internal val CoreProfile.blocked: Set<PantryItem> get() {
     val strict=excluded+medical.blocked
-    val dairy=if(PantryItem.YOGURT in strict) setOf(PantryItem.COTTAGE) else emptySet()
+    val dairy=if(PantryItem.YOGURT in strict) setOf(PantryItem.COTTAGE,PantryItem.QUARK) else emptySet()
     // The catalog has no complete bill of ingredients for purchased bread.
     val composite=if(excluded.isNotEmpty() || customRestrictions.isNotBlank() ||
         foodRules.allergies.isNotBlank() || foodRules.intolerances.isNotBlank()) setOf(PantryItem.RYE) else emptySet()

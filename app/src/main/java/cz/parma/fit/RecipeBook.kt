@@ -4,6 +4,10 @@ import android.app.AlertDialog
 import java.time.LocalDate
 
 internal val Dinner.inspiration:String get() {
+    if(this==Dinner.VALUE_QUARK_PASTA)
+        return "Vlastní recept Parmicu. Odhad podle USDA FoodData Central a etikety tvarohu • https://nakup.itesco.cz/shop/cs-CZ/products/130586082"
+    if(this==Dinner.VALUE_BEAN_CHILLI || this==Dinner.VALUE_PEA_MASH || this==Dinner.VALUE_TURKEY_BULGUR)
+        return "Vlastní recept Parmicu. Nutriční odhad podle USDA FoodData Central • https://fdc.nal.usda.gov/"
     val source=when {
         this==Dinner.VALUE_SPINACH_BAKE -> "NHS • https://www.nhs.uk/healthier-families/recipes/pasta-vegetable-cheese-wedges/"
         this==Dinner.VALUE_COD_PIE -> "NHS • https://www.nhs.uk/healthier-families/recipes/fabulous-fish-pie/"
