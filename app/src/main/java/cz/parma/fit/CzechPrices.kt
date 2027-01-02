@@ -64,7 +64,7 @@ private val moreTesco=mapOf(
 internal val offers by lazy {
     PantryItem.entries.mapNotNull { item ->
         val all=listOfNotNull(original[item],moreTesco[item])+everydayOffers[item].orEmpty()+fishOffers[item].orEmpty()+
-            chainOffers[item].orEmpty()+onlineOffers[item].orEmpty()
+            chainOffers[item].orEmpty()+onlineOffers[item].orEmpty()+lidlOffers[item].orEmpty()
         if(all.isEmpty()) null else item to all.distinctBy { it.url to it.retail }
     }.toMap()
 }

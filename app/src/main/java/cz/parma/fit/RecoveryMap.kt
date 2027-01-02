@@ -6,19 +6,24 @@ import java.time.format.DateTimeFormatter
 // Count confirmed guided sessions only. Never add Health Connect minutes or estimates.
 // An older Preview only kept one confirmation per day. Use that as a fallback,
 // never as a second confirmation on a day covered by individual snapshots.
-internal fun recoveryMap(day: LocalDate, history: CoachHistory?, diary: Map<String,*>,
-    guided: Map<String,*>): String {
-    data class Row(val day: LocalDate, val minutes: Int, val focus: Int?, val ids: List<String>)
-    val start = day.minusDays(27)
-    val sessions = guided.entries.mapNotNull { (key,value) ->
+internal fun confirmedSessions(start:LocalDate, day:LocalDate, guided:Map<String,*>) =
+    guided.entries.mapNotNull { (key,value) ->
         if (!key.startsWith("session.")) return@mapNotNull null
         val id = key.removePrefix("session.").toLongOrNull() ?: return@mapNotNull null
         val session = GuidedSession.decode(value as? String ?: return@mapNotNull null) ?: return@mapNotNull null
         if (session.startedAt != id || session.day !in start..day ||
             session.skippedIndices.isNotEmpty() || session.plan.mode == null) return@mapNotNull null
-        id to Row(session.day,session.plan.totalSeconds / 60,session.plan.focus,
+        session
+    }.distinctBy { it.startedAt }
+
+internal fun recoveryMap(day: LocalDate, history: CoachHistory?, diary: Map<String,*>,
+    guided: Map<String,*>): String {
+    data class Row(val day: LocalDate, val minutes: Int, val focus: Int?, val ids: List<String>)
+    val start = day.minusDays(27)
+    val sessions = confirmedSessions(start,day,guided).map { session ->
+        Row(session.day,session.plan.totalSeconds / 60,session.plan.focus,
             session.plan.steps.mapNotNull { it.moveId }.distinct())
-    }.distinctBy { it.first }.map { it.second }
+    }
     val legacy = recentCompletions(day.plusDays(1)) { guided[it] as? String }
         .filter { old -> sessions.none { it.day == old.day } }
         .map { old -> Row(old.day,old.minutes, (guided["focus.${old.day}"] as? String)?.toIntOrNull(),
