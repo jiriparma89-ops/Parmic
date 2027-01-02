@@ -5,7 +5,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell
 adb shell settings put global auto_time_zone 0
 adb shell cmd alarm set-timezone Europe/London
 adb shell date
-old=54
+old=55
 adb install old.apk
 dir=shared_prefs
 adb shell run-as "$pkg" mkdir -p "$dir"
@@ -48,8 +48,8 @@ ET.ElementTree(plan).write("dinnerPlanV1.xml")
 PY2
 for name in parma_fit parmic_manual_weight_kg guided_session_v1 dinnerPlanV1; do adb shell -T run-as "$pkg" tee "$dir/$name.xml" < "$name.xml" >/dev/null; done
 for perm in READ_SLEEP READ_STEPS READ_HEART_RATE READ_EXERCISE READ_DISTANCE READ_ACTIVE_CALORIES_BURNED; do adb shell pm grant "$pkg" android.permission.health.$perm || echo "grant unavailable"; done
-for code in "$old" 55; do
- if [ "$code" = 55 ]; then adb install -r dist/Parmic-Preview.apk; fi
+for code in "$old" 56; do
+ if [ "$code" = 56 ]; then adb install -r dist/Parmic-Preview.apk; fi
  adb shell dumpsys package "$pkg" > package$code
  grep "versionCode=$code " package$code
  grep -E 'health.READ_(SLEEP|STEPS|HEART_RATE|EXERCISE|DISTANCE|ACTIVE_CALORIES_BURNED): granted=' package$code | sed 's@, flags=.*@@' | sort > permissions$code || true
@@ -65,13 +65,13 @@ for code in "$old" 55; do
   adb exec-out run-as "$pkg" cat "$dir/$name.xml" > "$name$code.xml"
  done
 done
-cmp permissions$old permissions55
+cmp permissions$old permissions56
 python3 - "$old" <<'PY'
 import sys,xml.etree.ElementTree as ET
 for name in ['parma_fit','parmic_manual_weight_kg','guided_session_v1','dinnerPlanV1']:
  def fields(s): return {x.get('name'):x.text for x in ET.parse(name+s+'.xml').getroot()}
  for key,value in fields('').items():
-  assert value==fields('55')[key]==fields(sys.argv[1])[key]
+  assert value==fields('56')[key]==fields(sys.argv[1])[key]
   print(key,'PASS')
 PY
 adb shell am start -W -n "$pkg/cz.parma.fit.MainActivity"

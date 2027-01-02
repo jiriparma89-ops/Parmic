@@ -1,7 +1,7 @@
-name: Signed Preview 54 to 55 • existing profile
+name: Signed Preview 55 to 56 • existing profile
 on:
   push:
-    branches: [cloud/upgrade113]
+    branches: [cloud/upgrade114]
 permissions:
   actions: read
   contents: read
@@ -18,11 +18,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for i in {1..75}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/53279886732 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
-          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/53279886732 --jq '.head_sha + ":" + .conclusion')" = "c567bd4a98c3d3bd4ff091755d5fc0c408d82f23:success"
-          gh run download 53279886732 -n Parmic-Preview-0.8.26-55-c567bd4a98c3d3bd4ff091755d5fc0c408d82f23 -D dist
-          gh release download preview-v0.8.25 -p Parmic-Preview.apk -O old.apk
-          echo '95d2d4e6d38a8ead7ae73dbaff31b6ae1d2894841edb225b36fc4f34d6dabfde  old.apk' | sha256sum -c -
+          for i in {1..75}; do state=$(gh api repos/jiriparma89-ops/Parmic/actions/runs/53288004786 --jq .status); if [ "$state" = completed ]; then break; fi; sleep 12; done
+          test "$(gh api repos/jiriparma89-ops/Parmic/actions/runs/53288004786 --jq '.head_sha + ":" + .conclusion')" = "197576f4da95cd25130d3d6f605afd049447b27a:success"
+          gh run download 53288004786 -n Parmic-Preview-0.8.27-56-197576f4da95cd25130d3d6f605afd049447b27a -D dist
+          gh release download preview-v0.8.26 -p Parmic-Preview.apk -O old.apk
+          echo '982d2f952dc444b908286ac50e36cd44058a64d1fc41998631a4320b56925cfb  old.apk' | sha256sum -c -
           (cd dist && sha256sum -c Parmic-Preview.apk.sha256)
           cat dist/Parmic-Preview.apk.sha256
           unzip -p dist/Parmic-Preview.apk "classes*.dex" | strings > symbols
@@ -31,7 +31,7 @@ jobs:
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           for a in old.apk dist/Parmic-Preview.apk; do "$bt/apksigner" verify --print-certs "$a" | grep -F "certificate SHA-256 digest: 54ba8f16ad5971052e65e86ba3c3a76366e381341b961316d082362af21b2872"; "$bt/aapt" dump permissions "$a" > "$a.perm"; done
           "$bt/aapt" dump badging dist/Parmic-Preview.apk > badging
-          grep -F "package: name='cz.parma.fit.preview' versionCode='55' versionName='0.8.26-preview'" badging
+          grep -F "package: name='cz.parma.fit.preview' versionCode='56' versionName='0.8.27-preview'" badging
           diff -u old.apk.perm dist/Parmic-Preview.apk.perm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
