@@ -200,7 +200,7 @@ def check():
     collect("home",tree)
     print("PASS enabled start on stored profile",code,flush=True)
     find("Aktivní regenerace")
-    if code=="55":
+    if code=="56":
         tap("Plán na 31 dní",scroll=True)
         open_date(date.fromisoformat(today))
         tap("Jídla")
