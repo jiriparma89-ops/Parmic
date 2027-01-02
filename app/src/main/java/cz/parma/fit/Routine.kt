@@ -41,7 +41,7 @@ internal fun repeatedMild(day:LocalDate, mode:CoachMode?, mix:Mix, read:(String)
 // Confirmed history drives rotation so repeatedly opening the app never advances a circuit.
 internal fun adaptRoutine(plan:GuidedPlan,day:LocalDate,read:(String)->String?)=adaptRoutine(plan,day,read,null)
 
-internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, phase:TrainingPhase?, rotationOffset:Int = 0, priorStyle:String?=previousStyle(day,plan.mode,read)): GuidedPlan {
+internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> String?, phase:TrainingPhase?, rotationOffset:Int = 0, priorStyle:String?=previousStyle(day,plan.mode,read), evidenceDay:LocalDate=day): GuidedPlan {
     val mix = plan.mix ?: return plan
     if (plan.focus != null || plan.steps.size < 5 || plan.totalSeconds != mix.total * 60) return plan
     val dates = (1L..28L).map { day.minusDays(it) }
@@ -103,10 +103,11 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
     val technique = light && next >= 2 && phase != TrainingPhase.RECOVERY && !kneeConcern && priorStyle!="interval"
     // Vary the length, never the prescribed speed or the upper heart limit.
     // The projected circuit can rotate the pattern but cannot unlock intervals.
-    val wave = intervals && mix.strength==20 && next>=2
+    val dose = if(intervals && mix.strength==20) tempoProgress(evidenceDay,plan.mode,read) else null
+    val wave = intervals && mix.strength==20 && next>=2 && (dose==null || dose.minutes==5)
     val steps = buildList {
         if (mix.strength == 20 && plan.mode!=null) {
-            addAll(hourCardio(plan.mode,intervals,technique,wave))
+            addAll(hourCardio(plan.mode,intervals,technique,wave,dose?.minutes ?: 5))
         } else if ((phase!=null || easeAfterFeedback) && plan.mode!=null) {
             addAll(mixedSteps(plan.mode,mix.cardio,mix.strength,mix.variant,true).take(3))
         } else addAll(plan.steps.take(3))
@@ -143,6 +144,7 @@ internal fun adaptRoutine(plan: GuidedPlan, day: LocalDate, read: (String) -> St
         mix.strength!=20 -> ""
         technique -> "Technika bez zvyšování intenzity • čtyřikrát šest minut lehce a dvě minuty volně. "
         wave -> WAVE_NOTE
+        dose!=null -> "\n${dose.note}\n"
         intervals -> "Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. "
         priorStyle=="interval" -> "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost. "
         else -> "Souvislé lehké kardio pro vytrvalost. "
@@ -168,5 +170,5 @@ internal fun GuidedPlan.easyHour(): GuidedPlan? {
         }
     }
     return copy(steps=slow + circuit,easy=true,title=title.replace(TrainingLoad.TEMPO.label,TrainingLoad.LIGHT.label),
-        note=note.replace(WAVE_NOTE,"Souvislé lehké kardio pro vytrvalost. ").replace("Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. ","Souvislé lehké kardio pro vytrvalost. ").replace("Síla • 25 s pohybu a 35 s pauzy.","Lehká varianta • 20 s pohybu a 40 s pauzy.").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
+        note=note.lines().filterNot { it.startsWith(TEMPO_PROGRESS) }.joinToString("\n").replace(WAVE_NOTE,"Souvislé lehké kardio pro vytrvalost. ").replace("Střídání tempa • čtyři úseky po pěti minutách s volnější jízdou nebo chůzí. ","Souvislé lehké kardio pro vytrvalost. ").replace("Síla • 25 s pohybu a 35 s pauzy.","Lehká varianta • 20 s pohybu a 40 s pauzy.").replace("Lehce, 30 s pohybu a 30 s pauzy.","Velmi lehce, 20 s pohybu a 40 s pauzy."))
 }

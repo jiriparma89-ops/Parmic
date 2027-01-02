@@ -185,7 +185,7 @@ internal fun trainingWeek(
                 } else {
                     val draft = mixedPlan(heading,mode,budget,!tempo,
                         "$condition$why $intensity Před startem rozhodne aktuální regenerace.").copy(target=target)
-                    if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits,styles[mode] ?: previousStyle(today,mode,::read))
+                    if (profile == null) draft else adaptRoutine(draft,day,::read,phase,circuits,styles[mode] ?: previousStyle(today,mode,::read),evidenceDay=today)
                 }
             }
         }

@@ -7,7 +7,7 @@ import kotlin.math.*
 
 internal enum class TrainingPhase(val label:String,val aim:String) {
     BASE("Základ","Udrž pravidelný pohyb a nacvič techniku. Při hodinové sestavě lehké kardio a intervaly 20/40 s."),
-    CARDIO("Vytrvalost","Při dobré regeneraci čtyři úseky po 5 min v hovorném tempu. Síla zůstane na 20/40 s."),
+    CARDIO("Vytrvalost","Při dobré regeneraci čtyři úseky po 2–5 min v hovorném tempu podle dosavadní zátěže. Síla zůstane na 20/40 s."),
     STRENGTH("Síla","Kardio zvolna. Při dobré regeneraci přejdi na 25 s cviku a 35 s pauzy, bez přidávání odporu."),
     RECOVERY("Odlehčení","Zvolni, nech delší pauzy a vynech náročné intervaly. Při bolesti či únavě odpočívej.")
 }

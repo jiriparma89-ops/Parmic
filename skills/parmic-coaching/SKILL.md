@@ -42,3 +42,9 @@ Odborné podklady a hranice doporučení najdeš v [revizi podkladů](../../docs
 
 - Porovnání 7 a 21 dní dál vyžaduje doložený spánek. Samostatně zkontroluj dvě poslední jednoznačné aktivity stejné kategorie v předchozích sedmi dnech. Pokud po obou následující den existuje hlášení únavy, malé energie nebo bolesti, zmírni automatické tempo bez přidávání minut. Uveď skutečně hlášené příznaky. Chybějící hlášení nedokládá dobrou regeneraci. Samotné doplnění spánku neruší hlášení.
 - Místní konzervativní pravidlo bez klinické validace vychází z omezení v revizích 2 a 5. Neurčuj příčinu potíží. Zachovej přednost aktuální bolesti, výrazné únavy a běžící sestavy. Ověř v ReactionTrendTest včetně duplicit a opravy hlášení.
+
+## Revize 7 • poměr tempa a uvolnění během 40 + 20
+
+- Nejprve ověř dnešní bezpečnost a schválení intervalů. Na pásu a kole posuzuj samostatně jen potvrzené intervalové hodiny 40 + 20 za 28 dní označené „akorát“ či „příliš lehké“. Regenerační, přeskočené či nenahlášené výkony, hodinky a kalendář samy o sobě postup nepotvrzují. Po těžkém hodnocení či hlášených potížích následující den nezařazuj dřívější sestavy jako důkaz pro zvýšení. Nepředpokládej dobrou regeneraci z chybějícího hlášení.
+- Při již schválené hodině začni čtyřmi cykly 2 + 6 minut. Po jedné dobře hodnocené intervalové hodině za 14 dní lze přejít na 3 + 5. Dvě s odstupem nejméně týdne dovolí 4 + 4. Alespoň tři během nejméně 14 dní dovolí původních 5 + 3 nebo vlnu. Zachovej 5 minut zahřátí, 3 minuty zvolnění, osobní hranice, konverzační námahu a 20 minut silového bloku. Žádné postupné zrychlování stroje.
+- Prahy jsou místní heuristika pro dávkování zátěže, nikoli fyziologické měření. Obecný rámec vychází z dřívější [rešerše NZIP, CDC a NHS](../../docs/COACH_EVIDENCE.md). Ověř v TempoProgressTest včetně střídání strojů, lehčí varianty, hlasu a neměnného spuštěného plánu.

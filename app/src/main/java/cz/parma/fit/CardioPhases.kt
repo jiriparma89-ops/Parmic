@@ -34,7 +34,7 @@ internal fun previousStyle(day:LocalDate,mode:CoachMode?,read:(String)->String?)
 
 internal const val WAVE_NOTE = "Vlna tempa • úseky 3, 4, 5 a 4 minuty. Po každém čtyři minuty volně. Mění se délka, rychlost nezvyšuj. "
 
-internal fun hourCardio(mode:CoachMode,intervals:Boolean, technique:Boolean=false, wave:Boolean=false):List<GuidedStep> = buildList {
+internal fun hourCardio(mode:CoachMode,intervals:Boolean, technique:Boolean=false, wave:Boolean=false,tempoMinutes:Int=5):List<GuidedStep> = buildList {
     val bike=mode==CoachMode.BIKE
     val gentle=if(bike) "Vsedě s minimálním odporem, zkus 55–65 otáček za minutu."
         else "Po rovině 3–4 km/h nebo pomaleji."
@@ -44,10 +44,10 @@ internal fun hourCardio(mode:CoachMode,intervals:Boolean, technique:Boolean=fals
     if(intervals) repeat(4) { i ->
         val pace=if(bike) "Vsedě 70–80 otáček za minutu s lehkým odporem."
             else "Chůze 4–5 km/h po rovině. Sklon nejvýš 1 % jen při bezpečně zvládnuté chůzi bez bolesti."
-        val work=if(wave) listOf(3,4,5,4)[i]*60 else 300
+        val work=if(wave) listOf(3,4,5,4)[i]*60 else tempoMinutes.coerceIn(2,5)*60
         val title=if(wave) "Vlna tempa" else "Tempo"
         add(GuidedStep("$title • ${i+1}/4",work,"$pace Mluv v celých větách. Při bolesti zastav.",cardio=CardioPhase.TEMPO))
-        add(GuidedStep("Volně • ${i+1}/4",if(wave) 240 else 180,"$gentle Uklidni dech.",cardio=CardioPhase.FLOAT))
+        add(GuidedStep("Volně • ${i+1}/4",if(wave) 240 else 480-work,"$gentle Uklidni dech.",cardio=CardioPhase.FLOAT))
     } else if (technique) repeat(4) { i ->
         val cue=if (bike) listOf("Povol ramena a stisk řídítek.","Šlapej plynule bez tlačení do pedálů.",
             "Drž pánev klidně na sedle.","Zkontroluj, zda dýcháš volně.")

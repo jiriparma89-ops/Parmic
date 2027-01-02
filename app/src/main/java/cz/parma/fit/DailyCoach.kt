@@ -480,7 +480,8 @@ internal fun coachForToday(
             proposed.mix.total == 60 -> if (personalized.easy) "Podle výdrže v profilu 60 minut lehce včetně pauz."
                 else if (WAVE_NOTE in personalized.note) "Po zvládnutých sestavách střídáš úseky 3, 4, 5 a 4 minuty se čtyřmi minutami volně."
                 else if (personalized.steps.any { it.cardio==CardioPhase.TEMPO })
-                    "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
+                    personalized.note.lineSequence().firstOrNull { it.startsWith(TEMPO_PROGRESS) }
+                        ?: "Po dvou zvládnutých hodinách střídáš tempo 5 a 3 min."
                 else "Po intervalech na stejném stroji dnes rovnoměrná vytrvalost."
             proof!=null && proposed.note.startsWith("Podle dvou") -> proposed.note.substringBefore(". ")+"."
             capacity != null && proposed.mix.total == capacity -> "Výdrž v profilu je $capacity minut. Pokud už bezpečně zvládáš více, uprav výdrž v profilu."
