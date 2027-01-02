@@ -6,15 +6,16 @@ import java.time.LocalDate
 // Observation date, not guaranteed validity. Retail weight and the estimated
 // yield in the exact state used by DinnerBatch must not be interchanged.
 internal const val checkedPrices="1. 1. 2027"
-internal data class Shelf(val id:String,val retail:String,val usable:Int,val czk:Double,val dry:Boolean=false) {
-    val source get()=if(id=="seed") "Grizly" else "Tesco ČR"
-    val url get()=if(id=="seed") "https://www.grizly.cz/grizly-slunecnicova-seminka-loupana-1000-g"
+internal data class Shelf(val id:String,val retail:String,val usable:Int,val czk:Double,val dry:Boolean=false,
+    val store:String?=null,val link:String?=null) {
+    val source get()=store ?: if(id=="seed") "Grizly" else "Tesco ČR"
+    val url get()=link ?: if(id=="seed") "https://www.grizly.cz/grizly-slunecnicova-seminka-loupana-1000-g"
         else "https://nakup.itesco.cz/shop/cs-CZ/products/$id"
     val pack=Pack(usable,czk)
     val label get()="$retail • ${money(czk)} • využitelné ≈ $usable g"
 }
 internal fun money(value:Double)="%.2f Kč".format(java.util.Locale.forLanguageTag("cs-CZ"),value)
-internal val shelf=mapOf(
+private val original=mapOf(
     RICE to Shelf("100501435","1 kg suché",2500,29.90,true),
     CHICKPEAS to Shelf("100547244","500 g suché",1100,33.90,true),
     TOMATO to Shelf("212691635","1 kg",1000,79.90),
@@ -41,8 +42,44 @@ internal val shelf=mapOf(
     BEEF to Shelf("120843968","500 g syrové",375,159.90),
     PORK to Shelf("218361471","400 g syrové",300,103.96)
 )
-internal fun PantryItem.reference(settings:Map<String,*>):Shelf? =
-    if(listOf("grocery.$name","grocery.pack.$name","grocery.cost.$name").any { !((settings[it] as? String).isNullOrBlank()) }) null else shelf[this]
+// A loose item uses the order increment quoted by the store. Yield is
+// an estimate in recipe units, not a nutritional substitution.
+private val moreTesco=mapOf(
+    BANANA to Shelf("212690126","cca 170 g se slupkou",110,6.82),
+    APPLE to Shelf("214948058","cca 150 g s jádřincem",135,5.99),
+    SWEET_POTATO to Shelf("212691529","cca 500 g syrové",380,29.95),
+    PEPPER to Shelf("105010145","kapie cca 220 g",180,22.38),
+    TOMATO to Shelf("105005185","cca 100 g volně",100,8.99),
+    CARROT to Shelf("212691581","cca 220 g volně",210,5.45),
+    POTATO to Shelf("212781145","cca 250 g volně",210,6.23),
+    CHICKEN to Shelf("205389945","cca 250 g syrové volně",187,54.98),
+    YOGURT to Shelf("220021246","400 g",400,17.90),
+    EGG to Shelf("212430203","6 ks M",300,49.90),
+    BLUEBERRY to Shelf("212693585","125 g • před slevou",125,59.90),
+    RYE to Shelf("130380457","250 g",250,29.90),
+    OIL to Shelf("219037702","750 ml",682,249.90,true)
+)
+internal val offers by lazy {
+    PantryItem.entries.mapNotNull { item ->
+        val all=listOfNotNull(original[item],moreTesco[item])+everydayOffers[item].orEmpty()+
+            chainOffers[item].orEmpty()+onlineOffers[item].orEmpty()
+        if(all.isEmpty()) null else item to all.distinctBy { it.url to it.retail }
+    }.toMap()
+}
+internal val shelf by lazy { offers.mapValues { it.value.first() } }
+
+internal fun PantryItem.listings(settings:Map<String,*>):List<Shelf> =
+    if(listOf("grocery.$name","grocery.pack.$name","grocery.cost.$name").any { !((settings[it] as? String).isNullOrBlank()) }) emptyList()
+    else offers[this].orEmpty()
+
+internal fun PantryItem.reference(settings:Map<String,*>,need:Int=1):Shelf? =
+    listings(settings).minByOrNull { it.pack.count(need)*it.czk }
+
+internal fun List<Pack>.checkout(need:Int):Double =
+    if(need<=0) 0.0 else minOf { it.count(need)*it.crowns }
+
+internal fun List<Pack>.added(needed:Int,already:Int):Double =
+    if(needed<=0) 0.0 else checkout(already+needed)-checkout(already)
 
 internal fun PantryItem.origin(settings:Map<String,*>):String {
     reference(settings)?.let { return "Orientační • ${it.source} • $checkedPrices" }
@@ -64,17 +101,15 @@ internal fun datedPrices(previous:Map<String,*>,values:Map<String,String>,date:L
 
 // Carry only unused shelf-stable retail ingredients. Never create a cooked
 // leftover in the pantry, or assume an opened chilled package lasts a month.
-internal fun pricedWeeks(needs:List<Map<PantryItem,Int>>,settings:Map<String,*>):List<Map<PantryItem,Int>> {
-    val remaining=mutableMapOf<PantryItem,Int>()
-    return needs.map { week -> week.mapValues { (item,g) ->
-        val ref=item.reference(settings)
-        if(ref?.dry!=true) g else {
-            val available=remaining[item] ?: 0
-            val buy=(g-available).coerceAtLeast(0)
-            remaining[item]=available+ref.pack.count(buy)*ref.usable-g
-            buy
-        }
+internal fun pricedWeeks(needs:List<Map<PantryItem,Int>>,settings:Map<String,*>,
+    remaining:MutableMap<PantryItem,Int> = mutableMapOf()):List<Map<PantryItem,Int>> =
+    needs.map { week -> week.mapValues { (item,g) ->
+        val available=remaining[item] ?: 0
+        val buy=(g-available).coerceAtLeast(0)
+        val ref=item.reference(settings,buy)
+        remaining[item]=(available-g).coerceAtLeast(0) +
+            if(ref?.dry==true) ref.pack.count(buy)*ref.usable-buy else 0
+        buy
     } }
-}
 internal fun WeekPlan.weekBills(settings:Map<String,*>,menu:Map<LocalDate,Map<MealSlot,DinnerBatch>>) =
     pricedWeeks(baskets(menu),settings).map { basketCost(it,settings) }

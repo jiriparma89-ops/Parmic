@@ -56,7 +56,7 @@ internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
         }
         appendLine()
     }
-    append("Po odečtení zásob • vlastní ceny, orientační balení a model za gram. Přes týdny počítám pouze zbytek suchých surovin z katalogu a oleje při dodržení trvanlivosti. Ověř etiketu a skladování. Limit je orientační.")
+    append("Po odečtení zásob • vlastní ceny, orientační balení a model za gram. Přes týdny počítám pouze zbytek suchých surovin z katalogu a oleje při dodržení trvanlivosti. Ověř etiketu a skladování. Výběr může kombinovat různé obchody. Doprava a minimální objednávky nejsou zahrnuty.")
 }
 
 internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,String>)->Unit) {
@@ -83,8 +83,8 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
     for(item in PantryItem.entries) {
         number("grocery.${item.name}",item.label,"Vlastní Kč/kg")
         note(item.origin(settings))
-        val ref=shelf[item]
-        note(if(ref==null) "Výchozí model • ${modelPrices.getValue(item)} Kč/kg" else "Katalog • ${ref.source} • $checkedPrices\n${ref.label}\n${ref.url}")
+        val ref=item.reference(settings) ?: shelf[item]
+        note(if(ref==null) "Výchozí model • ${modelPrices.getValue(item)} Kč/kg" else "Příklad balení • ${ref.source} • $checkedPrices\n${ref.label}\n${ref.url}")
         number("grocery.pack.${item.name}","Balení v g","Volitelně")
         number("grocery.cost.${item.name}","Cena balení v Kč","Volitelně")
     }

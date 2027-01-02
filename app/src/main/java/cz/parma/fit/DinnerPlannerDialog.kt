@@ -276,14 +276,16 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
         if(plan.length>1) body.action("Navrhnout celé období podle směn"){ proposePeriod() }
         body.action("Ceny a velikosti balení") {
             val text=PantryItem.entries.joinToString("\n\n") { item ->
-                val ref=item.reference(goals)
-                val pack=item.pack(goals)
-                val price=ref?.label ?: pack?.let { "${it.grams} g • ${money(it.crowns)}" }
-                    ?: "${money(groceryCost(mapOf(item to 1000),goals))}/kg"
-                "${item.label}\n${item.origin(goals)}\n$price"+(ref?.let { "\n${it.url}" } ?: "")
+                val rows=item.listings(goals)
+                val details=if(rows.isEmpty()) {
+                    val pack=item.pack(goals)
+                    item.origin(goals)+"\n"+(pack?.let { "${it.grams} g • ${money(it.crowns)}" }
+                        ?: "${money(groceryCost(mapOf(item to 1000),goals))}/kg")
+                } else rows.joinToString("\n") { "${it.source} • $checkedPrices\n${it.label}\n${it.url}" }
+                "${item.label}\n$details"
             }
             AlertDialog.Builder(this).setTitle("Orientační ceny • offline")
-                .setMessage("Jednotlivé příklady z českých obchodů, bez dopravy a slevových kódů. Datum značí odečet nabídky. Výtěžnost po přípravě je odhad. Nejde o doporučení výrobku. Ověř složení i stopy alergenů.\n\n$text")
+                .setMessage("Orientační nákup kombinuje obchody bez dopravy. Pro každou surovinu porovnám cenu celých balení jedné nabídky na týden. Ceny přes rozvoz se mohou lišit od prodejny. Datum značí odečet nabídky. Výtěžnost po přípravě je odhad. Nejde o doporučení výrobku. Ověř složení i stopy alergenů.\n\n$text")
                 .setPositiveButton("Zavřít",null).show()
         }
         body.action("Upravit zásoby") { quantities(null) { render() } }
@@ -318,13 +320,20 @@ internal fun Activity.showDinnerPlanner(month:Boolean=false,swap:MealSelection?=
             val rows = missing.entries.toList()
             val weeks=pricedWeeks(plan.baskets(),goals)
             val labels = rows.map { (item, grams) ->
-                val pack=item.pack(goals)
-                val cost=pack?.let {
-                    val count=weeks.sumOf { it[item]?.let(pack::count) ?: 0 }
-                    val size=item.reference(goals)?.retail ?: "${pack.grams} g"
-                    "$count × $size • ${money(count*pack.crowns)}"
-                } ?: "≈ ${Math.round(groceryCost(mapOf(item to grams),goals))} Kč"
-                "${item.label} • $grams g • $cost\n${item.origin(goals)}"
+                val breakdown=weeks.mapIndexedNotNull { index,week ->
+                    val need=week[item] ?: 0
+                    if(need<=0) return@mapIndexedNotNull null
+                    val pack=item.pack(goals,need)
+                    val ref=item.reference(goals,need)
+                    val source=ref?.source ?: item.origin(goals)
+                    val cost=if(pack!=null) {
+                        val count=pack.count(need)
+                        val size=ref?.retail ?: "${pack.grams} g"
+                        "$count × $size • ${money(count*pack.crowns)}"
+                    } else money(groceryCost(mapOf(item to need),goals))
+                    "${index+1}. týden • $source • $cost"
+                }
+                "${item.label} • $grams g do receptů\n"+breakdown.joinToString("\n")
             }.toTypedArray()
             val selected = BooleanArray(rows.size) { rows[it].key in picked }
             AlertDialog.Builder(this).setTitle("Košík platí jen do zavření jídelníčku. Zásoby nezmění.")

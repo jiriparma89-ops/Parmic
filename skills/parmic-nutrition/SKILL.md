@@ -44,3 +44,8 @@ Porovnávej částku za celá zadaná balení po odečtení zásob. U 100 g bez 
 
 ## Revize 6 • orientační ceny českého nákupu
 Zdroje jsou jednotlivé veřejné nabídky Tesco ČR a Grizly. Odkazy a datum odečtu jsou v CzechPrices.kt. Ověř vždy identitu produktu, velikost, cenu bez kódu a stav suroviny. Nezaměňuj cenu trvanlivého balení za cenu již uvařené hmotnosti. Koeficienty výtěžnosti jsou pracovní odhady Parmicu. Ceník nepovoluje složky ani nenahrazuje etiketu. Vlastní cena a datum poslední změny mají přednost. Rozliš původní částku, stejné původní menu přeceněné dnešním katalogem a nový návrh. Modelové náklady nejsou účtenka. U nového nákupu přenášej přes týden jen nevyužitou suchou surovinu či olej s předpokladem platné trvanlivosti, nikoli uvařené jídlo.
+
+### Nákup podle množství
+- Zapiš zdroj, datum odečtu, běžnou cenu, prodejní jednotku a odhad použitelných gramů. U rozvozu uveď pobočku nebo službu. Při kontrole cen odděl produkty v akci a členské slevy.
+- Při porovnání týdnů nejdřív přeceň stejný košík. Potom přepočítej nové menu. Ověř celý počet balení, změnu výhodnější nabídky po přidání druhé porce, vlastní ceny a přenos zásoby. Porovnej také pestrost, počet porcí a denní energetické odchylky.
+- Smíšený košík z více obchodů je orientační. Uveď, že nezahrnuje dopravu ani minima objednávek. Cenový zdroj není potvrzením absence alergenu.
