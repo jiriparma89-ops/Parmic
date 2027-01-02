@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 // Illustrative editable inputs in whole CZK/kg of the weighed ingredient.
 // Do not compare cooked mass to a raw package price or imply a retailer quote.
 private val modelPrices=mapOf(
+    PantryItem.TUNA to 353, PantryItem.POLLOCK to 306,
     PantryItem.RICE to 24, PantryItem.CHICKPEAS to 55, PantryItem.TOMATO to 65,
     PantryItem.POTATO to 29, PantryItem.CUCUMBER to 55, PantryItem.YOGURT to 65,
     PantryItem.OATS to 43, PantryItem.BANANA to 55, PantryItem.APPLE to 42,
@@ -45,6 +46,11 @@ internal fun WeekPlan.weeklyCosts(settings:Map<String,*>) : List<Double> {
 internal fun WeekPlan.costNote(settings:Map<String,*>)=buildString {
     val limit=groceryGoal(settings)
     val weeks=weeklyCosts(settings)
+    settings.shop()?.let { shop->
+        appendLine("Vybraný obchod • $shop")
+        val missing=baskets().flatMap { it.keys }.distinct().filter { food-> offers[food].orEmpty().none { it.source==shop } }
+        if(missing.isNotEmpty()) appendLine("Neúplný katalog • v součtu je náhradní odhad nebo vlastní cena pro "+missing.joinToString { it.label })
+    }
     appendLine("Dokoupit za celé období ≈ ${weeks.sum().roundToInt()} Kč")
     weeks.forEachIndexed { i,cost ->
         val count=minOf(7,days.size-i*7)
@@ -83,8 +89,8 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
     for(item in PantryItem.entries) {
         number("grocery.${item.name}",item.label,"Vlastní Kč/kg")
         note(item.origin(settings))
-        val ref=item.reference(settings) ?: shelf[item]
-        note(if(ref==null) "Výchozí model • ${modelPrices.getValue(item)} Kč/kg" else "Příklad balení • ${ref.source} • $checkedPrices\n${ref.label}\n${ref.url}")
+        val ref=item.reference(settings)
+        note(if(ref==null) "Výchozí model • ${modelPrices.getValue(item)} Kč/kg" else "Příklad balení • ${ref.source} • ${ref.observed}\n${ref.label}\n${ref.url}")
         number("grocery.pack.${item.name}","Balení v g","Volitelně")
         number("grocery.cost.${item.name}","Cena balení v Kč","Volitelně")
     }
@@ -105,7 +111,7 @@ internal fun Activity.editGrocery(settings:Map<String,*>,applyDraft:(Map<String,
             fields.getValue(invalid.key).apply { requestFocus(); error="Zadej 1 až 100 000 nebo nech prázdné." }
         } else {
             dialog.dismiss()
-            applyDraft(datedPrices(settings,values.filterValues { it.isNotEmpty() },java.time.LocalDate.now()))
+            applyDraft(datedPrices(settings,values.filterValues { it.isNotEmpty() },java.time.LocalDate.now()) + listOfNotNull(settings.shop()?.let { shopKey to it }).toMap())
         }
     }
 }

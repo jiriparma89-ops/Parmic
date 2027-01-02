@@ -7,7 +7,7 @@ import java.time.LocalDate
 // yield in the exact state used by DinnerBatch must not be interchanged.
 internal const val checkedPrices="1. 1. 2027"
 internal data class Shelf(val id:String,val retail:String,val usable:Int,val czk:Double,val dry:Boolean=false,
-    val store:String?=null,val link:String?=null) {
+    val store:String?=null,val link:String?=null,val observed:String=checkedPrices) {
     val source get()=store ?: if(id=="seed") "Grizly" else "Tesco ČR"
     val url get()=link ?: if(id=="seed") "https://www.grizly.cz/grizly-slunecnicova-seminka-loupana-1000-g"
         else "https://nakup.itesco.cz/shop/cs-CZ/products/$id"
@@ -45,6 +45,8 @@ private val original=mapOf(
 // A loose item uses the order increment quoted by the store. Yield is
 // an estimate in recipe units, not a nutritional substitution.
 private val moreTesco=mapOf(
+    GARLIC to Shelf("212693462","cca 50 g se slupkou",42,7.90,observed="2. 1. 2027"),
+    CUCUMBER to Shelf("214829975","1 kus hadovky",300,27.90,observed="2. 1. 2027"),
     BANANA to Shelf("212690126","cca 170 g se slupkou",110,6.82),
     APPLE to Shelf("214948058","cca 150 g s jádřincem",135,5.99),
     SWEET_POTATO to Shelf("212691529","cca 500 g syrové",380,29.95),
@@ -61,7 +63,7 @@ private val moreTesco=mapOf(
 )
 internal val offers by lazy {
     PantryItem.entries.mapNotNull { item ->
-        val all=listOfNotNull(original[item],moreTesco[item])+everydayOffers[item].orEmpty()+
+        val all=listOfNotNull(original[item],moreTesco[item])+everydayOffers[item].orEmpty()+fishOffers[item].orEmpty()+
             chainOffers[item].orEmpty()+onlineOffers[item].orEmpty()
         if(all.isEmpty()) null else item to all.distinctBy { it.url to it.retail }
     }.toMap()
@@ -70,7 +72,10 @@ internal val shelf by lazy { offers.mapValues { it.value.first() } }
 
 internal fun PantryItem.listings(settings:Map<String,*>):List<Shelf> =
     if(listOf("grocery.$name","grocery.pack.$name","grocery.cost.$name").any { !((settings[it] as? String).isNullOrBlank()) }) emptyList()
-    else offers[this].orEmpty()
+    else offers[this].orEmpty().let { rows ->
+        val shop=settings.shop()
+        if(shop==null) rows else rows.filter { it.source==shop }
+    }
 
 internal fun PantryItem.reference(settings:Map<String,*>,need:Int=1):Shelf? =
     listings(settings).minByOrNull { it.pack.count(need)*it.czk }
@@ -82,7 +87,7 @@ internal fun List<Pack>.added(needed:Int,already:Int):Double =
     if(needed<=0) 0.0 else checkout(already+needed)-checkout(already)
 
 internal fun PantryItem.origin(settings:Map<String,*>):String {
-    reference(settings)?.let { return "Orientační • ${it.source} • $checkedPrices" }
+    reference(settings)?.let { return "Orientační • ${it.source} • ${it.observed}" }
     return if(pack(settings)!=null || settings["grocery.$name"]!=null)
         "Vlastní cena • "+(settings["grocery.date.$name"] as? String ?: "datum nezadané")
     else "Model Parmicu • bez ověřené ceny obchodu"

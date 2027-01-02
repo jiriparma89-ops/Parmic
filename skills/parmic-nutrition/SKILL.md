@@ -49,3 +49,6 @@ Zdroje jsou jednotlivé veřejné nabídky Tesco ČR a Grizly. Odkazy a datum od
 - Zapiš zdroj, datum odečtu, běžnou cenu, prodejní jednotku a odhad použitelných gramů. U rozvozu uveď pobočku nebo službu. Při kontrole cen odděl produkty v akci a členské slevy.
 - Při porovnání týdnů nejdřív přeceň stejný košík. Potom přepočítej nové menu. Ověř celý počet balení, změnu výhodnější nabídky po přidání druhé porce, vlastní ceny a přenos zásoby. Porovnej také pestrost, počet porcí a denní energetické odchylky.
 - Smíšený košík z více obchodů je orientační. Uveď, že nezahrnuje dopravu ani minima objednávek. Cenový zdroj není potvrzením absence alergenu.
+
+### Jeden obchod
+Porovnávej shodnou zbývající potřebu v týdnu. Katalogové nabídky bez dopravy posuzuj odděleně od vlastních cen. Neúplný košík nesmí vyhrát. Uveď chybějící položky i při nulovém mezisoučtu. Při výběru prodejce nejprve zkontroluj omezení a zapsané porce. Nezaměňuj rybí druhy ani čistou hmotnost po scezení za hmotnost balení. U nákupu ověř etiketu včetně možných stop.
