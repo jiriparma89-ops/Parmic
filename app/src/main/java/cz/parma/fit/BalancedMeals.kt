@@ -274,7 +274,8 @@ private fun WeekPlan.selectDay(date:LocalDate, settings:Map<String,*>, earlier:L
             }
             val money = if(allowance==null) (spend*1.6).coerceAtMost(600.0) else
                 spend*2.0 + (spend-allowance*cumulative/100).coerceAtLeast(0.0)*1.5
-            val score = shortfall + penalty + money + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
+            val priceWeight = if(closeGap && allowance!=null) 0.35 else 1.0
+            val score = shortfall + penalty + money*priceWeight + abs(target-energy)*(if (cumulative==total) 1.8 else 0.55) +
                 abs(goal.protein*share-protein)*2.8 + abs(goal.fat*share-fat)*2.6 +
                 abs(goal.carbs*share-carbs)*0.8
             next.add(Combination(state.plates+b,energy,protein,fat,carbs,penalty,score,spend))

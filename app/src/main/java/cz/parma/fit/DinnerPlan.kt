@@ -43,7 +43,7 @@ internal enum class PantryItem(val label: String, val energy: Int, val protein: 
     BEANS("Vařené červené fazole", 127, 8.67, 22.8, 0.5),
     CAULIFLOWER("Vařený květák z mraženého", 19, 1.61, 3.75, 0.22),
     // Tesco ČR 130586082, per 100 g.
-    QUARK("Polotučný tvaroh 3,5 % tuku (mléko)", 86, 10.0, 3.5, 3.5)
+    QUARK("Polotučný tvaroh (mléko)", 86, 10.0, 3.5, 3.5)
 }
 
 internal enum class Dinner(val label: String, private val instructions: String, val grams: Map<PantryItem,Int>, private val prep:Int?=null) {
