@@ -30,6 +30,16 @@ def collect(name,tree):
     shot(name)
     return text
 
+def menu_ready():
+    for _ in range(40):
+        tree=nodes()
+        lines=[n.get("text","") for n in tree]
+        assert not any("isn't responding" in x for x in lines),lines
+        if not any("Počítám jídelníček" in x for x in lines):
+            return
+        time.sleep(1)
+    raise RuntimeError("Vypršel čas výpočtu")
+
 def find(label, scroll=False, exact=False, attempts=None):
     for i in range(attempts or (14 if scroll else 5)):
         tree=nodes()
@@ -107,6 +117,7 @@ def check_month(today):
         print("PASS calendar detail, goal and recipe",day,flush=True)
         if day==today+timedelta(days=30):
             tap("Vyměnit jídlo")
+            menu_ready()
             tree,_=find("Po ostatních jídlech zbývá")
             assert "1 porce •" in collect("alternatives",tree)
             _,point=find("kcal • chybí")
@@ -138,6 +149,7 @@ def check_month(today):
             print("PASS daily nutrition targets",day,flush=True)
             tap("Zpět")
     tap("Jídla a nákup")
+    menu_ready()
     find("Počet dní • 31",scroll=True)
     find("Týdenní rozpočet a ceny",scroll=True)
     tree,_=find("Dokoupit za celé období",scroll=True)
