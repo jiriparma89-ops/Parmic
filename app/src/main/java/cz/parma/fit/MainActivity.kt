@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var design: SportShell
+    private lateinit var fitnessPanel: FitnessPanel
     private lateinit var sports: SportCenter
     override fun attachBaseContext(base: Context) {
         val config=android.content.res.Configuration(base.resources.configuration)
@@ -267,6 +268,8 @@ class MainActivity : ComponentActivity() {
         screen.removeView(dashboardSummary)
         design.details.addView(dashboardSummary)
         screen=design.pages[1]
+        fitnessPanel=FitnessPanel(design)
+        screen.addView(fitnessPanel)
         button("Historie aktivit") { sports.show(selectedDate) }
         button("Kalendář tréninků") {
             if(outlook.size==31) design.month.performClick()
@@ -1031,6 +1034,10 @@ class MainActivity : ComponentActivity() {
         val timed = trainingLoad(original,today,prefs.all,movement,sport,available)
         val result = personalPlan(timed,today,personal,movement,sport,activity,prefs.all)
         todayCard.show(today, result, skipped, dashboardLoading)
+        if(::fitnessPanel.isInitialized) {
+            fitnessPanel.visibility=if(todayCard.isRunning) View.GONE else View.VISIBLE
+            if(!dashboardLoading) fitnessPanel.refresh()
+        }
         val guided = diaryPrefs("guided_session_v1",MODE_PRIVATE).all
         val running = "running" in guided
         updateMonth(today,forCoach,running,observed)
